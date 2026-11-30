@@ -351,8 +351,7 @@ escape       = %x5C ( DQUOTE / %x5C / %s"n" / %s"r" / %s"t" )
 ; -- Booleans and keywords ---------------------------------------
 
 boolean      = %s"#t" / %s"#f"
-; A following delimiter or end of input is required by the normative
-; scanner rule below; lookahead is not an ABNF operator.
+; Boolean recognition consumes exactly two octets.
 
 delimiter    = wsp-char / %s"(" / %s")" / DQUOTE / %s";"
 
@@ -379,10 +378,10 @@ scanner. Three of its rules are not expressible in ABNF alone and are normative:
    `-a`, `--3`, and `->` are symbols. Leading `+` and leading decimal points
    also select symbol recognition: `+1.0`, `.5`, and `-.5` are symbols.
 
-3. **Boolean literals require a following delimiter.** `#` MUST be followed by
-   exactly `t` or `f` and then by a delimiter or end of input. `#true`, `#tx`,
-   and `#` alone MUST be rejected. (See {{divergences}}: the reference
-   implementation does not currently enforce the delimiter.)
+3. **Boolean literals consume two octets.** After `#`, the reader MUST accept
+   only lowercase `t` or `f`. The next list element may follow immediately:
+   `(tell #true)` reads as `(tell #t rue)`. At top level, `#true` fails the
+   complete-input check because `rue` remains.
 
 Escape sequences other than the five listed MUST be rejected. Implementations
 MUST NOT repair an unrecognized escape by preserving it literally.
@@ -417,6 +416,9 @@ unbounded stack.
 ;   otherwise     -> simple-message
 ; ================================================================
 
+list-open = %s"(" WS
+list-close = WS %s")"
+
 cbcl-message = simple-message / meta-message
              / lang-message / wrapped-message
 
@@ -430,8 +432,8 @@ cbcl-message = simple-message / meta-message
 ; only if it is an address group. An absent content is the empty
 ; list.
 
-simple-message = %s"(" core-performative message-tail %s")"
-custom-message = %s"(" custom-performative message-tail %s")"
+simple-message = list-open core-performative message-tail list-close
+custom-message = list-open custom-performative message-tail list-close
 
 message-tail = [ WS recipients ]
                      [ WS content ]
@@ -454,7 +456,7 @@ recipients   = address / address-group
 
 address      = %s"@" 1*symbol-char
 
-address-group = %s"(" address *( WS address ) %s")"    ; non-empty
+address-group = list-open address *( WS address ) list-close    ; non-empty
 
 content      = s-expr
              ; MUST NOT be an address or an address-group
@@ -482,23 +484,23 @@ begin-ref    = %s"begin" / DQUOTE %s"begin" DQUOTE
 
 hash-ref     = string / symbol           ; a content address
 
-hash-list    = %s"(" hash-ref *( WS hash-ref ) %s")"   ; non-empty
+hash-list    = list-open hash-ref *( WS hash-ref ) list-close   ; non-empty
 
 ; -- Meta messages -----------------------------------------------
 
-meta-message = %s"(" %s"meta" WS meta-operation *( WS s-expr ) %s")"
+meta-message = list-open %s"meta" WS meta-operation *( WS s-expr ) list-close
 
 meta-operation = meta-query / meta-teach
                / dialect-definition / s-expr
 
-meta-query   = %s"(" %s"query" WS s-expr %s")"
+meta-query   = list-open %s"query" WS s-expr list-close
 
-meta-teach   = %s"(" %s"teach" WS address WS s-expr %s")"
+meta-teach   = list-open %s"teach" WS address WS s-expr list-close
 
 ; -- Language-scoped messages ------------------------------------
 
-lang-message = %s"(" %s"lang" WS dialect-name WS scoped-message
-                   *( WS s-expr ) %s")"
+lang-message = list-open %s"lang" WS dialect-name WS scoped-message
+                   *( WS s-expr ) list-close
 
 dialect-name = symbol
 
@@ -507,11 +509,11 @@ dialect-name = symbol
 ; The inner message is the LAST list-valued element. Every element
 ; before it is a wrapper parameter.
 
-wrapped-message = %s"(" wrapper-type *( WS wrapper-param )
-                      WS cbcl-message *( WS atom ) %s")"
+wrapped-message = list-open wrapper-type *( WS wrapper-param )
+                      WS cbcl-message *( WS atom ) list-close
 
-scoped-wrapped-message = %s"(" wrapper-type *( WS wrapper-param )
-                      WS scoped-message *( WS atom ) %s")"
+scoped-wrapped-message = list-open wrapper-type *( WS wrapper-param )
+                      WS scoped-message *( WS atom ) list-close
 
 wrapper-type = %s"envelope" / %s"signed" / %s"with-limits" /
                %s"with-roles"
@@ -545,26 +547,21 @@ address in positional-parameter position, which MUST be rejected.
 
 `:thread`, `:sender`, and `:caused-by` are reserved. Implementations MUST lift
 them out of the general parameter list into the corresponding structured message
-fields, and MUST NOT retain them as ordinary parameters. All other keyword
-parameters are retained in the order they appear.
+fields, and MUST NOT retain them as ordinary parameters. Sort the remaining keyword/value pairs by keyword name in ascending UTF-8
+byte order and write them back into the original pair slots. Positional
+arguments retain their indices. Reject duplicate keyword names.
 
 A `:caused-by` list MUST NOT be empty, and each of its elements MUST be a string
 or a symbol; a number, boolean, keyword, or nested list is an error.
 Implementations MUST store multiple references in ascending lexicographic order
 so that the encoding is canonical.
 
-Content addresses contain a `:` separator ({{content-addressing}}), which is
-**not** a `symbol-char`. Content addresses therefore MUST be written as strings
-on the wire:
+Content addresses use the symbol alphabet ({{content-addressing}}). Both
+a symbol and a string can carry the same causal reference. For example:
 
 ~~~
-(tell @bob "hi" :caused-by "sha256:2b7f0e…")
-(tell @bob "hi" :caused-by ("sha256:2b7f0e…" "sha256:91ac4d…"))
+(tell @bob "hi" :caused-by "f122051ab48a6af30fb4e0023222c4bc90d788c0748a34faac9b7609eaaf844ad7a05")
 ~~~
-
-Writing a content address as a bare symbol produces two tokens (the symbol
-`sha256` and the keyword `:2b7f0e…`) and MUST be rejected. See
-{{divergences}}.
 
 ## Core Performatives {#core-performatives}
 
@@ -643,7 +640,7 @@ Multicast with a causal reference, scoped to the dialect defining `announce`:
 (lang auction
   (announce (@bob @carol) "round 2 open"
             :thread auction-9
-            :caused-by "sha256:2b7f0e…"))
+            :caused-by "f122051ab48a6af30fb4e0023222c4bc90d788c0748a34faac9b7609eaaf844ad7a05"))
 ~~~
 
 Envelope with metadata:
@@ -678,11 +675,11 @@ and installed by receiving agents.
 ; followed by optional clauses in any order.
 ; ================================================================
 
-dialect-definition = %s"(" %s"define" WS dialect-name
+dialect-definition = list-open %s"define" WS dialect-name
                      WS extends-list WS author
-                     *( WS dialect-clause ) %s")"
+                     *( WS dialect-clause ) list-close
 
-extends-list = %s"(" *( WS symbol ) %s")"
+extends-list = list-open *( WS symbol ) list-close
 
 author       = symbol / string
 
@@ -699,103 +696,103 @@ dialect-clause = extend-clause / protocol-clause / shape-clause / type-decl
 ; role layer (Section "Multiparty Role Layer") and may appear
 ; before or after the template.
 
-extend-clause = %s"(" %s"extend" WS perf-name WS param-list
-                    1*( WS extend-item ) %s")"
+extend-clause = list-open %s"extend" WS perf-name WS param-list
+                    1*( WS extend-item ) list-close
 
 extend-item  = role-from / role-to / template
 
 role-from    = %s":from" WS role-name
 role-to      = %s":to" WS ( role-name / role-set )
-role-set     = %s"(" *( WS role-name ) %s")"
+role-set     = list-open *( WS role-name ) list-close
 
 perf-name    = symbol
 role-name    = symbol
-param-list   = %s"(" *( WS symbol ) %s")"
+param-list   = list-open *( WS symbol ) list-close
 template     = s-expr
 
 ; -- Resource requirements ---------------------------------------
 
-resource-clause = %s"(" %s":resource-requirements"
-                  WS resource-alist %s")"
+resource-clause = list-open %s":resource-requirements"
+                  WS resource-alist list-close
 
-resource-alist = %s"(" *( WS resource-pair ) %s")"
+resource-alist = list-open *( WS (resource-pair / s-expr) ) list-close
 
-resource-pair = %s"(" resource-key WS number %s")"
+resource-pair = list-open resource-key WS number list-close
 
 resource-key = %s"max-depth" / %s"max-expansion-size"
 
 ; -- Integrity and metadata --------------------------------------
 
-examples-clause      = %s"(" %s":examples" *( WS s-expr ) %s")"
+examples-clause      = list-open %s":examples" *( WS s-expr ) list-close
 
-signature-clause     = %s"(" ( %s":signature" / %s":signed" )
-                       WS ( string / symbol ) %s")"
+signature-clause     = list-open ( %s":signature" / %s":signed" )
+                       WS ( string / symbol ) list-close
 
-hash-clause          = %s"(" %s":hash" WS ( string / symbol ) %s")"
+hash-clause          = list-open %s":hash" WS ( string / symbol ) list-close
 
-sig-algorithm-clause = %s"(" %s":protocol" WS ( string / symbol )
-               %s")"
+sig-algorithm-clause = list-open %s":protocol" WS ( string / symbol )
+               list-close
 
 ; -- Role layer --------------------------------------------------
 
-roles-clause = %s"(" %s":roles" WS role-decl-list %s")"
+roles-clause = list-open %s":roles" WS role-decl-list list-close
 
-role-decl-list = %s"(" role-decl *( WS role-decl ) %s")"
+role-decl-list = list-open role-decl *( WS role-decl ) list-close
 
 role-decl    = role-name                      ; singleton role
-             / %s"(" %s"*" WS role-name %s")"       ; indexed role
+             / list-open %s"*" WS role-name list-close       ; indexed role
 
-causal-locality-clause = %s"(" %s":causal-locality"
-                         WS ( %s"derive" / %s"reject" ) %s")"
+causal-locality-clause = list-open %s":causal-locality"
+                         WS ( %s"derive" / %s"reject" ) list-close
 
 ; -- Contracts (see Section "Message Contracts") -----------------
 
-protocol-clause = %s"(" %s"protocol" 1*( WS then-clause ) %s")"
+protocol-clause = list-open %s"protocol" 1*( WS then-clause ) list-close
 
-then-clause  = %s"(" %s"then" 2*( WS protocol-step ) %s")"
+then-clause  = list-open %s"then" 2*( WS protocol-step ) list-close
 
 protocol-step = node-ref / repeat-form
 
 node-ref     = perf-name
-             / %s"(" %s"any" WS perf-name 1*( WS perf-name ) %s")"
-             / %s"(" %s"all" WS perf-name 1*( WS perf-name ) %s")"
+             / list-open %s"any" WS perf-name 1*( WS perf-name ) list-close
+             / list-open %s"all" WS perf-name 1*( WS perf-name ) list-close
 
-repeat-form  = %s"(" %s"repeat" WS positive-number
-                   1*( WS protocol-step ) %s")"
+repeat-form  = list-open %s"repeat" WS positive-number
+                   1*( WS protocol-step ) list-close
 
 positive-number = 1*DIGIT              ; MUST be greater than zero
 
-shape-clause = %s"(" %s"shape" WS perf-name 1*( WS shape-rule ) %s")"
+shape-clause = list-open %s"shape" WS perf-name 1*( WS shape-rule ) list-close
 
 shape-rule   = require-rule / optional-rule / depth-rule
 
-require-rule = %s"(" %s"require" WS keyword [ WS type-expr ]
-                   *( WS shape-rule ) %s")"
+require-rule = list-open %s"require" WS keyword [ WS type-expr ]
+                   *( WS shape-rule ) list-close
 
-optional-rule = %s"(" %s"optional" WS keyword [ WS type-expr ]
-                    [ WS default-value ] *( WS shape-rule ) %s")"
+optional-rule = list-open %s"optional" WS keyword [ WS type-expr ]
+                    [ WS default-value ] *( WS shape-rule ) list-close
 
-depth-rule   = %s"(" %s"max-depth" WS number %s")"
+depth-rule   = list-open %s"max-depth" WS number list-close
 
-type-decl    = %s"(" %s"type" WS local-type-name WS type-expr %s")"
+type-decl    = list-open %s"type" WS local-type-name WS type-expr list-close
 type-expr    = builtin-type / local-type-name
-             / %s"(" %s"one-of" 1*( WS atom ) %s")"
-             / %s"(" %s"string" 1*( WS string-rule ) %s")"
-             / %s"(" %s"list" 1*( WS length-rule ) %s")"
-             / %s"(" numeric-base 1*( WS numeric-bound ) %s")"
-             / %s"(" ( %s"and" / %s"or" ) 2*( WS type-expr ) %s")"
+             / list-open %s"one-of" 1*( WS atom ) list-close
+             / list-open %s"string" 1*( WS string-rule ) list-close
+             / list-open %s"list" 1*( WS length-rule ) list-close
+             / list-open numeric-base 1*( WS numeric-bound ) list-close
+             / list-open ( %s"and" / %s"or" ) 2*( WS type-expr ) list-close
 builtin-type = %s"string" / %s"hlc" / %s"number" / %s"integer"
              / %s"float" / %s"decimal" / %s"nonnegative" / %s"bool"
              / %s"symbol" / %s"keyword" / %s"list"
 local-type-name = symbol  ; bounded lowercase name, excluding reserved names
 numeric-base = %s"number" / %s"integer" / %s"float" / %s"decimal"
 comparator   = %s">=" / %s">" / %s"<=" / %s"<"
-numeric-bound = %s"(" comparator WS numeric %s")"
+numeric-bound = list-open comparator WS numeric list-close
 string-rule  = matches-rule / length-rule
-matches-rule = %s"(" %s"matches" WS string %s")"
-length-rule  = %s"(" %s"length" 1*( WS length-bound ) %s")"
-length-bound = %s"(" comparator WS number %s")" ; nonnegative i64
-default-value = %s"(" %s"default" WS s-expr %s")"
+matches-rule = list-open %s"matches" WS string list-close
+length-rule  = list-open %s"length" 1*( WS length-bound ) list-close
+length-bound = list-open comparator WS number list-close ; nonnegative i64
+default-value = list-open %s"default" WS s-expr list-close
 ~~~
 
 A clause whose head is an unrecognized keyword MUST be rejected. Implementations
@@ -896,11 +893,13 @@ limit:
 | `max-depth` | maximum nesting depth of expanded messages | 1-64 | 16 |
 | `max-expansion-size` | maximum cumulative expansion, in octets | 1-8192 | 1024 |
 
-A dialect declaring a value of zero, a negative value, or a value above the
-system limit MUST be rejected. The `:resource-requirements` clause itself is
+A dialect whose resolved bound is zero, negative, or above the system limit
+MUST be rejected. Check the integer value without truncation. The `:resource-requirements` clause itself is
 OPTIONAL; a dialect that omits it, or that omits individual keys, takes the
 defaults above, which are within the limits by construction. An unrecognized key
-inside the association list is ignored. Elapsed wall-clock time MUST NOT affect
+inside the association list is ignored. The reader applies two-element lists
+with a known symbol key and integer value, skipping other entries. Later
+recognized entries replace earlier values. Elapsed wall-clock time MUST NOT affect
 the R2 verdict. Signing form 8 encodes the resources segment as
 `(resources <max-depth> <max-expansion-size>)`.
 
@@ -930,9 +929,10 @@ NOT hold two dialects with the same name.
 
 Installation accepts a dialect whose signature verifies, and MAY accept an
 unsigned dialect from a trusted local source, but MUST reject one whose
-signature is present and invalid. Signature verification MUST precede every
-other safety check, so that authorship and bit-exact contents are established
-before any further work is done on attacker-supplied input.
+signature is present and invalid. The signed installation path prepares the
+contracts and checks R1 through R3, protocol expansion limits, R5 and R6
+before checking R4. The registry admits the dialect only after the applicable
+checks succeed.
 
 ### R5, R6, and R7
 
@@ -1133,10 +1133,9 @@ agents, dialect definitions SHOULD be cryptographically signed:
 
 The receiving agent MUST:
 
-1. Verify the cryptographic signature (if present)
-2. Check that the author matches the signing key
-3. Verify the applicable safety invariants (R1-R3, and R5-R6 if declared)
-4. Apply local trust policies
+- Verify the applicable safety invariants ({{safety-invariants}}).
+- Verify the cryptographic signature if present and check the signing identity.
+- Apply local trust policies before accepting the taught dialect.
 
 The receiving agent MAY reject the dialect based on:
 
@@ -1333,77 +1332,96 @@ an instance is a function of the set of accepted messages of its thread and of
 nothing else.
 
 ~~~ abnf
-state-clause   = %s"(" %s"state" 1*( WS state-entry ) %s")"
-state-entry    = %s"(" field WS rule %s")"
-               / %s"(" %s"domain" WS perf-name WS keyword WS field
-               %s")"
-; [a-z][a-z0-9-]{0,47}, unique in the clause
-field          = symbol
+state-clause = list-open %s"state" ws state-entry *( ws state-entry ) list-close
+state-entry = field-entry / domain-entry / threshold-entry / freeze-entry
+            / lattice-entry
+field-entry = list-open state-name ws state-rule list-close
+state-name = symbol ; installation: [a-z][a-z0-9-]{0,47}
+state-rule = ordinary-state-rule / context-rule / finite-lift-rule
+           / bounded-counter-rule
+ordinary-state-rule = list-open %s"initial" ws perf-name ws keyword list-close
+    / list-open ( %s"exists" / %s"count" / %s"progress" ) ws perf-name list-close
+    / list-open ( %s"events" / %s"set-union" / %s"values" / %s"multi-value-register" )
+        ws perf-name ws keyword list-close
+    / list-open ( %s"values-per-key" / %s"multi-value-map" ) ws perf-name
+        ws keyword ws keyword [ ws perf-name ] list-close
+    / list-open ( %s"lww-register" / %s"lww-per-signer" ) ws perf-name
+        ws keyword ws keyword list-close
+    / list-open %s"lww-map" ws perf-name ws keyword ws keyword
+        ws keyword [ ws perf-name ] list-close
+    / list-open ( %s"observed-set" / %s"counter" ) ws perf-name
+        ws perf-name ws keyword list-close
+    / list-open ( %s"histogram" / %s"sum" ) ws state-name list-close
+domain-entry = list-open %s"domain" ws perf-name ws keyword ws state-name list-close
+threshold-entry = list-open %s"threshold" ws state-name ws state-name
+    ws threshold-element *( ws threshold-element ) list-close
+    / list-open %s"threshold" ws state-name ws threshold-condition list-close
+threshold-condition = list-open %s"read" ws state-name ws threshold-element list-close
+    / list-open %s"and" ws threshold-condition ws threshold-condition
+        *( ws threshold-condition ) list-close
+threshold-element = scalar
+    / list-open ( %s"count" / %s"sum" / %s"progress" ) ws number list-close
+    / list-open %s"member" ws scalar list-close
+scalar = string / number / boolean
+; `fault` is a terminal outcome, never a threshold alternative.
+freeze-entry = list-open %s"freeze" ws state-name ws perf-name
+    [ ws ( %s"supersede" / %s"fault" ) ] list-close
 
-rule           = bounded-counter-rule
-               / %s"(" %s"last"              WS perf-name WS keyword
-               %s")"
-               / %s"(" %s"latest-per-signer" WS perf-name WS keyword
-               %s")"
-               / %s"(" %s"latest-per-key"    WS perf-name WS keyword
-               WS keyword %s")"
-               / %s"(" %s"exists"            WS perf-name %s")"
-               / %s"(" %s"count"             WS perf-name %s")"
-               / %s"(" %s"progress"          WS perf-name %s")"
-               / %s"(" %s"events"            WS perf-name WS keyword
-               %s")"
-               / %s"(" %s"set-union"         WS perf-name WS keyword
-               %s")"
-               / %s"(" %s"values"            WS perf-name WS keyword
-               %s")"
-               / %s"(" %s"values-per-key"    WS perf-name WS keyword
-               WS keyword
-                                         [ WS perf-name ] %s")"
-               / %s"(" %s"register-per-key"  WS perf-name WS keyword
-               WS keyword
-                                         [ WS perf-name ] %s")"
-               / %s"(" %s"observed-set"      WS perf-name WS
-               perf-name WS keyword %s")"
-               / %s"(" %s"counter"           WS perf-name WS
-               perf-name WS keyword %s")"
-               / %s"(" %s"histogram"         WS field %s")"
-               / %s"(" %s"sum"               WS field %s")"
+context-rule = list-open %s"context" [ ws context-path ] list-close
+context-path = %s"dialect" [ ws dialect-path ]
+             / %s"thread" [ ws thread-path ]
+             / %s"observation" [ ws ( %s"accepted-count" / %s"frontier" ) ]
+dialect-path = %s"address" / %s"body-address" / %s"name" / %s"author"
+             / %s"roles" [ ws role-name ]
+             / %s"bounds" [ ws state-bound-name ]
+thread-path = %s"id" / %s"root" / %s"initiator" / %s"opener"
+            / %s"roles" [ ws role-name ]
+; Nested role paths must name roles declared by this dialect.
 
-bounded-counter-rule = %s"(" %s"bounded-counter" 1*( WS
-               bounded-counter-option ) %s")"
-bounded-counter-option = %s"(" %s"ownership" WS ( %s"account" /
-               %s"collective" ) %s")"
-                       / %s"(" %s"certification" WS
-               certification-profile %s")"
-                       / %s"(" %s"initial" WS perf-name WS keyword
-               %s")"
-                       / %s"(" %s"floor" WS number %s")"
-                       / %s"(" %s"ceiling" WS number %s")"
-                       / %s"(" %s"initial-rights" WS perf-name WS
-               keyword %s")"
-                       / %s"(" %s"initial-headroom" WS perf-name WS
-               keyword %s")"
-                       / %s"(" %s"issuers" WS ( role-name / %s"()" )
-               %s")"
-                       / %s"(" %s"increment" WS perf-name WS keyword
-               %s")"
-                       / %s"(" %s"decrement" WS perf-name WS keyword
-               %s")"
-                       / %s"(" %s"transfer" WS perf-name WS keyword
-               WS keyword %s")"
-                       / %s"(" %s"transfer-headroom" WS perf-name WS
-               keyword WS keyword %s")"
+lattice-entry = list-open %s"lattice" ws state-name
+    ws list-open %s"elements" ws state-name *( ws state-name ) list-close
+    ws list-open %s"bottom" ws state-name list-close
+    ws list-open %s"top" ws state-name list-close
+    ws list-open %s"join" *( ws join-row ) list-close list-close
+join-row = list-open state-name ws state-name ws state-name list-close
+finite-lift-rule = list-open %s"lift" ws perf-name
+    ws list-open %s"into" ws state-name list-close
+    ws list-open %s"contribute" ws contribution-row
+        *( ws contribution-row ) list-close [ ws projection ] list-close
+contribution-row = list-open keyword ws scalar ws state-name list-close
+projection = list-open %s"project" [ ws %s"stable" ]
+    ws list-open projection-row *( ws projection-row ) list-close list-close
+projection-row = list-open state-name ws scalar list-close
 
-certification-profile = %s"host-gate"
-                      / %s"quorum-budget" *( WS committee-option )
-committee-option = %s"(" %s"validators" 1*( WS address ) %s")"
-                 / %s"(" %s"faults" WS number %s")"
+state-bounds-clause = list-open %s":state-bounds" *( ws state-bound ) list-close
+state-bound = list-open state-bound-name ws positive-number list-close
+state-bound-name = %s"max-string" / %s"max-list" / %s"max-number" / %s"max-fields"
 
-state-bounds-clause = %s"(" %s":state-bounds" *( WS state-bound )
-               %s")"
-state-bound    = %s"(" ( %s"max-string" / %s"max-list" /
-               %s"max-number"
-                     / %s"max-fields" ) WS number %s")"
+; Resource options may appear in any order. Unknown and duplicate
+; options reject. Account mode requires floor, initial-rights, issuers,
+; increment, decrement and transfer. Collective mode uses initial,
+; requires quorum-budget, and forbids account allocations/transfers.
+; Account ceiling and initial-headroom must occur together.
+bounded-counter-rule = list-open %s"bounded-counter" *( ws counter-option ) list-close
+counter-option = floor-option / ceiling-option / rights-option / headroom-option
+    / issuer-option / increment-option / decrement-option / transfer-option
+    / transfer-headroom-option / ownership-option / scalar-initial-option
+    / certification-option
+floor-option = list-open %s"floor" ws number list-close
+ceiling-option = list-open %s"ceiling" ws number list-close
+rights-option = list-open %s"initial-rights" ws perf-name ws keyword list-close
+headroom-option = list-open %s"initial-headroom" ws perf-name ws keyword list-close
+issuer-option = list-open %s"issuers" ws ( role-name / list-open list-close ) list-close
+increment-option = list-open %s"increment" ws perf-name ws keyword list-close
+decrement-option = list-open %s"decrement" ws perf-name ws keyword list-close
+transfer-option = list-open %s"transfer" ws perf-name ws keyword ws keyword list-close
+transfer-headroom-option = list-open %s"transfer-headroom" ws perf-name ws keyword ws keyword list-close
+ownership-option = list-open %s"ownership" ws ( %s"account" / %s"collective" ) list-close
+scalar-initial-option = list-open %s"initial" ws perf-name ws keyword list-close
+certification-option = list-open %s"certification" ws
+    ( %s"host-gate" / %s"quorum-budget" *( ws certification-setting ) ) list-close
+certification-setting = list-open %s"validators" ws symbol *( ws symbol ) list-close
+    / list-open %s"faults" ws number list-close
 ~~~
 
 The bounded-counter declaration has two ownership modes. Omitted ownership
@@ -1442,32 +1460,24 @@ without that runtime MUST reject execution of a quorum counter rather than
 silently substitute host-gate certification. No cross-implementation quorum
 wire interoperability is claimed by this media-type specification.
 
-Ordinary data rules select accepted acts and apply deterministic reductions. `acts v` is the
-set of accepted messages of performative `v` in the thread, minus those a
-`domain` entry excludes; `current v k d` is the subset of `acts v` that no
-accepted message of `v`, or of the delete performative `d`, names in its
-`:replaces` field for the same key `k`. A reduction picks the message of
-greatest content address, counts a set, tests membership of a value, collects
-distinct values, or sums an integer field. These data reductions do not consult a clock or timestamp; content-address
-order breaks ties. `progress` instead observes established protocol positions,
-as defined below.
+Ordinary data rules reduce the eligible accepted acts in one thread.
+`initial` reads the sole distinct accepted opener. No opener yields absence;
+multiple distinct openers yield a fault. Counting and set rules aggregate
+evidence. Multi-value rules retain distinct surviving values. The three
+`lww-*` rules select the greatest eligible candidate by the declared HLC
+field, authenticated signer, then content address. The clock field must
+have the `hlc` shape. The fold compares recorded values deterministically;
+meaningful recency depends on the host supplying trustworthy clocks.
 
-`:replaces` is a reserved keyword of type `list` that installation adds to the
-shape of every performative a `latest-per-signer`, `values`, `values-per-key`,
-`register-per-key`, or `observed-set` rule names as a writer, delete, or remove performative. An author
-MUST NOT declare it, a rule MUST NOT read it, and a sending host fills it with
-the content addresses of the current writes for the message's key. A message
-that carries `:replaces` is thereby a replacement of those writes; a write no
-accepted message names stays current whatever else is accepted.
-
-For `latest-per-signer`, replacement is scoped to the authenticated signer:
-only another accepted write of the same performative by the same signer can
-supersede a cited write. A different signer naming that address cannot remove
-it. The host supplies the signer's observed current write addresses in
-`:replaces`; unseen concurrent writes remain current. The result is a map
-from signer to the selected field of that signer's greatest-address current
-write. Thus a causally replacing write supersedes its target even when its
-address sorts lower; address order resolves only the remaining concurrent ties.
+Installation adds the reserved list keyword `:replaces` to writers of
+`values` and `lww-per-signer`, writers and optional deleters of
+`values-per-key` and `lww-map`, and the removal verb of `observed-set`.
+The multi-value aliases have the same behavior. An author MUST NOT declare
+this keyword. A replacement identifies observed writes by act address.
+For `lww-per-signer`, only an eligible write by the same authenticated
+signer can supersede that signer's cited writes. A replacement can therefore
+win even when its address sorts lower. HLC ordering selects among surviving
+concurrent candidates.
 
 `(progress v)` returns the greatest established occurrence rank of `v` in the
 expanded finite protocol, or zero if none is established. R7 MUST reject it
@@ -1482,7 +1492,7 @@ N, not a count of messages. Progress elects no branch and grants no mutual
 exclusion for business actions.
 
 A `domain` entry names a `string` keyword of a performative and a list-valued
-field defined by a rule over the opener only. An accepted message whose keyword
+field supplied by the opener or a declared thread-role roster. An accepted message whose keyword
 value is not an element of that list is accepted but contributes to no field;
 the filter does not affect `progress`. Admission does not consult folded
 application state; it may still require accepted causal predecessors.
@@ -1504,9 +1514,110 @@ Because every rule is a function of the accepted set, the state of an instance
 is independent of arrival order and of duplicate delivery, and two participants
 holding the same accepted messages compute the same state without coordination.
 A dialect's identity, for the purpose of naming it by content address, is the
-hash of its canonical form with the name slot empty, spelled `sha256-` followed
-by the lowercase hexadecimal digest; a name beginning with `sha256-` claims to
+hash of its canonical form with the name slot empty, spelled `f1220` followed
+by the lowercase hexadecimal digest; a name beginning with `f1220` claims to
 be that self-address and installation MUST reject it unless it is.
+
+### Worked state example: a lunch poll {#state-poll-example}
+
+The opener supplies the question and eligible options. A ballot belongs to
+its authenticated signer. The histogram counts one surviving choice per
+signer. This complete dialect installs under R7:
+
+~~~
+(define lunch-vote (cbcl) @anuna
+  (:resource-requirements
+    ((max-depth 12)
+     (max-expansion-size 2048)))
+
+  (:state-bounds
+    (max-string 280)
+    (max-list 24))
+
+  (extend propose (to question options)
+    (tell to :question question :options options))
+
+  (extend vote (to choice clock)
+    (tell to :choice choice :clock clock))
+
+  (shape propose
+    (require :question string)
+    (require :options list))
+
+  (shape vote
+    (require :choice string)
+    (require :clock hlc))
+
+  (protocol
+    (then begin propose)
+    (then propose vote))
+
+  (state
+    (question (initial propose :question))
+    (options  (initial propose :options))
+    (domain vote :choice options)
+    (ballots  (lww-per-signer vote :choice :clock))
+    (tally    (histogram ballots))))
+~~~
+
+In thread `v1`, receive the following five messages in order. Their
+authenticated signers are `@aria`, `@bo`, `@bo`, `@cy`, and `@dan`,
+respectively. The `:from` fields agree with these host-supplied identities.
+
+~~~
+(lang lunch-vote (propose @lunch ()
+    :from @aria :options ("Pizza" "Sushi") :question "Lunch?"
+    :thread "v1"
+    :caused-by begin))
+
+(lang lunch-vote (vote @lunch () :choice "Pizza" :clock "hlc-0000000000000000-00000000"
+    :from @bo
+    :replaces ()
+    :thread "v1"
+    :caused-by f1220a61723c20e35e5168655c7b28c699199a60dcd9988fb5db4e109966fdca7a400))
+
+(lang lunch-vote (vote @lunch () :choice "Sushi" :clock "hlc-0000000000000000-00000000"
+    :from @bo
+    :replaces (f12207b1102d8fe93dd526e8971ac7a9384eabfd225614fc3e15dc60aa84234413f26)
+    :thread "v1"
+    :caused-by f1220a61723c20e35e5168655c7b28c699199a60dcd9988fb5db4e109966fdca7a400))
+
+(lang lunch-vote (vote @lunch () :choice "Tacos" :clock "hlc-0000000000000000-00000000"
+    :from @cy
+    :replaces ()
+    :thread "v1"
+    :caused-by f1220a61723c20e35e5168655c7b28c699199a60dcd9988fb5db4e109966fdca7a400))
+
+(lang lunch-vote (vote @lunch () :choice "Pizza" :clock "hlc-0000000000000000-00000000"
+    :from @dan
+    :replaces ()
+    :thread "v1"
+    :caused-by f1220a61723c20e35e5168655c7b28c699199a60dcd9988fb5db4e109966fdca7a400))
+~~~
+
+All five acts are admitted. The third act cites Bo's first vote in
+`:replaces`, so Bo contributes Sushi even though the two clocks are equal.
+Cy's Tacos vote is outside the opener's domain: it enters the accepted
+history and contributes nothing to the ballots or tally. Dan contributes
+Pizza. Folding the five accepted acts gives:
+
+~~~json
+{
+  "question": "Lunch?",
+  "options": [
+    "Pizza",
+    "Sushi"
+  ],
+  "ballots": {
+    "@bo": "Sushi",
+    "@dan": "Pizza"
+  },
+  "tally": {
+    "Pizza": 1,
+    "Sushi": 1
+  }
+}
+~~~
 
 # Multiparty Role Layer {#roles}
 
@@ -1547,7 +1658,7 @@ at the thread's causal root using the `with-roles` wrapper:
 ~~~
 (with-roles ((auctioneer @alice) (bidder @bob @carol))
   (signed "…"
-    (open-auction "lot-7" :thread auction-9 :caused-by "begin")))
+    (lang auction (open-auction "lot-7" :thread auction-9 :caused-by "begin"))))
 ~~~
 
 Every declared role MUST be bound exactly once. A singleton role takes exactly
@@ -1560,10 +1671,13 @@ The wrapper MAY carry a dialect pin immediately after the bindings, committing
 the thread to one exact dialect version:
 
 ~~~
-(with-roles (…) :dialect "sha256:9f2c…" (signed "…" (…)))
+(with-roles ((auctioneer @alice) (bidder @bob))
+  :dialect "f12200000000000000000000000000000000000000000000000000000000000000000"
+  (lang auction (open-auction "lot-7" :caused-by begin)))
 ~~~
 
-If the pin differs from the content hash of the installed dialect, the thread
+The all-zero digest above illustrates the wire shape. The pin is a string or symbol
+containing `f1220` and 64 lowercase hex digits. If the pin differs from the content hash of the installed dialect, the thread
 MUST be rejected.
 
 ## R6 - Multiparty Well-Formedness {#r6}
@@ -1678,8 +1792,8 @@ not an instruction to parse a colon-bearing symbol from wire text.
 ## Content Addresses
 
 A message's content address is the typed Merkle root defined below, rendered
-as `sha256:` and exactly 64 lowercase hexadecimal characters. It is a string
-on the wire. It is not the flat SHA-256 hash of the serialized message.
+as lowercase base16 multibase over a SHA2-256 multihash: `f1220` followed
+by exactly 64 lowercase hexadecimal digest characters. It is not the flat SHA-256 hash of the serialized message.
 
 For a simple message, construct these six field values in order. `opt(x)` is
 the one-element list `(x)` when present and the empty list `()` when absent.
@@ -1697,7 +1811,8 @@ the one-element list `(x)` when present and the empty list `()` when absent.
 A causal reference is the symbol `begin`, a single hash symbol, or a sorted
 list of hash symbols. A message with absent content uses the empty list as its
 content value. The payload excludes reserved parameters lifted into the
-structured header and retains the order of the remaining parameters.
+structured header and uses the canonical parameter order defined in
+{{core-grammar}}. Typed-address form 2 retains the literal field tags shown above.
 
 For a non-simple message, field 0 is the symbol `meta`, `lang`, or its wrapper
 name; fields 1 through 4 are empty lists; field 5 is a one-element list
@@ -1726,7 +1841,7 @@ For the simple message `(tell "hi")`, the six field values are the symbol
 `"hi"`, respectively. Its address is:
 
 ~~~
-sha256:51ab48a6af30fb4e0023222c4bc90d788c0748a34faac9b7609eaaf844ad7a05
+f122051ab48a6af30fb4e0023222c4bc90d788c0748a34faac9b7609eaaf844ad7a05
 ~~~
 
 For example, opening its thread field (index 4, value `()`) has these two
@@ -1819,8 +1934,8 @@ the (suite, name) pair, never the surface spelling, so a spelling alias can
 neither evade equivocation detection nor spuriously fail a comparison.
 
 Because `:` is not a symbol character, a key identifier carrying an explicit
-suite MUST be written as a string wherever it appears in a field position. See
-{{divergences}}.
+suite needs a string in a wire field that admits strings. A field that
+requires an address symbol can carry the implicit-suite spelling `@alice`.
 
 ## Redacted Envelopes {#envelopes}
 
@@ -1981,12 +2096,10 @@ An implementation conforming at **Roles** level MUST additionally implement
 {{roles}}, including all six R6 conditions, and MUST implement the content
 addressing of {{content-addressing}}.
 
-An implementation at any level MUST use exactly one recognizer for the
-S-expression layer. Where an implementation exposes S-expression parsing as
-library API, that API MUST recognize the same language as the recognizer used on
-the trust boundary. Two recognizers that disagree on any input constitute a
-parser differential and defeat the guarantee this specification exists to
-provide.
+All wire-facing CBCL entry points MUST use the same S-expression recognition
+rules. A host that also provides a convenience reader for constructing
+in-memory values MUST use the wire recognizer when accepting CBCL text from
+another implementation.
 
 # Security Considerations {#security-considerations}
 
@@ -2116,11 +2229,10 @@ is a second recognizer inside a single implementation — a convenience parser f
 tests and configuration, written permissively because its only job is to accept
 the literals the author typed, then exported as library surface.
 
-Implementations MUST have exactly one S-expression recognizer reachable from any
-API. Test suites that model reception "over the wire" MUST exercise the
-recognizer that actually guards the trust boundary, and implementations SHOULD
-carry a differential test asserting agreement between every parsing entry point
-they expose.
+Exercise the wire recognizer through every API that claims to accept CBCL
+wire text. The Rust core also exposes an in-memory convenience reader via
+`SExpr::from_str`. Its acceptance of a literal such as `a&b` does not make
+that literal a valid wire symbol.
 
 ## Performative Shadowing {#shadowing}
 
@@ -2498,12 +2610,13 @@ A dialect declaring both a causal protocol and shape constraints:
   (shape settle  (require :deal string) (require :receipt list)))
 ~~~
 
-A conforming trace, with each message citing its predecessor by content address:
+A causal trace using role-free act addresses. Each successor cites the typed
+root of its predecessor's innermost simple message:
 
 ~~~
 (lang escrow (offer  "d-1" (100 "AUD") :caused-by "begin"))
-(lang escrow (accept "d-1"             :caused-by "sha256:2b7f0e…"))
-(lang escrow (settle "d-1" (receipt-7) :caused-by "sha256:91ac4d…"))
+(lang escrow (accept "d-1" :caused-by "f1220a11761c3b98fc4e549145016da53d1e585afe342b7243daebaf2db2c1b005fbc"))
+(lang escrow (settle "d-1" (receipt-7) :caused-by "f1220053838ae6d78652b7e3a572002f412f13ddc325d0768840c69b94c7449dd0e27"))
 ~~~
 
 ## A Role-Bearing Dialect
@@ -2664,39 +2777,17 @@ Implementation repository: https://git.anuna.io/anuna-research/cbcl-rs
 
 Note to RFC Editor: Please remove this section before publication.
 
-The grammar above was derived from the reference implementation. Four points
-where this document specifies behaviour the implementation does not yet exhibit
-are recorded here so that neither is mistaken for the other. All four are
-tracked in the implementation's issue tracker.
+The Rust wire parser supplies the concrete scanner behavior in {{tokenization}}.
+The Lean character parser models an integer fragment with whole-token atom
+classification. For example, it classifies the token `#true` as a symbol,
+while the Rust wire reader consumes the boolean prefix. The Lean R2 verifier
+checks positive natural-number bounds against 64 and 8192. Its dialect parser
+uses a separate resource-clause syntax. Wire resource entries use the
+symbol-keyed association list in {{dialect-grammar}}.
 
-1. **Content addresses in field positions.** This document requires content
-   addresses to be written as strings, because `:` is not in the symbol
-   alphabet. The implementation follows this for `:caused-by`, but the redacted
-   envelope form, the suite-typed key spelling `@suite:name`, and the
-   `with-roles` `:dialect` pin each expect a bare symbol, which the recognizer
-   on the trust boundary cannot produce. Those three forms are currently
-   unreachable from the wire.
-
-2. **A second recognizer.** The implementation exposes a second, more permissive
-   S-expression recognizer as library API alongside the one used on the trust
-   boundary. They disagree on the symbol alphabet, on comment handling, and on
-   whether an unrecognized escape is rejected or preserved. {{conformance}}
-   requires exactly one.
-
-3. **Boolean delimiters.** {{tokenization}} requires a boolean literal to be
-   followed by a delimiter. The implementation does not check this, so `#true`
-   is accepted as `#t` followed by the symbol `rue` rather than rejected.
-
-4. **Trailing elements.** The implementation silently ignores elements after the
-   operation in a `meta` message, after the inner message in a `lang` message,
-   and after the inner message in a wrapper. The grammar in {{core-grammar}}
-   records this behaviour; implementations SHOULD reject rather than ignore.
-
-Earlier revisions of this draft documented an `&key` marker for optional
-keyword parameters in dialect parameter lists, and an `(or a b)` template form.
-Neither exists: `&` is outside the symbol alphabet, so `&key` cannot be written
-at all, and parameter binding is positional. {{expansion}} documents the
-template language the implementation actually provides.
+Trailing elements after a meta operation or a scoped inner message are ignored;
+a wrapper selects its last list-valued element as its inner message. These
+are properties of message reconstruction after S-expression recognition.
 
 # Design Rationale
 {:numbered="false"}

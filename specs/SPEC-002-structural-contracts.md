@@ -1719,7 +1719,7 @@ Histogram: `cbcl_violation_error_size_bytes`. Tracks the serialised size of stru
 
 21. Criterion benchmarks (TEST-250–256)
 22. Fuzz targets: `fuzz/fuzz_targets/protocol_parser.rs`, `fuzz/fuzz_targets/shape_parser.rs`
-23. Grammar update (`docs/cbcl-grammar.ebnf`)
+23. Grammar update (`docs/cbcl-grammar.abnf`)
 24. IETF Internet-Draft update — add `:caused-by` parameter semantics
 
 ---

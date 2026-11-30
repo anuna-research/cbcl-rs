@@ -1,0 +1,515 @@
+; CBCL grammar (RFC 5234 with RFC 7405 case-sensitive literals).
+; Octets encode UTF-8 (RFC 3629). Core rules are from RFC 5234 Appendix B.1.
+; This describes the current implementation. Governing feature specs live in specs/.
+; Layer 1 tokenizes one complete expression. Tokens use maximal munch;
+; a comment consumes through LF or EOF. Numeric range and token-boundary
+; checks supplement the productions. Layers 2 and 3 describe the resulting
+; list structure; whitespace and comments between tokens are insignificant.
+
+; A complete input is exactly one S-expression. Trailing content
+; after the expression, other than whitespace, MUST be rejected.
+input   = WS expression WS
+
+expression       = list / atom
+
+list         = %s"(" *( WS expression ) WS %s")"
+
+atom         = string / boolean / keyword / numeric / symbol
+
+; -- Whitespace and comments -------------------------------------
+
+WS           = *( ws-char / comment )
+
+ws-char     = SP / HTAB / LF / FF / CR
+
+FF           = %x0C ; form feed
+
+; A comment runs to the next line feed, or to end of input.
+comment      = %s";" *( UTF8-char-not-LF ) [ LF ]
+
+UTF8-char-not-LF = %x00-09 / %x0B-7F / utf8-2 / utf8-3 / utf8-4
+
+; -- Symbols -----------------------------------------------------
+
+letter       = ALPHA
+digits       = 1*DIGIT
+
+symbol       = symbol-start *symbol-char
+             / %s"-" [ (symbol-start / %s"-") *symbol-char ]
+
+symbol-char  = symbol-start / DIGIT / %s"-"
+symbol-start = letter / %s"_" / %s"." / %s"/"
+             / %s"!" / %s"?" / %s"+" / %s"*" / %s"<" / %s">" / %s"="
+               / %s"@"
+
+; A leading minus starts a symbol unless followed by a digit.
+; For example, --3, +1.0 and -.5 are symbols.
+
+; -- Numbers -----------------------------------------------------
+;
+; Digit-led tokens, including "-" followed by DIGIT, MUST match
+; numeric. The number production remains integer-only wherever used
+; for bounds, repetition, arithmetic, or threshold parameters.
+numeric      = number / float / decimal
+number       = [ %s"-" ] digits
+float        = [ %s"-" ] digits
+               ( fraction [ exponent ] / exponent )
+fraction   = %s"." *DIGIT
+exponent    = ( %s"e" / %s"E" ) [ %s"+" / %s"-" ] digits
+decimal      = [ %s"-" ] digits [ %s"." digits ] %s"m"
+
+; Integers fit i64. Floats must decode to finite binary64. Decimals are
+; exact and arbitrary precision. The Lean atom model covers integers.
+
+; -- Strings -----------------------------------------------------
+
+string       = DQUOTE *( string-char / escape ) DQUOTE
+
+; any character except DQUOTE (%x22) and %x5C
+string-char  = %x00-21 / %x23-5B / %x5D-7F
+             / utf8-2 / utf8-3 / utf8-4
+
+escape       = %x5C ( DQUOTE / %x5C / %s"n" / %s"r" / %s"t" )
+
+; -- Booleans and keywords ---------------------------------------
+
+boolean      = %s"#t" / %s"#f"
+; The Rust reader consumes exactly two bytes here. In a list the next
+; token may immediately follow the boolean (see BUG-005).
+
+delimiter    = ws-char / %s"(" / %s")" / DQUOTE / %s";"
+
+keyword      = %s":" 1*symbol-char
+
+utf8-2     = %xC2-DF UTF8-tail
+utf8-3     = %xE0 %xA0-BF UTF8-tail
+           / %xE1-EC 2UTF8-tail
+           / %xED %x80-9F UTF8-tail
+           / %xEE-EF 2UTF8-tail
+utf8-4     = %xF0 %x90-BF 2UTF8-tail
+           / %xF1-F3 3UTF8-tail
+           / %xF4 %x80-8F 2UTF8-tail
+UTF8-tail  = %x80-BF
+
+; ==================================================================
+; Layer 2: CBCL message grammar
+
+; Dispatch is deterministic by head symbol (msgTag in Lean):
+; "meta"        -> meta-message
+; "lang"        -> dialect-message      (HeadAndSecond tag)
+; "envelope"    -> wrapped-message
+; "signed"      -> wrapped-message
+; "with-limits" -> wrapped-message
+; "with-roles"  -> wrapped-message
+; otherwise     -> simple-message
+
+; The head MUST be a symbol; an empty list or a non-symbol head is
+; rejected.
+; ==================================================================
+
+list-open = %s"(" ws
+list-close = ws %s")"
+
+message         = simple-message
+                / meta-message
+                / dialect-message
+                / wrapped-message
+
+; -- Simple message ------------------------------------------------
+; (performative [recipients] [content] [:key value ...])
+
+simple-message  = list-open core-performative message-tail list-close
+
+custom-message  = list-open custom-performative message-tail list-close
+
+; A symbol head consumes all consecutive symbol characters. Its first
+; argument therefore needs a separator unless it starts with punctuation
+; that ends the head token, as in (tell"ok") or (tell:x 1).
+message-tail    = [ ( separator (recipients / param) / adjacent-arg )
+                    *( ws param ) ]
+separator       = 1*( ws-char / comment )
+adjacent-arg    = address-group / list / string / boolean / keyword-param
+
+; Only the scoped productions admit custom-message. Wrappers carry
+; that context through; a nested lang selects its own dialect.
+scoped-message  = simple-message / custom-message / meta-message
+                / dialect-message / scoped-wrapped-message
+
+core-performative = %s"tell" / %s"ask" / %s"reply" / %s"error"
+                / %s"ok" / %s"cancel" / %s"hello" / %s"bye"
+
+custom-performative = symbol ; excludes reserved heads and core names;
+; requires an enclosing (lang ...)
+
+; Recognised only in the position immediately after the performative.
+recipients      = address / address-group
+
+address         = %s"@" *symbol-char
+
+address-group   = list-open address *( ws address ) list-close ; non-empty;
+; serialised in ascending lexicographic order
+
+content         = list / string / boolean / numeric / symbol
+                  ; MUST NOT be an address or an address-group
+
+param           = keyword-param / positional-param
+
+positional-param = content
+                  ; MUST NOT be an address or an address-group
+
+; Scan top-level arguments from left to right. Each keyword takes the next
+; expression as its value. Reject a repeated key, comparing its complete
+; token. This uniqueness check is semantic and supplements the ABNF.
+keyword-param   = reserved-param / user-param
+
+user-param      = keyword ws expression
+
+; -- Reserved keyword parameters -----------------------------------
+; Lifted out of the parameter list into structured message fields.
+
+reserved-param  = %s":thread" ws ( string / symbol )
+                / %s":sender" ws ( string / symbol )
+                / %s":caused-by" ws caused-by-value
+
+caused-by-value = begin-ref / hash-ref / hash-list
+
+begin-ref       = %s"begin" / DQUOTE %s"begin" DQUOTE
+
+hash-ref        = string / symbol ; a content address
+
+hash-list       = list-open hash-ref *( ws hash-ref ) list-close ; non-empty;
+; stored in ascending lexicographic order
+
+; -- Meta message --------------------------------------------------
+; (meta <operation>) - trailing elements are currently ignored
+
+meta-message    = list-open %s"meta" ws meta-operation
+                       *( ws expression ) list-close
+
+meta-operation  = meta-query / meta-teach / dialect-definition
+                / expression
+
+meta-query      = list-open %s"query" ws expression list-close
+
+meta-teach      = list-open %s"teach" ws address ws expression list-close
+
+; -- Dialect-scoped message ----------------------------------------
+; (lang <dialect-name> <inner-message>)
+
+dialect-message = list-open %s"lang" ws dialect-name
+                       ws scoped-message
+                       *( ws expression ) list-close
+
+dialect-name    = symbol
+
+; -- Wrapped message -----------------------------------------------
+; (wrapper-type <params...> <inner-message>)
+; The inner message is the LAST list-valued element; everything
+; before it is a wrapper parameter. Atoms after it are ignored.
+
+wrapped-message = list-open wrapper-type
+                       *( ws wrapper-param )
+                       ws message
+                       *( ws atom ) list-close
+
+scoped-wrapped-message = list-open wrapper-type
+                       *( ws wrapper-param )
+                       ws scoped-message
+                       *( ws atom ) list-close
+
+wrapper-type    = %s"envelope" / %s"signed" / %s"with-limits" / %s"with-roles"
+
+wrapper-param   = expression
+
+; with-roles carries the thread cast (SPEC-014 CON-601, REQ-628):
+; (with-roles (<binding>+) [:dialect <pin>] <inner-message>)
+; binding = "(" role-name key *key ")"
+; pin is a string or symbol carrying f1220 plus 64 lowercase hex digits.
+; A singleton role takes exactly one key; an indexed role one or more.
+
+; ==================================================================
+; Layer 3: Dialect definition grammar
+
+; Entered via (meta (define ...)), (meta (teach @peer ...)), or a
+; standalone (define ...) form.
+; Reference: crates/cbcl-parser/src/dialect_parser.rs
+; ==================================================================
+
+dialect-definition = list-open %s"define" ws dialect-name
+                       ws extends-list
+                       ws author
+                       *( ws dialect-clause )
+                       list-close
+
+extends-list    = list-open *( ws symbol ) list-close
+
+author          = symbol / string ; conventionally "@name"
+
+; An unrecognised keyword clause is a typed rejection, never ignored.
+dialect-clause  = extend-clause
+                / protocol-clause
+                / shape-clause
+                / type-decl
+                / resource-clause
+                / examples-clause
+                / signature-clause
+                / hash-clause
+                / sig-algorithm-clause
+                / roles-clause
+                / causal-locality-clause
+                / state-clause / state-bounds-clause
+
+; -- Performative extension ----------------------------------------
+; Exactly one template form. :from/:to may appear before or after it,
+; and must both be present or both absent.
+
+extend-clause   = list-open %s"extend" ws perf-name
+                       ws param-list
+                       1*( ws extend-item )
+                       list-close
+
+extend-item     = role-from / role-to / template
+
+role-from       = %s":from" ws role-name
+role-to         = %s":to" ws ( role-name / role-set )
+role-set        = list-open *( ws role-name ) list-close ; may be empty
+
+perf-name       = symbol
+role-name       = symbol
+
+param-list      = list-open *( ws symbol ) list-close
+                  ; bound POSITIONALLY; there is no &key marker -
+; '&' is not a symbol-char. An unbound parameter
+; survives into the expansion as a bare symbol.
+
+template        = expression
+
+; -- Template language (crates/cbcl-core/src/template.rs) -----------
+; Special forms are recognised ONLY in head position of the template
+; itself, or as elements of a sequence template. Nested occurrences
+; are copied verbatim.
+
+; (literal <expr>)
+; (cond (<test> <body>) ... (else <body>))
+; <sequence>  = a list whose every element is a literal/cond form
+; otherwise   = plain substitution of parameter symbols
+
+; test = "(" "=" var value ")"
+; | "(" "member" var "(" value* ")" ")"
+; | "(" "type?" var type-name ")"
+
+; -- Resource requirements -----------------------------------------
+; System limits: 1..64 depth, 1..8192 expansion.
+; Defaults when omitted: 16 / 1024.
+
+resource-clause = list-open %s":resource-requirements" ws resource-alist list-close
+
+; Only a two-element list with a recognized symbol key and an integer
+; updates a bound. The parser skips all other entries. Later recognized
+; pairs override earlier ones. R2 validates the resulting bounds.
+resource-alist  = list-open *( ws (resource-pair / expression) ) list-close
+
+resource-pair   = list-open resource-key ws number list-close
+
+resource-key    = %s"max-depth"
+                / %s"max-expansion-size"
+
+; -- Integrity & metadata ------------------------------------------
+
+examples-clause = list-open %s":examples" *( ws expression ) list-close
+
+signature-clause = list-open ( %s":signature" / %s":signed" ) ws
+                        ( string / symbol ) list-close
+
+hash-clause     = list-open %s":hash" ws ( string / symbol ) list-close
+
+; NOTE: the KEYWORD form names the SIGNATURE ALGORITHM, e.g.
+; (:protocol "ed25519"). It is unrelated to the SYMBOL-headed
+; (protocol (then ...)) causal-protocol clause below. Dispatch is on
+; whether the clause head is a keyword or a symbol.
+sig-algorithm-clause = list-open %s":protocol" ws ( string / symbol ) list-close
+
+; -- Role layer (SPEC-014, R6) --------------------------------------
+
+roles-clause    = list-open %s":roles" ws role-decl-list list-close
+
+role-decl-list  = list-open role-decl *( ws role-decl ) list-close
+
+role-decl       = role-name ; singleton role
+                / list-open %s"*" ws role-name list-close ; indexed role
+
+causal-locality-clause = list-open %s":causal-locality" ws
+                        ( %s"derive" / %s"reject" ) list-close ; default: reject
+
+; ==================================================================
+; Contracts (SPEC-002, R5)
+; ==================================================================
+
+; -- Causal protocol ------------------------------------------------
+; A DAG over performative types rooted at `begin`. (then a b c)
+; desugars to the pairwise edges a->b, b->c.
+
+protocol-clause = list-open %s"protocol" ( ws then-clause )
+                        *( ws then-clause ) list-close
+
+then-clause     = list-open %s"then" ( ws protocol-step )
+                        ( ws protocol-step )
+                        *( ws protocol-step ) list-close
+
+protocol-step   = node-ref / repeat-form
+
+; any/all take TWO OR MORE members.
+node-ref        = perf-name
+                / list-open %s"any" ws perf-name
+                        1*( ws perf-name ) list-close
+                / list-open %s"all" ws perf-name
+                        1*( ws perf-name ) list-close
+
+; Macro-expanded once, at parse, into k copies of the body. Copy i of
+; step x is named "x#i"; '#' is outside symbol-char, so a synthesised
+; name can never collide with a user-declared performative.
+repeat-form     = list-open %s"repeat" ws positive-number
+                        ( ws protocol-step )
+                        *( ws protocol-step ) list-close
+
+positive-number = 1*DIGIT ; must be > 0
+
+; -- Shape constraints ----------------------------------------------
+; Checked against the EXPANDED message, non-recursively.
+
+shape-clause    = list-open %s"shape" ws perf-name
+                        1*( ws shape-rule ) list-close
+
+shape-rule      = require-rule / optional-rule / depth-rule
+
+require-rule    = list-open %s"require" ws keyword [ ws type-expr ]
+                        *( ws shape-rule ) list-close
+
+optional-rule   = list-open %s"optional" ws keyword [ ws type-expr ]
+                        [ ws default-value ] *( ws shape-rule ) list-close
+
+depth-rule      = list-open %s"max-depth" ws number list-close
+
+type-decl       = list-open %s"type" ws local-type-name ws type-expr list-close
+type-expr       = builtin-type / local-type-name
+                / list-open %s"one-of" ws scalar-literal *( ws scalar-literal ) list-close
+                / list-open %s"string" ws string-rule *( ws string-rule ) list-close
+                / list-open %s"list" ws length-rule *( ws length-rule ) list-close
+                / list-open numeric-base ws numeric-bound *( ws numeric-bound ) list-close
+                / list-open ( %s"and" / %s"or" ) ws type-expr ws type-expr *( ws type-expr ) list-close
+builtin-type    = %s"string" / %s"hlc" / %s"number" / %s"integer" / %s"float" / %s"decimal"
+                / %s"nonnegative" / %s"bool" / %s"symbol" / %s"keyword" / %s"list"
+local-type-name = symbol ; [a-z][a-z0-9-]{0,47}, excluding reserved names
+scalar-literal  = string / boolean / keyword / numeric / symbol ; list values are excluded; symbols are literal here
+numeric-base    = %s"number" / %s"integer" / %s"float" / %s"decimal"
+comparator      = %s">=" / %s">" / %s"<=" / %s"<"
+numeric-bound   = list-open comparator ws numeric list-close
+string-rule     = matches-rule / length-rule
+matches-rule    = list-open %s"matches" ws string list-close ; RFC 9485 I-Regexp
+length-rule     = list-open %s"length" ws length-bound *( ws length-bound ) list-close
+length-bound    = list-open comparator ws number list-close ; nonnegative i64
+default-value   = list-open %s"default" ws expression list-close
+
+; ==================================================================
+; State declarations: SPEC-019, SPEC-035 register semantics and SPEC-038
+; Author reference: docs/reference/state-language.md.
+; Reference: crates/cbcl-parser/src/state_parser.rs.
+; Grammar describes recognition; the installation checks described
+; in the author reference additionally constrain names and types.
+; ==================================================================
+
+state-clause = list-open %s"state" ws state-entry *( ws state-entry ) list-close
+state-entry = field-entry / domain-entry / threshold-entry / freeze-entry
+            / lattice-entry
+field-entry = list-open state-name ws state-rule list-close
+state-name = symbol ; installation: [a-z][a-z0-9-]{0,47}
+state-rule = ordinary-state-rule / context-rule / finite-lift-rule
+           / bounded-counter-rule
+ordinary-state-rule = list-open %s"initial" ws perf-name ws keyword list-close
+    / list-open ( %s"exists" / %s"count" / %s"progress" ) ws perf-name list-close
+    / list-open ( %s"events" / %s"set-union" / %s"values" / %s"multi-value-register" )
+        ws perf-name ws keyword list-close
+    / list-open ( %s"values-per-key" / %s"multi-value-map" ) ws perf-name
+        ws keyword ws keyword [ ws perf-name ] list-close
+    / list-open ( %s"lww-register" / %s"lww-per-signer" ) ws perf-name
+        ws keyword ws keyword list-close
+    / list-open %s"lww-map" ws perf-name ws keyword ws keyword
+        ws keyword [ ws perf-name ] list-close
+    / list-open ( %s"observed-set" / %s"counter" ) ws perf-name
+        ws perf-name ws keyword list-close
+    / list-open ( %s"histogram" / %s"sum" ) ws state-name list-close
+domain-entry = list-open %s"domain" ws perf-name ws keyword ws state-name list-close
+threshold-entry = list-open %s"threshold" ws state-name ws state-name
+    ws threshold-element *( ws threshold-element ) list-close
+    / list-open %s"threshold" ws state-name ws threshold-condition list-close
+threshold-condition = list-open %s"read" ws state-name ws threshold-element list-close
+    / list-open %s"and" ws threshold-condition ws threshold-condition
+        *( ws threshold-condition ) list-close
+threshold-element = scalar
+    / list-open ( %s"count" / %s"sum" / %s"progress" ) ws number list-close
+    / list-open %s"member" ws scalar list-close
+scalar = string / number / boolean
+; `fault` is a terminal outcome, never a threshold alternative.
+freeze-entry = list-open %s"freeze" ws state-name ws perf-name
+    [ ws ( %s"supersede" / %s"fault" ) ] list-close
+
+context-rule = list-open %s"context" [ ws context-path ] list-close
+context-path = %s"dialect" [ ws dialect-path ]
+             / %s"thread" [ ws thread-path ]
+             / %s"observation" [ ws ( %s"accepted-count" / %s"frontier" ) ]
+dialect-path = %s"address" / %s"body-address" / %s"name" / %s"author"
+             / %s"roles" [ ws role-name ]
+             / %s"bounds" [ ws state-bound-name ]
+thread-path = %s"id" / %s"root" / %s"initiator" / %s"opener"
+            / %s"roles" [ ws role-name ]
+; Nested role paths must name roles declared by this dialect.
+
+lattice-entry = list-open %s"lattice" ws state-name
+    ws list-open %s"elements" ws state-name *( ws state-name ) list-close
+    ws list-open %s"bottom" ws state-name list-close
+    ws list-open %s"top" ws state-name list-close
+    ws list-open %s"join" *( ws join-row ) list-close list-close
+join-row = list-open state-name ws state-name ws state-name list-close
+finite-lift-rule = list-open %s"lift" ws perf-name
+    ws list-open %s"into" ws state-name list-close
+    ws list-open %s"contribute" ws contribution-row
+        *( ws contribution-row ) list-close [ ws projection ] list-close
+contribution-row = list-open keyword ws scalar ws state-name list-close
+projection = list-open %s"project" [ ws %s"stable" ]
+    ws list-open projection-row *( ws projection-row ) list-close list-close
+projection-row = list-open state-name ws scalar list-close
+
+state-bounds-clause = list-open %s":state-bounds" *( ws state-bound ) list-close
+state-bound = list-open state-bound-name ws positive-number list-close
+state-bound-name = %s"max-string" / %s"max-list" / %s"max-number" / %s"max-fields"
+
+; Resource options may appear in any order. Unknown and duplicate
+; options reject. Account mode requires floor, initial-rights, issuers,
+; increment, decrement and transfer. Collective mode uses initial,
+; requires quorum-budget, and forbids account allocations/transfers.
+; Account ceiling and initial-headroom must occur together.
+bounded-counter-rule = list-open %s"bounded-counter" *( ws counter-option ) list-close
+counter-option = floor-option / ceiling-option / rights-option / headroom-option
+    / issuer-option / increment-option / decrement-option / transfer-option
+    / transfer-headroom-option / ownership-option / scalar-initial-option
+    / certification-option
+floor-option = list-open %s"floor" ws number list-close
+ceiling-option = list-open %s"ceiling" ws number list-close
+rights-option = list-open %s"initial-rights" ws perf-name ws keyword list-close
+headroom-option = list-open %s"initial-headroom" ws perf-name ws keyword list-close
+issuer-option = list-open %s"issuers" ws ( role-name / list-open list-close ) list-close
+increment-option = list-open %s"increment" ws perf-name ws keyword list-close
+decrement-option = list-open %s"decrement" ws perf-name ws keyword list-close
+transfer-option = list-open %s"transfer" ws perf-name ws keyword ws keyword list-close
+transfer-headroom-option = list-open %s"transfer-headroom" ws perf-name ws keyword ws keyword list-close
+ownership-option = list-open %s"ownership" ws ( %s"account" / %s"collective" ) list-close
+scalar-initial-option = list-open %s"initial" ws perf-name ws keyword list-close
+certification-option = list-open %s"certification" ws
+    ( %s"host-gate" / %s"quorum-budget" *( ws certification-setting ) ) list-close
+certification-setting = list-open %s"validators" ws symbol *( ws symbol ) list-close
+    / list-open %s"faults" ws number list-close
+; quorum-budget requires both settings; faults is nonnegative u32.
+; Transfer keywords are recipient then amount. Escrow data references use
+; the same f1220<64 lowercase hex> spelling as causal references.
+; Initial allocation/headroom values are nonempty lists of distinct
+; (account natural-integer) pairs, checked before resource interpretation.

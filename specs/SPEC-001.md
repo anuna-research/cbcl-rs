@@ -194,7 +194,7 @@ trait), GUI, IDE tooling, specific dialect implementations beyond
 |----------|-------------|
 | NFR-040  | The crate SHALL include a test suite covering ≥ 95% of branches (measured by `cargo llvm-cov`). |
 | NFR-041  | All 180+ assertions from the Guile reference test suite (`tests/simple-tests.scm`) SHALL have corresponding Rust tests producing identical results. |
-| NFR-042  | The crate SHALL include integration tests that run the pipeline on every example from `src/cbcl-grammar.ebnf` and the paper appendices. |
+| NFR-042  | The crate SHALL include integration tests that run the pipeline on every example from `docs/cbcl-grammar.abnf` and the paper appendices. |
 
 ---
 

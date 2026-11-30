@@ -50,7 +50,7 @@ Each vector file is a JSON array of test cases:
     "input": "(tell @alice \"hello\")",
     "expected": { "type": "success", "value": "..." },
     "source": "tests/file.scm:test-group",
-    "spec_ref": "EBNF line or spec section"
+    "spec_ref": "ABNF production or spec section"
   }
 ]
 ```
@@ -60,7 +60,7 @@ Each vector file is a JSON array of test cases:
 Vectors were extracted from:
 - `tests/*.scm` — Guile reference implementation test suite (26 files)
 - `simulation/*.scm` — Multi-agent simulation scenarios
-- `src/cbcl-grammar.ebnf` — Formal grammar specification
+- `docs/cbcl-grammar.abnf` — Formal grammar specification
 - `lean-cbcl/` — Lean 4 proof library type definitions
 
 ## Coverage
