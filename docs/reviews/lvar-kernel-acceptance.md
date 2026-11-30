@@ -190,7 +190,7 @@ eligibility, and checks expression size/scalar bounds and rendered-field limits.
 Evaluation collects every fault before normal success and uses each leaf's own
 source scope. Conditions render Boolean true on success; direct thresholds retain
 their authored alternative. Canonical hashing, schema output, description output
-and the EBNF include the new form.
+and the ABNF include the new form.
 
 The threshold suite passes 21 tests, including six new authored-condition cases.
 The complete committed parser inventory passes 491 tests. Five native semantic
@@ -362,7 +362,7 @@ vector authoring remains available.
 
 ## Author documentation and remaining work
 
-README links dialect authors to `docs/cbcl-grammar.ebnf` and
+README links dialect authors to `docs/cbcl-grammar.abnf` and
 `docs/reference/state-language.md`; the reference gives keywords, argument
 forms, installation rejection rules and observation semantics. The JS, WASM, C
 and Erlang READMEs explain snapshot effects and threshold/frozen finality. The

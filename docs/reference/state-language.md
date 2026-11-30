@@ -1,7 +1,7 @@
 # State language for dialect authors
 
 Use `(state …)` inside a dialect's `(define …)` to declare observations of its
-accepted acts. The [EBNF](../cbcl-grammar.ebnf) lists the concrete syntax, including
+accepted acts. The [ABNF](../cbcl-grammar.abnf) lists the concrete syntax, including
 protocols, roles, shapes, and all state forms. This reference explains the state
 keywords and their semantics. The parser is
 [state_parser.rs](../../crates/cbcl-parser/src/state_parser.rs); installation adds

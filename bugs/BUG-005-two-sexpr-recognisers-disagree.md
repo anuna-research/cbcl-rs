@@ -26,7 +26,7 @@ whose thesis is the elimination of parser differentials)
   produce identical parse trees for every input. This eliminates the
   grammar-level parser differential vulnerabilities that arise when different
   implementations interpret the same message differently."
-- **Related:** `docs/cbcl-grammar.ebnf`, which documents exactly one symbol
+- **Related:** `docs/cbcl-grammar.abnf`, which documents exactly one symbol
   alphabet; `crates/cbcl-parser/tests/differential.rs`, which cross-checks the
   Rust parser against the Lean-extracted binary but never against the second
   in-workspace recogniser.

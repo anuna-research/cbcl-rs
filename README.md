@@ -83,7 +83,7 @@ cargo run -p cbcl-cli -- --help
 
 Custom performatives require an explicit `(lang …)` scope; installed dialects do not provide an unscoped fallback.
 
-For dialect authors, start with the [language EBNF](docs/cbcl-grammar.ebnf) and
+For dialect authors, start with the [language ABNF](docs/cbcl-grammar.abnf) and
 [state language reference](docs/reference/state-language.md), which lists the
 state keywords, argument syntax, installation checks, and read semantics.
 See also [roles and casts](docs/concepts/role-cast.md) and
@@ -151,7 +151,7 @@ Existing dialect signatures and self-addresses require explicit reissue; old
 integer-only `number` declarations should be rewritten as `integer`. Optional
 defaults now use `(default value)` explicitly.
 
-The [EBNF](docs/cbcl-grammar.ebnf) distinguishes numeric atoms from integer-only
+The [ABNF](docs/cbcl-grammar.abnf) distinguishes numeric atoms from integer-only
 `number` grammar productions. `integer` and `nonnegative` shapes, counter arithmetic,
 resource bounds, repeat counts, finite-lattice tables, and threshold literals
 retain their integer semantics. The `number` shape category accepts all three
