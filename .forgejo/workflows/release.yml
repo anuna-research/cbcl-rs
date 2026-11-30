@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version (X.Y.Z)
+        required: true
+        type: string
+      mode:
+        description: Release operation
+        required: true
+        type: choice
+        default: rehearse
+        options:
+          - rehearse
+          - publish
+          - resume
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: https://registry.npmjs.org
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install release tools
+        run: |
+          bash scripts/ci-install-rust.sh
+          bash scripts/ci-install-lean.sh
+      - name: Prepare Rust and Git
+        run: |
+          rustup component add clippy rustfmt
+          rustup target add wasm32-unknown-unknown
+          bindgen_version=$(awk '/^name = "wasm-bindgen"$/{getline; gsub(/version = |"/, ""); print; exit}' Cargo.lock)
+          cargo install wasm-bindgen-cli --version "$bindgen_version" --locked
+          git config user.name "CBCL release CI"
+          git config user.email "release-ci@users.noreply.git.anuna.io"
+      - name: Run release script
+        env:
+          VERSION: ${{ inputs.version }}
+          MODE: ${{ inputs.mode }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          case "$MODE" in
+            rehearse) ./release.sh --dry-run "$VERSION" ;;
+            publish) ./release.sh "$VERSION" ;;
+            resume) ./release.sh --publish-only "$VERSION" ;;
+            *) echo "Unknown release operation" >&2; exit 1 ;;
+          esac
