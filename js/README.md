@@ -1,9 +1,9 @@
-# cbcl
+# @anuna/cbcl
 
-The `cbcl` package runs the Rust CBCL verifier through WebAssembly in Node and browsers. Use `cbcl/object` to define contracts and work with thread state, and `cbcl/view` to author and mount dialect-bound presentations.
+The `@anuna/cbcl` package runs the Rust CBCL verifier through WebAssembly in Node and browsers. Use `@anuna/cbcl/object` to define contracts and work with thread state, and `@anuna/cbcl/view` to author and mount dialect-bound presentations.
 
 ```sh
-npm install cbcl
+npm install @anuna/cbcl
 ```
 
 Requires Node 22.6 or later (or a browser with WebAssembly). The wasm is inside the package; under Node it initialises at import, in a browser call `await ready()` before the first frame.
@@ -11,18 +11,18 @@ Requires Node 22.6 or later (or a browser with WebAssembly). The wasm is inside 
 Run the included lunch-poll tutorial after installing the package:
 
 ```sh
-node node_modules/cbcl/examples/lunch-vote.mjs
+node node_modules/@anuna/cbcl/examples/lunch-vote.mjs
 ```
 
 It opens a poll, admits a vote, rejects an out-of-domain choice, and prints
 the tally. Pass a path to an edited copy of
-`node_modules/cbcl/dist/lunch-vote.cbcl` to try your own dialect.
+`node_modules/@anuna/cbcl/dist/lunch-vote.cbcl` to try your own dialect.
 
-## `cbcl`
+## `@anuna/cbcl`
 
 ```js
 import { ready, read, parseMessage, messageHash, wireAddress, dialectHash, verifyDialect,
-         verifyShape, verifyStateShape, verifyProtocol, compileContract } from 'cbcl';
+         verifyShape, verifyStateShape, verifyProtocol, compileContract } from '@anuna/cbcl';
 
 await ready();
 read('(tell @bo "hi" :n 3)');            // ['tell', '@bo', {str: 'hi'}, ':n', '3']
@@ -32,7 +32,7 @@ verifyShape(defineText, 'vote', '(vote @r :choice "x")');   // {ok: true} | {ok:
 compileContract(json);                   // {name: 'f1220…', label, dialect}   (SPEC-087)
 ```
 
-Use `parseDialect(source)` from either `cbcl` or `cbcl/object` to read a
+Use `parseDialect(source)` from either `@anuna/cbcl` or `@anuna/cbcl/object` to read a
 handwritten `.cbcl` dialect. It returns a `DialectInfo` with canonical CBCL
 in `text`, named definitions in `types`, and each verb’s field constraints,
 requiredness, and defaults in `verbs[verb].contracts`. Malformed source throws.
@@ -42,7 +42,7 @@ the verified canonical `dialect` and its `name`. Pass it to `createRuntime`,
 Call `await ready()` before synchronous installation in a browser. If the
 WASM fetch fails, a subsequent call to `ready()` retries.
 
-| Task | Functions exported by `cbcl` |
+| Task | Functions exported by `@anuna/cbcl` |
 |---|---|
 | Read an S-expression | `parseSexpr`, `kwargs`, `asText`, `readValue` |
 | Work with state frames | `foldState`, `intendAct`, `admitAct`, `maySend`, `frontierOf`, `stateSchema` |
@@ -56,12 +56,12 @@ They enforce current parser grammar, including a final wrapper body. Legacy
 post-body proof fields and keyword-value bodies are rejected; the routing corpus
 records these compatibility differences explicitly.
 
-## `cbcl/object`
+## `@anuna/cbcl/object`
 
 A JSON contract (verbs, fields, state rules) compiles to one CBCL dialect carrying the state clause, named by its self-address; every host installs it through R1–R7 and folds it with cbcl-rs.
 
 ```js
-import { defineContract, c, makeHlc, enumOf, actRecord, ThreadStore } from 'cbcl/object';
+import { defineContract, c, makeHlc, enumOf, actRecord, ThreadStore } from '@anuna/cbcl/object';
 
 const poll = await defineContract({
   dialect: 'team-choice',
@@ -98,8 +98,8 @@ and reads its named type back.
 <!-- runnable: dialect-file -->
 ```js
 import { readFile, writeFile } from 'node:fs/promises';
-import { verifyDialect } from 'cbcl';
-import { c, defineContract, parseDialect, t } from 'cbcl/object';
+import { verifyDialect } from '@anuna/cbcl';
+import { c, defineContract, parseDialect, t } from '@anuna/cbcl/object';
 
 const prices = await defineContract({
   name: 'prices',
@@ -158,14 +158,14 @@ See [HLC registers](https://git.anuna.io/anuna-research/cbcl-rs/src/branch/main/
 
 `poll.read(records)` folds without a transport; `poll.verdicts(records)` says which are accepted, pending, or rejected; `createRuntime(dialectText)` is the runtime for any dialect text, including one learned from a room.
 
-## `cbcl/view`
+## `@anuna/cbcl/view`
 
 Use `defineView` to bind a presentation to an object’s dialect address. For the
 poll above, this view shows the tally and offers a vote. The host supplies the
 HLC when it binds the submitted intent.
 
 ```js
-import { defineView, exportBundle, importBundle } from 'cbcl/view';
+import { defineView, exportBundle, importBundle } from '@anuna/cbcl/view';
 
 const presentation = await defineView({
   contract: poll,
@@ -180,7 +180,7 @@ console.log(restored.presentation.id === presentation.id); // true
 ```
 
 `importView(text, contract)` checks a serialized view against its dialect.
-A presentation created or imported with a contract from `cbcl/object` retains its serialized contract for export. If you supplied only dialect text, pass the matching SDK contract explicitly with `exportBundle(presentation, contract)`.
+A presentation created or imported with a contract from `@anuna/cbcl/object` retains its serialized contract for export. If you supplied only dialect text, pass the matching SDK contract explicitly with `exportBundle(presentation, contract)`.
 
 `defaultPresentation(contract)` gives a read-only view of the state.
 Version 3 view and bundle records from cbcl-bus use the same format and IDs.
@@ -189,7 +189,7 @@ presentation preferences and requests.
 
 On the host, call `presentation.bindIntent(thread, broker, { nextClock, signal })` and
 connect the returned `emit(verb, fields)` callback to the sandbox port.
-Use the same `makeBroker` instance from `cbcl/object` across mounts so writes
+Use the same `makeBroker` instance from `@anuna/cbcl/object` across mounts so writes
 share its per-thread queue. The callback pins the thread and dialect, rejects
 view-supplied clock fields, and returns the broker’s intent result. For verbs
 with HLC fields, configure the broker’s clock as shown below. Existing hosts
@@ -206,7 +206,7 @@ or the source of its `.cbcl` dialect:
 
 ```js
 import { writeFile } from 'node:fs/promises';
-import { generateViewTypes } from 'cbcl/view';
+import { generateViewTypes } from '@anuna/cbcl/view';
 
 await writeFile('poll.generated.d.ts', await generateViewTypes(poll));
 ```
@@ -215,7 +215,7 @@ Use the generated `Render` type when authoring the view. For the lunch-vote
 dialect, TypeScript checks the verb and its required `choice` field.
 
 ```ts
-import { defineView, html } from 'cbcl/view';
+import { defineView, html } from '@anuna/cbcl/view';
 import type { Render } from './poll.generated.js';
 
 const render: Render = (_state, host) =>
@@ -240,8 +240,8 @@ the signal passed to `prepare(text, signal)` and `send(text, signal)` before
 committing its work.
 
 ```js
-import { createHostClock, makeBroker } from 'cbcl/object';
-import { mountView } from 'cbcl/view';
+import { createHostClock, makeBroker } from '@anuna/cbcl/object';
+import { mountView } from '@anuna/cbcl/view';
 
 const clock = createHostClock({
   load: () => storage.getItem(clockKey),
@@ -297,7 +297,7 @@ call `host.invoke('clipboard.writeText', text)` from a click handler. A host
 that approves copying text for this mount can pass the following grant:
 
 ```js
-import { defineOperation } from 'cbcl/view';
+import { defineOperation } from '@anuna/cbcl/view';
 
 const grants = {
   operations: {
@@ -392,7 +392,7 @@ Omitted optional fields are accepted. Read the declared default and child
 constraints through `info.verbs[verb].contracts[field]`.
 
 ```js
-import { c, defineContract, optional, stateEntry } from 'cbcl/object';
+import { c, defineContract, optional, stateEntry } from '@anuna/cbcl/object';
 
 const poll = await defineContract({
   name: 'approvals',
@@ -419,13 +419,13 @@ Hosts authenticate records and separately check protocol admission.
 
 ## Public keys and certified checkpoints
 
-`cbcl` exports `inspectMultikey(text)`, `encodeMultikey(codec, bytes)`,
+`@anuna/cbcl` exports `inspectMultikey(text)`, `encodeMultikey(codec, bytes)`,
 `publicKeyCodecs`, and `multikeyIdentity(text)`. Inspection returns a numeric
 codec and public key bytes for Ed25519, X25519, P-256 or P-384. Identity
 conversion accepts Ed25519.
 
 ```js
-import { openCheckpoint } from 'cbcl';
+import { openCheckpoint } from '@anuna/cbcl';
 
 const client = openCheckpoint({
   dialect, targetRoot, companionRoot, policy: { roster, faults }, publicKeys,

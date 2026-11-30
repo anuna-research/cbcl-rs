@@ -10,7 +10,7 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 
 - The JavaScript SDK exposes flat types, preserves act fields without loss, and
   provides access to native state and checkpoint APIs.
-- The JavaScript SDK's `cbcl/view` module supports authoring and mounting
+- The JavaScript SDK's `@anuna/cbcl/view` module supports authoring and mounting
   dialect-bound views, importing and exporting view bundles, and generating
   dialect-specific TypeScript declarations. Hosts can scope browser capability
   grants for each mounted view.

@@ -1,8 +1,8 @@
 // Executed in Chromium against a separately supplied cbcl-bus checkout.
 export async function checkBusExecutor(source) {
   const { createViewEvaluator } = await import('/bus-runtime/evaluator.js');
-  const { installDialect } = await import('cbcl');
-  const { defineView, mountView } = await import('cbcl/view');
+  const { installDialect } = await import('@anuna/cbcl');
+  const { defineView, mountView } = await import('@anuna/cbcl/view');
   const dialect = installDialect(source);
   const presentation = await defineView({ contract: dialect,
     view: { html: '<script>onProjection = async () => { try { await request("denied"); } catch { await request("echo"); } };</script>' },

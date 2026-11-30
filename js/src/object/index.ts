@@ -1,4 +1,4 @@
-// `cbcl/object` — SPEC-087: data-only authoring of a state-bearing dialect,
+// `@anuna/cbcl/object` — SPEC-087: data-only authoring of a state-bearing dialect,
 // and the runtime an agent or a browser runs it with.
 //
 // An agent writes a JSON contract (verbs, fields, state rules); cbcl-rs
