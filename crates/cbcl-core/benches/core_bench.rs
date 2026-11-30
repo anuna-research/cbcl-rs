@@ -35,7 +35,6 @@ fn valid_bounds() -> ResourceBounds {
     ResourceBounds {
         max_depth: 8,
         max_expansion_size: 512,
-        verification_time_ms: 10,
     }
 }
 
@@ -168,7 +167,6 @@ fn bench_r2(c: &mut Criterion) {
         resources: ResourceBounds {
             max_depth: 100,
             max_expansion_size: 512,
-            verification_time_ms: 10,
         },
         ..make_dialect("invalid", vec![])
     };

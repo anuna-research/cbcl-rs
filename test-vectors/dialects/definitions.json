@@ -49,8 +49,7 @@
       "performative_count": 8,
       "resources": {
         "max-depth": 12,
-        "max-expansion-size": 800,
-        "verification-time": 40
+        "max-expansion-size": 800
       },
       "author": "@crosschain-authority",
       "protocol": "ed25519"
@@ -82,8 +81,7 @@
       "performative_count": 9,
       "resources": {
         "max-depth": 8,
-        "max-expansion-size": 512,
-        "verification-time": 20
+        "max-expansion-size": 512
       },
       "author": "@artifacts-authority",
       "protocol": "ed25519"
@@ -123,8 +121,7 @@
       ],
       "resources": {
         "max-depth": 12,
-        "max-expansion-size": 2048,
-        "verification-time": 100
+        "max-expansion-size": 2048
       }
     },
     "expected": {

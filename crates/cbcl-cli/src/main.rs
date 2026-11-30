@@ -205,10 +205,8 @@ fn cmd_verify(input: Option<String>) -> i32 {
     // R2: Resource bounds
     if !r2::verify_r2(&dialect) {
         violations.push(format!(
-            "R2: invalid resource bounds (depth={}, expansion={}, time={}ms)",
-            dialect.resources.max_depth,
-            dialect.resources.max_expansion_size,
-            dialect.resources.verification_time_ms
+            "R2: invalid resource bounds (depth={}, expansion={})",
+            dialect.resources.max_depth, dialect.resources.max_expansion_size,
         ));
     }
 
@@ -248,10 +246,8 @@ fn cmd_verify(input: Option<String>) -> i32 {
         );
         println!("  performatives: {}", dialect.performatives.len());
         println!(
-            "  resource bounds: depth={}, expansion={}, time={}ms",
-            dialect.resources.max_depth,
-            dialect.resources.max_expansion_size,
-            dialect.resources.verification_time_ms
+            "  resource bounds: depth={}, expansion={}",
+            dialect.resources.max_depth, dialect.resources.max_expansion_size,
         );
         println!("  R5: pass");
         if let Some(state) = &dialect.state {

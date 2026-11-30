@@ -82,7 +82,8 @@ use alloc::vec::Vec;
 /// - `6` (SPEC-040): unconditionally binds the type-profile and sorted type
 ///   environment. Explicit signature/self-address reissue is required.
 /// - `7` (SPEC-042): canonicalises sibling shape declarations recursively.
-pub const CANONICAL_FORM_VERSION: u32 = 7;
+/// - `8`: removes the verification budget from the signed resources.
+pub const CANONICAL_FORM_VERSION: u32 = 8;
 
 /// Canonical parameter representation at message construction/encoding boundaries.
 /// Sort whole keyword/value pairs, retaining positional slots and opaque values.
@@ -334,7 +335,7 @@ pub(crate) fn reference_encode(sexpr: &SExpr) -> Vec<u8> {
 ///   (extends <parent>*)
 ///   (author <author>?)
 ///   (performatives (perf <name> (params <p>*) <template>)*)
-///   (resources <max-depth> <max-expansion-size> <verification-time-ms>)
+///   (resources <max-depth> <max-expansion-size>)
 ///   (examples <example>*)
 ///   (causal-protocol <step>+)?      ; only when d.causal_protocol is Some
 ///   (shapes <shape>+)?              ; only when d.shapes is non-empty
@@ -410,7 +411,6 @@ pub fn to_signable_sexpr(d: &Dialect) -> SExpr {
         SExpr::Atom(Atom::Symbol(String::from("resources"))),
         SExpr::Atom(Atom::Num(d.resources.max_depth as i64)),
         SExpr::Atom(Atom::Num(d.resources.max_expansion_size as i64)),
-        SExpr::Atom(Atom::Num(d.resources.verification_time_ms as i64)),
     ]));
 
     // examples
@@ -1153,7 +1153,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: Some(vec![0xAA]),
@@ -1270,7 +1269,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: None,
@@ -1306,7 +1304,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 16,
                 max_expansion_size: 1024,
-                verification_time_ms: 50,
             },
             examples: vec![SExpr::Atom(Atom::Str("example".into()))],
             signature: Some(vec![0xFF]),
@@ -1520,7 +1517,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: None,
@@ -1540,7 +1536,7 @@ mod tests {
         // accidental.
         let expected = "(8:Sdialect7:Qlegacy(13:Stype-profile23:Qcbcl-flat-v1-unicode16)(6:Stypes)(8:Sextends5:Qcbcl)(7:Sauthor11:Q@authority)\
              (14:Sperformatives(5:Sperf4:Qact(7:Sparams2:Sx)3:Sdo))\
-             (10:Sresources2:N84:N5123:N10)(9:Sexamples))";
+             (10:Sresources2:N84:N512)(9:Sexamples))";
         // Strip whitespace from the literal — the actual bytes have none.
         let expected: String = expected.chars().filter(|c| !c.is_whitespace()).collect();
         assert_eq!(s, expected, "legacy canonical bytes drifted");
@@ -1587,7 +1583,7 @@ mod tests {
         // before `begin` despite the insertion order above.
         let expected = "(8:Sdialect7:Qlegacy(13:Stype-profile23:Qcbcl-flat-v1-unicode16)(6:Stypes)(8:Sextends5:Qcbcl)(7:Sauthor11:Q@authority)\
              (14:Sperformatives(5:Sperf4:Qact(7:Sparams2:Sx)3:Sdo))\
-             (10:Sresources2:N84:N5123:N10)(9:Sexamples)\
+             (10:Sresources2:N84:N512)(9:Sexamples)\
              (16:Scausal-protocol\
              (5:Sstep4:Qact(13:Spredecessors(7:Ssingle6:Qbegin))(11:Ssuccessors))\
              (5:Sstep6:Qbegin(13:Spredecessors)(11:Ssuccessors(7:Ssingle4:Qact))))\
@@ -1656,9 +1652,9 @@ mod tests {
     }
 
     #[test]
-    fn canonical_form_version_is_seven() {
+    fn canonical_form_version_is_eight() {
         // Pin the version constant so changes are deliberate.
-        assert_eq!(CANONICAL_FORM_VERSION, 7);
+        assert_eq!(CANONICAL_FORM_VERSION, 8);
     }
 
     // ---- SPEC-015 REQ-709: causal-locality mode is signature-bound ----

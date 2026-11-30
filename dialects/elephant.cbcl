@@ -12,8 +12,7 @@
 (define cbcl-elephant (cbcl) @logic-agents-consortium
   (:resource-requirements
     ((max-depth 12)
-     (max-expansion-size 1024)
-     (verification-time 50)))
+     (max-expansion-size 1024)))
 
   ; Assertive: introduce a fact or rule into the shared theory.
   ; sentence-id is a stable handle the asserter chooses (used by retract).

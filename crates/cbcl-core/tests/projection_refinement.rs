@@ -148,7 +148,6 @@ fn fixture(seed: usize) -> (Dialect, Endpoint, Option<Cast>) {
         resources: ResourceBounds {
             max_depth: 8,
             max_expansion_size: 1024,
-            verification_time_ms: 10,
         },
         examples: vec![],
         signature: None,

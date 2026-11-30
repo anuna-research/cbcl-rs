@@ -70,14 +70,14 @@ fn self_name_is_acyclic_and_distinct_from_named_form_integrity() {
     let name = dialect_name(&dialect);
     assert_eq!(
         name,
-        "f122072473de3c800aabc310df8e6881c194e759d7774e701ec260eab09646d15245e"
+        "f1220af78138a5a21f96e292c6183a928b46d129a384a572f174537f945d27af7bb0e"
     );
     dialect.name = name.clone();
     assert_eq!(dialect_body_hash(&dialect), body_hash);
     assert_eq!(dialect_name(&dialect), name);
     assert_eq!(
         dialect_hash(&dialect),
-        "f1220d6c54de6d6e68f6783aaff737c85e705ea184dbe12169af931e769156265b21a"
+        "f122085721e9079a4d6c15ec9f3cf752a8421885d7d56d14c1e4356f456fdb87b09b1"
     );
     assert_ne!(dialect_hash(&dialect), name);
     dialect.hash = Some("ignored integrity metadata".into());

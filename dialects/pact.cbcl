@@ -36,8 +36,7 @@
 (define cbcl-pact (cbcl) @pact-wg
   (:resource-requirements
     ((max-depth 14)
-     (max-expansion-size 1536)
-     (verification-time 60)))
+     (max-expansion-size 1536)))
 
   ; --- choreographic skeleton ---
 

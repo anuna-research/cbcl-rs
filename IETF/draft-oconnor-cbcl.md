@@ -723,7 +723,6 @@ resource-alist = %s"(" *( WS resource-pair ) %s")"
 resource-pair = %s"(" resource-key WS number %s")"
 
 resource-key = %s"max-depth" / %s"max-expansion-size"
-             / %s"verification-time"
 
 ; -- Integrity and metadata --------------------------------------
 
@@ -837,8 +836,7 @@ Example dialect definition:
     @logistics-consortium
     (:resource-requirements
       ((max-depth 16)
-       (max-expansion-size 4096)
-       (verification-time 1000)))
+       (max-expansion-size 4096)))
 
     (extend track-shipment (package-id route priority)
       (tell @tracking-service
@@ -897,13 +895,14 @@ limit:
 |---|---|---|---|
 | `max-depth` | maximum nesting depth of expanded messages | 1-64 | 16 |
 | `max-expansion-size` | maximum cumulative expansion, in octets | 1-8192 | 1024 |
-| `verification-time` | verification budget, in milliseconds | 1-1000 | 50 |
 
 A dialect declaring a value of zero, a negative value, or a value above the
 system limit MUST be rejected. The `:resource-requirements` clause itself is
 OPTIONAL; a dialect that omits it, or that omits individual keys, takes the
 defaults above, which are within the limits by construction. An unrecognized key
-inside the association list is ignored.
+inside the association list is ignored. Elapsed wall-clock time MUST NOT affect
+the R2 verdict. Signing form 8 encodes the resources segment as
+`(resources <max-depth> <max-expansion-size>)`.
 
 The limits are enforced at both definition time and runtime: a template
 expansion that would exceed the declared depth or cumulative size MUST be
@@ -1127,8 +1126,7 @@ agents, dialect definitions SHOULD be cryptographically signed:
       @logistics-consortium
       (:resource-requirements
         ((max-depth 16)
-         (max-expansion-size 4096)
-         (verification-time 1000)))
+         (max-expansion-size 4096)))
       ; ... performative definitions ...
     ))))
 ~~~
@@ -1238,8 +1236,8 @@ Patterns follow I-Regexp ({{RFC9485}}), with full-string matching and pinned Uni
 immediate elements. Defaults use `(default value)` and are checked at installation.
 The SPEC-040 profile imposes finite compilation, input, and work limits; resource
 exhaustion is an operational `resource-limit`, not a failed value predicate.
-Signing form 6 binds the profile and type definitions, requiring explicit signature
-and self-address reissue for existing development dialects.
+Signing form 8 binds the profile and type definitions. Its two-field resources
+segment requires signature and self-address reissue for earlier dialects.
 
 Shape checking is applied to the *expanded* message, non-recursively. Dialect
 authors should therefore surface contract-relevant keyword parameters at the top
@@ -2429,8 +2427,7 @@ Defining a planning dialect:
     @ai-research-lab
     (:resource-requirements
       ((max-depth 20)
-       (max-expansion-size 4096)
-       (verification-time 1000)))
+       (max-expansion-size 4096)))
 
     (extend propose-action (action preconditions effects)
       (tell @planner
@@ -2477,8 +2474,7 @@ A dialect declaring both a causal protocol and shape constraints:
 (define escrow (cbcl) @escrow-wg
   (:resource-requirements
     ((max-depth 12)
-     (max-expansion-size 2048)
-     (verification-time 100)))
+     (max-expansion-size 2048)))
 
   (extend offer (deal-id terms)
     (tell @escrow-agent :deal deal-id :terms terms :domain escrow))
@@ -2520,8 +2516,7 @@ The same protocol with roles, so that each participant can verify locally:
   (:causal-locality reject)
   (:resource-requirements
     ((max-depth 12)
-     (max-expansion-size 2048)
-     (verification-time 100)))
+     (max-expansion-size 2048)))
 
   (extend offer (deal-id terms) :from seller :to buyer
     (tell @buyer :deal deal-id :terms terms :domain escrow))

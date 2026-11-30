@@ -319,8 +319,7 @@ resource-alist  = "(" , { ws , resource-pair } , ")" ;
 resource-pair   = "(" , resource-key , ws , number , ")" ;
 
 resource-key    = "max-depth"
-                | "max-expansion-size"
-                | "verification-time" ;
+                | "max-expansion-size" ;
 
 (* -- Integrity & metadata ------------------------------------------ *)
 

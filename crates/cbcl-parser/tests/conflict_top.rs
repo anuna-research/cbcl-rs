@@ -146,7 +146,7 @@ fn the_opener_fault_survives_every_superset() {
 
 /// The coin dialect of `test-vectors/state/bounded-coin.json`.
 const COIN: &str = "(define example-coin (cbcl) @coin-author \
-  (:resource-requirements ((max-depth 16) (max-expansion-size 4096) (verification-time 1000))) \
+  (:resource-requirements ((max-depth 16) (max-expansion-size 4096))) \
   (:roles (issuer (* holder))) \
   (extend open (to name allocations) :from issuer :to (issuer holder) (tell to :name name :allocations allocations)) \
   (extend mint (to amount) :from issuer :to (issuer holder) (tell to :amount amount)) \

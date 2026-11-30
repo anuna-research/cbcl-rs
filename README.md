@@ -145,7 +145,8 @@ Resource errors explain required/available work or the exceeded input limit.
 Field contents are omitted; constraint literals come from the authored declaration.
 
 [SPEC-040](specs/SPEC-040-numeric-and-refinement-types.md) defines the profile and limits.
-Signing form 6 binds `cbcl-flat-v1-unicode16` and all local type definitions.
+Signing form 8 binds `cbcl-flat-v1-unicode16`, all local type definitions, and
+the two R2 resource bounds, `max-depth` and `max-expansion-size`.
 Existing dialect signatures and self-addresses require explicit reissue; old
 integer-only `number` declarations should be rewritten as `integer`. Optional
 defaults now use `(default value)` explicitly.
@@ -280,7 +281,7 @@ neither resource-release authority nor global freshness. See
 ; Bounded-counter example. Amounts are integer base units, not decimals.
 ; Hosts authenticate acts and serialize issuance per account before publication.
 (define example-coin (cbcl) @coin-author
-  (:resource-requirements ((max-depth 16) (max-expansion-size 4096) (verification-time 1000)))
+  (:resource-requirements ((max-depth 16) (max-expansion-size 4096)))
   (:roles (issuer (* holder)))
   (extend open (to name allocations) :from issuer :to (issuer holder)
     (tell to :name name :allocations allocations))

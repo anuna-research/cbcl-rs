@@ -50,7 +50,7 @@ fn code_pin_matches_known_vector_and_ignores_source_formatting() {
     let d = checkpoint_dialect::builtin().unwrap();
     assert_eq!(
         dialect_hash(&d),
-        "f1220729efa828e4352aae5969f75d1f6df047ce6504ca729c23caa66b4c9fbee4a84"
+        "f1220326ffb968e9152c0bbe6bdca68feef075123c1f6fde0d60cfea7933582415128"
     );
     let reformatted = format!("; another comment\n{}\n", checkpoint_dialect::SOURCE);
     let mut form = parse(&reformatted).unwrap();

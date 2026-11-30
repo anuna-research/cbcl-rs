@@ -445,33 +445,22 @@ proptest::proptest! {
 
 fn signing_migration_vector() -> serde_json::Value {
     use cbcl_core::canonical::{canonical_encode, dialect_name, to_signable_sexpr};
-    use sha2::{Digest, Sha256};
     fn hex(bytes: &[u8]) -> String {
         bytes.iter().map(|b| format!("{b:02x}")).collect()
     }
-    fn legacy(mut expression: SExpr) -> SExpr {
-        if let SExpr::List(xs) = &mut expression {
-            xs.retain(|x|!matches!(x,SExpr::List(ys) if ys.first().is_some_and(|h|h.is_symbol("types")||h.is_symbol("type-profile"))))
-        }
-        expression
-    }
+    let previous: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../test-vectors/contracts/signing-v6.json"
+    ))
+    .unwrap();
+    // Form 7 preserved these form-6 bytes for this single-shape dialect.
     let d = dialect("", "number").unwrap();
     let current = canonical_encode(&to_signable_sexpr(&d));
-    let old = canonical_encode(&legacy(to_signable_sexpr(&d)));
-    let mut body = d.clone();
-    body.name.clear();
-    let old_name = format!(
-        "sha256-{}",
-        hex(&Sha256::digest(canonical_encode(&legacy(
-            to_signable_sexpr(&body)
-        ))))
-    );
-    serde_json::json!({"format":1,"oldSigningForm":5,"newSigningForm":6,"profile":cbcl_core::contracts::PROFILE,"case":"unchanged number declaration changes meaning and requires reissue","oldName":old_name,"newName":dialect_name(&d),"oldCanonicalHex":hex(&old),"newCanonicalHex":hex(&current)})
+    serde_json::json!({"format":1,"oldSigningForm":7,"newSigningForm":8,"case":"removing the default verification budget changes the dialect address","oldName":previous["newName"],"newName":dialect_name(&d),"oldCanonicalHex":previous["newCanonicalHex"],"newCanonicalHex":hex(&current)})
 }
 #[test]
 fn signing_migration_matches_explicit_fixture() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../test-vectors/contracts/signing-v6.json");
+        .join("../../test-vectors/contracts/signing-v8.json");
     let recorded: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     assert_eq!(recorded, signing_migration_vector());
@@ -479,9 +468,9 @@ fn signing_migration_matches_explicit_fixture() {
 }
 #[test]
 #[ignore = "explicit signing-form fixture authoring; never rewrites fixtures in normal tests"]
-fn author_signing_v6_fixture() {
+fn author_signing_v8_fixture() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../test-vectors/contracts/signing-v6.json");
+        .join("../../test-vectors/contracts/signing-v8.json");
     std::fs::write(
         path,
         serde_json::to_string_pretty(&signing_migration_vector()).unwrap() + "\n",

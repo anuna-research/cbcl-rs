@@ -68,8 +68,7 @@ def ResourceState.initial (bounds : ResourceBounds) : ResourceState :=
 def verifyR2 (d : Dialect) : Bool :=
   let rb := d.resources
   0 < rb.maxDepth && rb.maxDepth ≤ maxAllowedDepth &&
-  0 < rb.maxExpansionSize && rb.maxExpansionSize ≤ maxAllowedExpansionSize &&
-  0 < rb.verificationTime && rb.verificationTime ≤ maxAllowedVerificationTime
+  0 < rb.maxExpansionSize && rb.maxExpansionSize ≤ maxAllowedExpansionSize
 
 /-- Entering depth strictly decreases remaining depth. -/
 theorem enterDepth_decreases (rs rs' : ResourceState)
@@ -226,7 +225,7 @@ theorem r2_base_dialect_valid : verifyR2 baseDialect = true := by native_decide
 theorem r2_verification_implies_valid (d : Dialect) (h : verifyR2 d = true) :
     d.resources.isValid := by
   simp only [verifyR2, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := h
-  exact ⟨h1, h2, h3, h4, h5, h6⟩
+  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
+  exact ⟨h1, h2, h3, h4⟩
 
 end CBCL

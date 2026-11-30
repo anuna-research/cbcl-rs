@@ -197,6 +197,6 @@ fn dialect_shape_order_is_canonical_before_signing_and_addressing() {
 
 #[test]
 fn versions_identify_the_boundary_change() {
-    assert_eq!(cbcl_core::canonical::CANONICAL_FORM_VERSION, 7);
+    assert_eq!(cbcl_core::canonical::CANONICAL_FORM_VERSION, 8);
     assert_eq!(cbcl_core::typed_addr::TYPED_ADDR_VERSION, 2);
 }

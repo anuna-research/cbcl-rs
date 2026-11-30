@@ -1139,7 +1139,7 @@ mod tests {
 
     #[test]
     fn verify_dialect_with_resources() {
-        let input = "(define my-dialect (cbcl) @author (:resource-requirements ((max-depth 8) (max-expansion-size 512) (verification-time 10))))";
+        let input = "(define my-dialect (cbcl) @author (:resource-requirements ((max-depth 8) (max-expansion-size 512))))";
         let result = verify_dialect_str(input);
         assert!(result.is_ok());
     }

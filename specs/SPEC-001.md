@@ -56,11 +56,11 @@ trait), GUI, IDE tooling, specific dialect implementations beyond
 
 | ID       | Requirement |
 |----------|-------------|
-| REQ-020  | The crate SHALL define `ResourceBounds { max_depth: u32, max_expansion_size: u32, verification_time_ms: u32 }`, matching `CBCL.ResourceBounds` in `Dialect.lean:18–22`. |
+| REQ-020  | The crate SHALL define `ResourceBounds { max_depth: u32, max_expansion_size: u32 }`, matching `CBCL.ResourceBounds` in `Dialect.lean:18–22`. |
 | REQ-021  | The crate SHALL define `PerformativeDef { name: String, params: Vec<SExpr>, template: SExpr }`, matching `CBCL.PerformativeDef` in `Dialect.lean:27–30`. |
 | REQ-022  | The crate SHALL define a `Dialect` struct with fields `name`, `extends`, `author`, `performatives`, `resources`, `examples`, `signature`, `hash`, `protocol`, matching `CBCL.Dialect` in `Dialect.lean:34–44`. |
-| REQ-023  | The crate SHALL provide `BASE_DIALECT: Dialect` with name `"cbcl-base"`, 8 core performatives, and resource bounds `{ max_depth: 8, max_expansion_size: 512, verification_time_ms: 10 }`, matching `CBCL.baseDialect` in `Dialect.lean:53–68`. |
-| REQ-024  | `ResourceBounds::is_valid()` SHALL return `true` iff all fields are positive and within system limits: `max_depth ≤ 64`, `max_expansion_size ≤ 8192`, `verification_time_ms ≤ 1000`, matching `ResourceBounds.isValid` in `Dialect.lean:101–104`. |
+| REQ-023  | The crate SHALL provide `BASE_DIALECT: Dialect` with name `"cbcl-base"`, 8 core performatives, and resource bounds `{ max_depth: 8, max_expansion_size: 512 }`, matching `CBCL.baseDialect` in `Dialect.lean:53–68`. |
+| REQ-024  | `ResourceBounds::is_valid()` SHALL return `true` iff all fields are positive and within system limits: `max_depth ≤ 64`, `max_expansion_size ≤ 8192`, matching `ResourceBounds.isValid` in `Dialect.lean:101–104`. |
 | REQ-025  | `Dialect::defines_performative(name)` and `Dialect::find_performative(name)` SHALL match their Lean counterparts in `Dialect.lean:79–84`. |
 
 ### 3.4  Agent Module

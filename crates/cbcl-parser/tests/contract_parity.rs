@@ -29,7 +29,7 @@ fn checklist() -> Value {
 
 fn lunch_vote() -> Value {
     json!({"version":3,"kind":"contract","name":"lunch-vote","author":"@anuna",
-      "requirements":{"maxDepth":12,"maxExpansionSize":2048,"verificationTime":200},
+      "requirements":{"maxDepth":12,"maxExpansionSize":2048},
       "bounds":{"maxString":280,"maxList":24},
       "verbs":{
         "propose":{"after":["begin"],"fields":{"question":"string","options":"list"}},

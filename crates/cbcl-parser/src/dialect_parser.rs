@@ -26,7 +26,7 @@ use cbcl_core::state::{StateBounds, StateClause, RESERVED_REPLACES};
 ///   @author
 ///   (extend perf-name (param1 param2 ...) template)
 ///   ...
-///   (:resource-requirements ((max-depth . N) (max-expansion-size . N) (verification-time . N)))
+///   (:resource-requirements ((max-depth . N) (max-expansion-size . N)))
 ///   (:examples ...)
 ///   (:signature sig)
 ///   (:hash "f1220...")
@@ -67,7 +67,6 @@ pub fn parse_dialect(sexpr: &SExpr) -> Result<Dialect, String> {
     let mut resources = ResourceBounds {
         max_depth: 16,
         max_expansion_size: 1024,
-        verification_time_ms: 50,
     };
     let mut examples = Vec::new();
     let mut signature: Option<Vec<u8>> = None;
@@ -407,7 +406,6 @@ fn parse_resource_requirements(sexpr: &SExpr) -> Result<ResourceBounds, String> 
 
     let mut max_depth: u32 = 16;
     let mut max_expansion_size: u32 = 1024;
-    let mut verification_time_ms: u32 = 50;
 
     for item in items {
         match item {
@@ -424,7 +422,6 @@ fn parse_resource_requirements(sexpr: &SExpr) -> Result<ResourceBounds, String> 
                 match key {
                     "max-depth" => max_depth = val,
                     "max-expansion-size" => max_expansion_size = val,
-                    "verification-time" => verification_time_ms = val,
                     _ => {}
                 }
             }
@@ -436,7 +433,6 @@ fn parse_resource_requirements(sexpr: &SExpr) -> Result<ResourceBounds, String> 
     Ok(ResourceBounds {
         max_depth,
         max_expansion_size,
-        verification_time_ms,
     })
 }
 
@@ -495,13 +491,12 @@ mod tests {
         SExpr::List(items)
     }
 
-    fn make_resource_requirements(depth: i64, expansion: i64, time: i64) -> SExpr {
+    fn make_resource_requirements(depth: i64, expansion: i64) -> SExpr {
         list(vec![
             kw("resource-requirements"),
             list(vec![
                 list(vec![sym("max-depth"), num(depth)]),
                 list(vec![sym("max-expansion-size"), num(expansion)]),
-                list(vec![sym("verification-time"), num(time)]),
             ]),
         ])
     }
@@ -559,12 +554,11 @@ mod tests {
             sym("my-dialect"),
             list(vec![sym("cbcl")]),
             sym("@author"),
-            make_resource_requirements(16, 1024, 50),
+            make_resource_requirements(16, 1024),
         ]);
         let d = parse_dialect(&def).unwrap();
         assert_eq!(d.resources.max_depth, 16);
         assert_eq!(d.resources.max_expansion_size, 1024);
-        assert_eq!(d.resources.verification_time_ms, 50);
     }
 
     #[test]
@@ -601,7 +595,7 @@ mod tests {
                 vec!["step-id", "action", "achieves"],
                 list(vec![sym("effect"), sym("propose")]),
             ),
-            make_resource_requirements(16, 1024, 50),
+            make_resource_requirements(16, 1024),
             list(vec![kw("protocol"), str_expr("ed25519")]),
             list(vec![
                 kw("hash"),
@@ -683,12 +677,25 @@ mod tests {
         let d = parse_dialect(&make_minimal_dialect()).unwrap();
         assert_eq!(d.resources.max_depth, 16);
         assert_eq!(d.resources.max_expansion_size, 1024);
-        assert_eq!(d.resources.verification_time_ms, 50);
+    }
+
+    #[test]
+    fn retired_time_budget_has_no_effect_on_validation_or_signing() {
+        let parse = |source| parse_dialect(&crate::parser::parse(source).unwrap()).unwrap();
+        let plain = parse("(define example (cbcl) @author)");
+        let legacy = parse(
+            "(define example (cbcl) @author (:resource-requirements ((verification-time 0))))",
+        );
+        assert!(legacy.resources.is_valid());
+        assert_eq!(
+            cbcl_core::canonical::dialect_canonical_bytes(&legacy),
+            cbcl_core::canonical::dialect_canonical_bytes(&plain)
+        );
     }
 
     #[test]
     fn parse_from_text_round_trip() {
-        let input = "(define my-dialect (cbcl) @author (extend greet (name) (effect greet-action)) (:resource-requirements ((max-depth 8) (max-expansion-size 512) (verification-time 10))) (:protocol \"ed25519\"))";
+        let input = "(define my-dialect (cbcl) @author (extend greet (name) (effect greet-action)) (:resource-requirements ((max-depth 8) (max-expansion-size 512))) (:protocol \"ed25519\"))";
         let sexpr = crate::parser::parse(input).unwrap();
         let d = parse_dialect(&sexpr).unwrap();
         assert_eq!(d.name, "my-dialect");

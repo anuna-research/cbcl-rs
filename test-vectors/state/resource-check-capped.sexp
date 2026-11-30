@@ -3,7 +3,7 @@
 ; Bounded-counter example. Amounts are integer base units, not decimals.
 ; Hosts authenticate acts and serialize issuance per account before publication.
 (define example-capped-coin (cbcl) @coin-author
-  (:resource-requirements ((max-depth 16) (max-expansion-size 4096) (verification-time 1000)))
+  (:resource-requirements ((max-depth 16) (max-expansion-size 4096)))
   (:roles ((* issuer) (* holder)))
   (extend open (to name allocations space) :from issuer :to (issuer holder)
     (tell to :name name :allocations allocations :space space))

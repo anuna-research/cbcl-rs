@@ -163,7 +163,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 16,
                 max_expansion_size: 1024,
-                verification_time_ms: 50,
             },
             examples: vec![],
             signature: None,
@@ -469,7 +468,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 16,
                 max_expansion_size: 1024,
-                verification_time_ms: 50,
             },
             examples: vec![],
             signature: None,

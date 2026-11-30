@@ -20,8 +20,7 @@
 (define lunch-vote (cbcl) @anuna
   (:resource-requirements
     ((max-depth 12)
-     (max-expansion-size 2048)
-     (verification-time 200)))
+     (max-expansion-size 2048)))
 
   (:state-bounds
     (max-string 280)

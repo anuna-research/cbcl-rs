@@ -697,7 +697,6 @@ fn checklist() -> Dialect {
         resources: ResourceBounds {
             max_depth: 16,
             max_expansion_size: 4096,
-            verification_time_ms: 1000,
         },
         examples: Vec::new(),
         signature: None,

@@ -1,8 +1,7 @@
 (define cbcl-email (cbcl) @secure-email-systems
   (:resource-requirements
     ((max-depth 8)
-     (max-expansion-size 1024)
-     (verification-time 50)))
+     (max-expansion-size 1024)))
 
   (extend read-email (message-id)
     (ask @email-service

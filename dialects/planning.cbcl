@@ -1,8 +1,7 @@
 (define cbcl-planning (cbcl) @planning-coordinator
   (:resource-requirements
     ((max-depth 16)
-     (max-expansion-size 1024)
-     (verification-time 50)))
+     (max-expansion-size 1024)))
 
   (extend share-conditional (action preconditions effects)
     (tell @planning-team

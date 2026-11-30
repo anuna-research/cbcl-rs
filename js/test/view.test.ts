@@ -7,7 +7,7 @@ import { exportBundle, defaultPresentation, defineView, html, importBundle, impo
 
 const lunchVote = {
   name: 'lunch-vote', author: '@anuna',
-  requirements: { maxDepth: 12, maxExpansionSize: 2048, verificationTime: 200 },
+  requirements: { maxDepth: 12, maxExpansionSize: 2048 },
   bounds: { maxString: 280, maxList: 24 },
   verbs: {
     propose: { after: ['begin'], fields: { question: 'string', options: 'list' } },
@@ -152,16 +152,18 @@ test('custom view capability declarations survive import and require explicit va
   await assert.rejects(defineView({ contract, view, capabilities: { requests: [request, request] } }), /operation id/);
 });
 
-test('a version 3 cbcl-bus bundle keeps its original contract and view identities', async () => {
+test('a version 3 cbcl-bus bundle requires reissuing its view for signing form 8', async () => {
   // Generated with cbcl-bus 43c13eb7. Property order contributes to the view ID.
   const contract = { version: 3, kind: 'contract', name: 'labels',
     verbs: { open: { after: ['begin'], fields: { name: 'string' } } }, state: { name: ['initial', 'open', 'name'] } };
   const view = { version: 3, kind: 'view', contract: 'f12209f0597c91cb667fb6d20d542c2c0218e033912c05075eaf8ddb5847a0d8b45d4',
     view: [{ type: 'value', label: 'Name', field: 'name' }], composer: { title: 'name' } };
+  await assert.rejects(importBundle(JSON.stringify({ version: 3, kind: 'bundle', contract, view })), /contract digest mismatch/);
+  view.contract = 'f12209f254b3772cf07dc4ac8747be938921abd5eae21681b70a8c13660c5d26c9cc2';
   const serialized = JSON.stringify({ version: 3, kind: 'bundle', contract, view });
   const restored = await importBundle(serialized);
   assert.equal(restored.object.name, view.contract);
-  assert.equal(restored.presentation.id, 'view-e77027f43096989bf78f77dabf7f99ff1bcbd3fcb33a167a146d4dc4e42804ac');
+  assert.equal(restored.presentation.id, 'view-93115622af1c8b303bee27c63d8c70c5cabbd4b0f73aee419f713a5773d263ac');
   assert.equal(exportBundle(restored.presentation), serialized);
   assert.equal('composer' in restored.presentation, false);
   await assert.rejects(defineView({ contract: restored.object, view: view.view, composer: {} }), /unknown record field/);

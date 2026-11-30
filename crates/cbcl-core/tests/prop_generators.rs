@@ -70,50 +70,33 @@ pub fn arb_sexpr(max_depth: u32) -> impl Strategy<Value = SExpr> {
 // ---------------------------------------------------------------------------
 
 pub fn arb_valid_resource_bounds() -> impl Strategy<Value = ResourceBounds> {
-    (1u32..=64, 1u32..=8192, 1u32..=1000).prop_map(|(d, e, v)| ResourceBounds {
+    (1u32..=64, 1u32..=8192).prop_map(|(d, e)| ResourceBounds {
         max_depth: d,
         max_expansion_size: e,
-        verification_time_ms: v,
     })
 }
 
 pub fn arb_invalid_resource_bounds() -> impl Strategy<Value = ResourceBounds> {
     prop_oneof![
         // zero depth
-        (Just(0u32), 1u32..=8192, 1u32..=1000).prop_map(|(d, e, v)| ResourceBounds {
+        (Just(0u32), 1u32..=8192).prop_map(|(d, e)| ResourceBounds {
             max_depth: d,
             max_expansion_size: e,
-            verification_time_ms: v,
         }),
         // zero expansion
-        (1u32..=64, Just(0u32), 1u32..=1000).prop_map(|(d, e, v)| ResourceBounds {
+        (1u32..=64, Just(0u32)).prop_map(|(d, e)| ResourceBounds {
             max_depth: d,
             max_expansion_size: e,
-            verification_time_ms: v,
-        }),
-        // zero verification time
-        (1u32..=64, 1u32..=8192, Just(0u32)).prop_map(|(d, e, v)| ResourceBounds {
-            max_depth: d,
-            max_expansion_size: e,
-            verification_time_ms: v,
         }),
         // depth too large
-        (65u32..=200, 1u32..=8192, 1u32..=1000).prop_map(|(d, e, v)| ResourceBounds {
+        (65u32..=200, 1u32..=8192).prop_map(|(d, e)| ResourceBounds {
             max_depth: d,
             max_expansion_size: e,
-            verification_time_ms: v,
         }),
         // expansion too large
-        (1u32..=64, 8193u32..=20000, 1u32..=1000).prop_map(|(d, e, v)| ResourceBounds {
+        (1u32..=64, 8193u32..=20000).prop_map(|(d, e)| ResourceBounds {
             max_depth: d,
             max_expansion_size: e,
-            verification_time_ms: v,
-        }),
-        // verification time too large
-        (1u32..=64, 1u32..=8192, 1001u32..=5000).prop_map(|(d, e, v)| ResourceBounds {
-            max_depth: d,
-            max_expansion_size: e,
-            verification_time_ms: v,
         }),
     ]
 }

@@ -1846,8 +1846,7 @@ default-value    = s-expr
 (meta (define compaction (cbcl) @supervisor
   (:resource-requirements
     ((max-depth 16)
-     (max-expansion-size 4096)
-     (verification-time 500)))
+     (max-expansion-size 4096)))
   (extend pause (reason)
     (tell @agent (control-msg :action "pause" :reason reason)))
   (extend pause-ack ()
@@ -1899,8 +1898,7 @@ Usage with `:caused-by`:
 (meta (define parallel-search (cbcl) @coordinator
   (:resource-requirements
     ((max-depth 8)
-     (max-expansion-size 2048)
-     (verification-time 200)))
+     (max-expansion-size 2048)))
   (extend dispatch ()
     (tell @coordinator (control-msg :action "dispatch")))
   (extend search-a (query)

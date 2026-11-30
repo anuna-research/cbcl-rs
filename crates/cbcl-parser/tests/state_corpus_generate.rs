@@ -150,7 +150,7 @@ fn generate_lunch_vote_domain() {
 #[ignore]
 fn generate_tags_and_balance() {
     let contract = "(define tags (cbcl) @anuna
-  (:resource-requirements ((max-depth 12) (max-expansion-size 2048) (verification-time 200)))
+  (:resource-requirements ((max-depth 12) (max-expansion-size 2048)))
   (extend open (to title) (tell to :title title))
   (extend add (to tag op) (tell to :tag tag :op op))
   (extend remove (to tag) (tell to :tag tag))
@@ -231,7 +231,7 @@ fn generate_tags_and_balance() {
 #[ignore]
 fn generate_signer_supersession() {
     let contract = "(define signer-register (cbcl) @anuna
-      (:resource-requirements ((max-depth 12) (max-expansion-size 2048) (verification-time 200)))
+      (:resource-requirements ((max-depth 12) (max-expansion-size 2048)))
       (extend open (to title) (tell to :title title))
       (extend write (to value op clock) (tell to :value value :op op :clock clock))
       (shape open (require :title string))

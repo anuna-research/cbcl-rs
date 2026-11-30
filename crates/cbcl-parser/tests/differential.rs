@@ -589,9 +589,6 @@ fn differential_r2_resource_bounds() {
         if let Some(resources) = input.get("resources") {
             let max_depth = resources["max-depth"].as_u64().unwrap_or(0) as u32;
             let max_exp = resources["max-expansion-size"].as_u64().unwrap_or(0) as u32;
-            // Some vectors omit verification-time; use a valid default (10)
-            // since the test vector focuses on depth/expansion bounds.
-            let verif_time = resources["verification-time"].as_u64().unwrap_or(10) as u32;
 
             // Skip test vectors with missing required fields (r2-002) — the Rust
             // type requires all fields, so "missing field" is caught at parse time.
@@ -605,7 +602,6 @@ fn differential_r2_resource_bounds() {
                 ResourceBounds {
                     max_depth,
                     max_expansion_size: max_exp,
-                    verification_time_ms: verif_time,
                 },
             );
 
@@ -698,7 +694,6 @@ fn differential_r3_core_preservation() {
                     resources: ResourceBounds {
                         max_depth: 8,
                         max_expansion_size: 512,
-                        verification_time_ms: 10,
                     },
                     examples: vec![],
                     signature: None,
@@ -797,7 +792,6 @@ fn differential_r4_signatures() {
                 resources: ResourceBounds {
                     max_depth: 8,
                     max_expansion_size: 512,
-                    verification_time_ms: 10,
                 },
                 examples: vec![],
                 signature: input
@@ -1061,14 +1055,12 @@ fn differential_dialect_definitions() {
             if let Some(resources) = dialect.get("resources") {
                 let max_depth = resources["max-depth"].as_u64().unwrap_or(8) as u32;
                 let max_exp = resources["max-expansion-size"].as_u64().unwrap_or(512) as u32;
-                let verif_time = resources["verification-time"].as_u64().unwrap_or(10) as u32;
 
                 let d = make_test_dialect(
                     name,
                     ResourceBounds {
                         max_depth,
                         max_expansion_size: max_exp,
-                        verification_time_ms: verif_time,
                     },
                 );
                 assert!(verify_r2(&d), "[{id}] dialect resources should pass R2");
