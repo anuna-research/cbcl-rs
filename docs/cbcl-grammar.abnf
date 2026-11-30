@@ -34,9 +34,11 @@ UTF8-char-not-LF = %x00-09 / %x0B-7F / utf8-2 / utf8-3 / utf8-4
 letter       = ALPHA
 digits       = 1*DIGIT
 
-symbol       = 1*symbol-char
+symbol       = symbol-start *symbol-char
+             / %s"-" [ (symbol-start / %s"-") *symbol-char ]
 
-symbol-char  = letter / DIGIT / %s"_" / %s"-" / %s"." / %s"/"
+symbol-char  = symbol-start / DIGIT / %s"-"
+symbol-start = letter / %s"_" / %s"." / %s"/"
              / %s"!" / %s"?" / %s"+" / %s"*" / %s"<" / %s">" / %s"="
                / %s"@"
 
@@ -72,7 +74,8 @@ escape       = %x5C ( DQUOTE / %x5C / %s"n" / %s"r" / %s"t" )
 ; -- Booleans and keywords ---------------------------------------
 
 boolean      = %s"#t" / %s"#f"
-; A following delimiter or end of input is required (see BUG-005).
+; The Rust reader consumes exactly two bytes here. In a list the next
+; token may immediately follow the boolean (see BUG-005).
 
 delimiter    = ws-char / %s"(" / %s")" / DQUOTE / %s";"
 
@@ -119,9 +122,13 @@ simple-message  = list-open core-performative message-tail list-close
 
 custom-message  = list-open custom-performative message-tail list-close
 
-message-tail    = [ ws recipients ]
-                       [ ws content ]
-                       *( ws param )
+; A symbol head consumes all consecutive symbol characters. Its first
+; argument therefore needs a separator unless it starts with punctuation
+; that ends the head token, as in (tell"ok") or (tell:x 1).
+message-tail    = [ ( separator (recipients / param) / adjacent-arg )
+                    *( ws param ) ]
+separator       = 1*( ws-char / comment )
+adjacent-arg    = address-group / list / string / boolean / keyword-param
 
 ; Only the scoped productions admit custom-message. Wrappers carry
 ; that context through; a nested lang selects its own dialect.
@@ -137,19 +144,22 @@ custom-performative = symbol ; excludes reserved heads and core names;
 ; Recognised only in the position immediately after the performative.
 recipients      = address / address-group
 
-address         = %s"@" 1*symbol-char
+address         = %s"@" *symbol-char
 
 address-group   = list-open address *( ws address ) list-close ; non-empty;
 ; serialised in ascending lexicographic order
 
-content         = expression
+content         = list / string / boolean / numeric / symbol
                   ; MUST NOT be an address or an address-group
 
 param           = keyword-param / positional-param
 
-positional-param = expression
+positional-param = content
                   ; MUST NOT be an address or an address-group
 
+; Scan top-level arguments from left to right. Each keyword takes the next
+; expression as its value. Reject a repeated key, comparing its complete
+; token. This uniqueness check is semantic and supplements the ABNF.
 keyword-param   = reserved-param / user-param
 
 user-param      = keyword ws expression
@@ -298,7 +308,10 @@ template        = expression
 
 resource-clause = list-open %s":resource-requirements" ws resource-alist list-close
 
-resource-alist  = list-open *( ws resource-pair ) list-close
+; Only a two-element list with a recognized symbol key and an integer
+; updates a bound. The parser skips all other entries. Later recognized
+; pairs override earlier ones. R2 validates the resulting bounds.
+resource-alist  = list-open *( ws (resource-pair / expression) ) list-close
 
 resource-pair   = list-open resource-key ws number list-close
 
