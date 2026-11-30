@@ -14,15 +14,13 @@ Mirrors: `src/cbcl.scm` lines 121-192 (record type + base dialect)
 namespace CBCL
 
 /-- Resource bound declaration for a dialect.
-    Mirrors the resource alist: max-depth, max-expansion-size, verification-time.
-    All three fields are REQUIRED by R2 verification. -/
+    Mirrors the resource alist: max-depth, max-expansion-size.
+    R2 checks both fields. -/
 structure ResourceBounds where
   /-- Maximum template-expansion nesting depth permitted (R2). -/
   maxDepth         : Nat
   /-- Maximum total expansion size permitted (R2). -/
   maxExpansionSize : Nat
-  /-- Maximum verification time budget, in milliseconds (R2). -/
-  verificationTime : Nat  -- milliseconds
   deriving Repr, BEq, DecidableEq, Inhabited
 
 -- The `deriving Repr` handler emits a `reprPrec` that ignores its precedence
@@ -71,9 +69,9 @@ structure Dialect where
 -- Derived-`Repr` precedence argument unused (see note above). False positive.
 attribute [nolint unusedArguments] instReprDialect.repr
 
-/-- The base dialect's resource bounds: max-depth=8, max-expansion=512, verification-time=10ms -/
+/-- The base dialect's resource bounds: max-depth=8, max-expansion=512 -/
 def baseResourceBounds : ResourceBounds :=
-  { maxDepth := 8, maxExpansionSize := 512, verificationTime := 10 }
+  { maxDepth := 8, maxExpansionSize := 512 }
 
 /-- The base dialect. Mirrors `*cbcl-base-dialect*`.
     Core performatives are represented as symbolic templates since Lean
@@ -136,14 +134,11 @@ theorem baseDialect_defines_all_core :
 def maxAllowedDepth : Nat := 64
 /-- R2 static upper bound on total expansion size, system-wide. -/
 def maxAllowedExpansionSize : Nat := 8192
-/-- R2 static upper bound on verification time (ms), system-wide. -/
-def maxAllowedVerificationTime : Nat := 1000
 
 /-- A resource bounds declaration is valid if all fields are within system limits. -/
 def ResourceBounds.isValid (rb : ResourceBounds) : Prop :=
   0 < rb.maxDepth ∧ rb.maxDepth ≤ maxAllowedDepth ∧
-  0 < rb.maxExpansionSize ∧ rb.maxExpansionSize ≤ maxAllowedExpansionSize ∧
-  0 < rb.verificationTime ∧ rb.verificationTime ≤ maxAllowedVerificationTime
+  0 < rb.maxExpansionSize ∧ rb.maxExpansionSize ≤ maxAllowedExpansionSize
 
 /-- Decidable instance for ResourceBounds.isValid -/
 instance (rb : ResourceBounds) : Decidable (rb.isValid) := by
@@ -153,6 +148,6 @@ instance (rb : ResourceBounds) : Decidable (rb.isValid) := by
 /-- The base dialect's resource bounds are valid. -/
 theorem baseResourceBounds_valid : baseResourceBounds.isValid := by
   unfold ResourceBounds.isValid
-  simp [baseResourceBounds, maxAllowedDepth, maxAllowedExpansionSize, maxAllowedVerificationTime]
+  simp [baseResourceBounds, maxAllowedDepth, maxAllowedExpansionSize]
 
 end CBCL

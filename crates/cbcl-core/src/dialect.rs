@@ -26,7 +26,6 @@ use core::fmt;
 pub struct ResourceBounds {
     pub max_depth: u32,
     pub max_expansion_size: u32,
-    pub verification_time_ms: u32,
 }
 
 impl ResourceBounds {
@@ -36,8 +35,6 @@ impl ResourceBounds {
             && self.max_depth <= 64
             && self.max_expansion_size > 0
             && self.max_expansion_size <= 8192
-            && self.verification_time_ms > 0
-            && self.verification_time_ms <= 1000
     }
 }
 
@@ -304,7 +301,6 @@ pub fn base_dialect() -> Dialect {
         resources: ResourceBounds {
             max_depth: 8,
             max_expansion_size: 512,
-            verification_time_ms: 10,
         },
         examples: Vec::new(),
         signature: None,
@@ -744,21 +740,18 @@ mod tests {
         let valid = ResourceBounds {
             max_depth: 8,
             max_expansion_size: 512,
-            verification_time_ms: 10,
         };
         assert!(valid.is_valid());
 
         let invalid = ResourceBounds {
             max_depth: 0,
             max_expansion_size: 512,
-            verification_time_ms: 10,
         };
         assert!(!invalid.is_valid());
 
         let too_large = ResourceBounds {
             max_depth: 65,
             max_expansion_size: 512,
-            verification_time_ms: 10,
         };
         assert!(!too_large.is_valid());
     }
@@ -794,7 +787,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 16,
                 max_expansion_size: 1024,
-                verification_time_ms: 50,
             },
             examples: vec![],
             signature: None,
@@ -829,7 +821,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: None,
@@ -891,7 +882,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: None,
@@ -931,7 +921,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 100, // exceeds max allowed 64
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: None,
@@ -967,7 +956,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 0,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: None,
@@ -1017,7 +1005,6 @@ mod tests {
                 resources: ResourceBounds {
                     max_depth: 8,
                     max_expansion_size: 512,
-                    verification_time_ms: 10,
                 },
                 examples: vec![],
                 signature: None,
@@ -1076,7 +1063,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: None,
@@ -1106,7 +1092,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: Some(alloc::vec![0xAA, 0xBB]),
@@ -1136,7 +1121,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: Some(alloc::vec![0xFF, 0xFF]),
@@ -1178,7 +1162,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: Some(alloc::vec![0xAA, 0xBB]),
@@ -1263,7 +1246,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: None,
@@ -1407,7 +1389,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: None,
@@ -1441,7 +1422,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: vec![],
             signature: None,

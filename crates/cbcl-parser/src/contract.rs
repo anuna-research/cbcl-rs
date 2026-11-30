@@ -49,7 +49,6 @@ const RESERVED_NAMES: &[&str] = &["begin", "constructor", "prototype", "__proto_
 const RESOURCE_KEYS: &[(&str, &str, u64)] = &[
     ("maxDepth", "max-depth", 16),
     ("maxExpansionSize", "max-expansion-size", 4096),
-    ("verificationTime", "verification-time", 1000),
 ];
 const BOUND_KEYS: &[(&str, &str)] = &[
     ("maxString", "max-string"),

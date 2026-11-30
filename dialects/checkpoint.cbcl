@@ -3,7 +3,7 @@
 ; Exact scope/hash/version/location recognition belongs to the certificate codec.
 (define checkpoint (cbcl) @anuna
   (:resource-requirements
-    ((max-depth 16) (max-expansion-size 4096) (verification-time 1000)))
+    ((max-depth 16) (max-expansion-size 4096)))
   (:roles (initializer (* member)))
   (extend open (to target context policy profile version)
     :from initializer :to (initializer member)

@@ -332,7 +332,6 @@ proptest! {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: Vec::new(),
             signature: None,
@@ -387,7 +386,6 @@ proptest! {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: Vec::new(),
             signature: None,
@@ -427,7 +425,6 @@ proptest! {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: Vec::new(),
             signature: None,

@@ -475,9 +475,6 @@ fn invalid_resource_bound(dialect: &Dialect) -> Option<(&'static str, u32)> {
     if bounds.max_expansion_size == 0 || bounds.max_expansion_size > 8192 {
         return Some(("max_expansion_size", bounds.max_expansion_size));
     }
-    if bounds.verification_time_ms == 0 || bounds.verification_time_ms > 1000 {
-        return Some(("verification_time_ms", bounds.verification_time_ms));
-    }
     None
 }
 
@@ -688,7 +685,6 @@ mod tests {
                 resources: ResourceBounds {
                     max_depth: 8,
                     max_expansion_size: 512,
-                    verification_time_ms: 10,
                 },
                 examples: alloc::vec![],
                 signature: None,
@@ -738,7 +734,6 @@ mod tests {
                 resources: ResourceBounds {
                     max_depth: 8,
                     max_expansion_size: 512,
-                    verification_time_ms: 10,
                 },
                 examples: alloc::vec![],
                 signature: None,
@@ -814,7 +809,6 @@ mod tests {
                 resources: ResourceBounds {
                     max_depth: 8,
                     max_expansion_size: 512,
-                    verification_time_ms: 10,
                 },
                 examples: alloc::vec![],
                 signature: None,
@@ -921,7 +915,6 @@ mod tests {
                 resources: ResourceBounds {
                     max_depth: 8,
                     max_expansion_size: 512,
-                    verification_time_ms: 10,
                 },
                 examples: alloc::vec![],
                 signature: None,
@@ -1026,7 +1019,6 @@ mod tests {
                 resources: ResourceBounds {
                     max_depth: 8,
                     max_expansion_size: 512,
-                    verification_time_ms: 10,
                 },
                 examples: alloc::vec![],
                 signature: None,
@@ -1098,7 +1090,6 @@ mod tests {
                 resources: ResourceBounds {
                     max_depth: 8,
                     max_expansion_size: 512,
-                    verification_time_ms: 10,
                 },
                 examples: alloc::vec![],
                 signature: None,
@@ -1150,7 +1141,6 @@ mod tests {
                 resources: ResourceBounds {
                     max_depth: 8,
                     max_expansion_size: 512,
-                    verification_time_ms: 10,
                 },
                 examples: alloc::vec![],
                 signature: None,
@@ -1298,7 +1288,6 @@ mod tests {
                 resources: ResourceBounds {
                     max_depth: 8,
                     max_expansion_size: 512,
-                    verification_time_ms: 10,
                 },
                 examples: alloc::vec![],
                 signature: None,

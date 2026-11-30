@@ -31,7 +31,7 @@ fn oauth_src(widened: bool) -> String {
         "(define oauth (cbcl) @example
            (:roles (server client authoriser))
            (:resource-requirements
-             ((max-depth 4) (max-expansion-size 256) (verification-time 10)))
+             ((max-depth 4) (max-expansion-size 256)))
            (extend login (session scope)
              :from server :to {login_to}
              (tell @client :session session :scope scope :domain oauth))

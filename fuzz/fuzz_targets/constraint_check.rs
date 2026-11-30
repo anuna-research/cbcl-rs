@@ -62,7 +62,6 @@ fn arb_dialect(u: &mut Unstructured) -> arbitrary::Result<Dialect> {
         (0..perf_count).map(|_| arb_performative(u)).collect();
     let max_depth: u32 = u.int_in_range(1..=64)?;
     let max_expansion_size: u32 = u.int_in_range(1..=8192)?;
-    let verification_time_ms: u32 = u.int_in_range(1..=1000)?;
     Ok(Dialect {
         types: Default::default(),
         name,
@@ -72,7 +71,6 @@ fn arb_dialect(u: &mut Unstructured) -> arbitrary::Result<Dialect> {
         resources: ResourceBounds {
             max_depth,
             max_expansion_size,
-            verification_time_ms,
         },
         examples: vec![],
         signature: None,

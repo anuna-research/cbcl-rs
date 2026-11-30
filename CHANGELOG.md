@@ -6,6 +6,10 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 
 ## Unreleased
 
+- Removed `verification-time` from dialect resource requirements. Signing form 8
+  binds only depth and expansion size in the resources segment. Recompute
+  dialect addresses and reissue signatures before exchanging dialects.
+
 ## [0.2.0] — 2026-11-13
 
 ### Added

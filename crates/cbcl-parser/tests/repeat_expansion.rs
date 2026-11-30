@@ -149,7 +149,7 @@ fn expansion_exceeding_declared_r2_bounds_is_rejected_at_install() {
     let src = "(define tight (cbcl) @author \
                  (extend x (v) (tell @x)) \
                  (extend y (v) (tell @y)) \
-                 (:resource-requirements ((max-depth 8) (max-expansion-size 8) (verification-time 10))) \
+                 (:resource-requirements ((max-depth 8) (max-expansion-size 8))) \
                  (protocol (then begin (repeat 10 x y))))";
     let err = install(src).unwrap_err();
     match err {
@@ -180,7 +180,7 @@ fn hand_unrolled_protocol_is_priced_identically_at_install() {
     steps.push(')');
     let src = format!(
         "(define tight-hand (cbcl) @author{extends} \
-           (:resource-requirements ((max-depth 8) (max-expansion-size 8) (verification-time 10))) \
+           (:resource-requirements ((max-depth 8) (max-expansion-size 8))) \
            (protocol {steps}))"
     );
     let err = install(&src).unwrap_err();

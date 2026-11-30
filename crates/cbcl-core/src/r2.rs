@@ -237,7 +237,6 @@ mod tests {
         let bounds = ResourceBounds {
             max_depth: 16,
             max_expansion_size: 1024,
-            verification_time_ms: 50,
         };
         let rs = ResourceState::initial(&bounds);
         assert_eq!(rs.current_depth, 0);
@@ -257,55 +256,53 @@ mod tests {
     /// Test vector r2-001: valid bounds pass verification.
     #[test]
     fn tv_r2_001_valid_bounds() {
-        let d = test_dialect_with_bounds(16, 1024, 100);
+        let d = test_dialect_with_bounds(16, 1024);
         assert!(verify_r2(&d));
     }
 
     /// Test vector r2-003: excessive max_depth (>64) fails.
     #[test]
     fn tv_r2_003_excessive_max_depth() {
-        let d = test_dialect_with_bounds(100, 1024, 100);
+        let d = test_dialect_with_bounds(100, 1024);
         assert!(!verify_r2(&d));
     }
 
     /// Test vector r2-006: planning dialect bounds.
     #[test]
     fn tv_r2_006_planning_dialect() {
-        let d = test_dialect_with_bounds(16, 1024, 10);
+        let d = test_dialect_with_bounds(16, 1024);
         assert!(verify_r2(&d));
     }
 
     /// Test vector r2-007: cross-chain dialect bounds.
     #[test]
     fn tv_r2_007_crosschain_dialect() {
-        let d = test_dialect_with_bounds(12, 800, 40);
+        let d = test_dialect_with_bounds(12, 800);
         assert!(verify_r2(&d));
     }
 
     /// Test vector r2-008: artifacts dialect bounds.
     #[test]
     fn tv_r2_008_artifacts_dialect() {
-        let d = test_dialect_with_bounds(8, 512, 20);
+        let d = test_dialect_with_bounds(8, 512);
         assert!(verify_r2(&d));
     }
 
     #[test]
     fn zero_bounds_fail_r2() {
-        assert!(!verify_r2(&test_dialect_with_bounds(0, 512, 10)));
-        assert!(!verify_r2(&test_dialect_with_bounds(8, 0, 10)));
-        assert!(!verify_r2(&test_dialect_with_bounds(8, 512, 0)));
+        assert!(!verify_r2(&test_dialect_with_bounds(0, 512)));
+        assert!(!verify_r2(&test_dialect_with_bounds(8, 0)));
     }
 
     #[test]
     fn max_allowed_bounds_pass_r2() {
-        assert!(verify_r2(&test_dialect_with_bounds(64, 8192, 1000)));
+        assert!(verify_r2(&test_dialect_with_bounds(64, 8192)));
     }
 
     #[test]
     fn over_max_allowed_bounds_fail_r2() {
-        assert!(!verify_r2(&test_dialect_with_bounds(65, 512, 10)));
-        assert!(!verify_r2(&test_dialect_with_bounds(8, 8193, 10)));
-        assert!(!verify_r2(&test_dialect_with_bounds(8, 512, 1001)));
+        assert!(!verify_r2(&test_dialect_with_bounds(65, 512)));
+        assert!(!verify_r2(&test_dialect_with_bounds(8, 8193)));
     }
 
     // ---- REQ-072: bounded_eval on lists ----
@@ -377,7 +374,6 @@ mod tests {
     fn test_dialect_with_bounds(
         max_depth: u32,
         max_expansion_size: u32,
-        verification_time_ms: u32,
     ) -> crate::dialect::Dialect {
         crate::dialect::Dialect {
             types: Default::default(),
@@ -392,7 +388,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth,
                 max_expansion_size,
-                verification_time_ms,
             },
             examples: alloc::vec![],
             signature: None,

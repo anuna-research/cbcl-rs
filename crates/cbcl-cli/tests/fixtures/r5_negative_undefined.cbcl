@@ -9,8 +9,7 @@
 (define cbcl-r5-negative-undefined (cbcl) @test-author
   (:resource-requirements
     ((max-depth 8)
-     (max-expansion-size 256)
-     (verification-time 20)))
+     (max-expansion-size 256)))
 
   (extend step-defined (payload)
     (tell @sink (carry :payload payload) :domain test))

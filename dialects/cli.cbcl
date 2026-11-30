@@ -35,8 +35,7 @@
 (define cbcl-cli (cbcl) @anuna-research
   (:resource-requirements
     ((max-depth 6)
-     (max-expansion-size 2048)
-     (verification-time 30)))
+     (max-expansion-size 2048)))
 
   ; --- requests: each performative is a bounded host query ---
   ;

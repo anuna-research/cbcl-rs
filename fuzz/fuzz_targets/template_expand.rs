@@ -71,7 +71,6 @@ fn arb_dialect(u: &mut Unstructured) -> arbitrary::Result<Dialect> {
         resources: ResourceBounds {
             max_depth,
             max_expansion_size,
-            verification_time_ms: 10,
         },
         examples: vec![],
         signature: None,

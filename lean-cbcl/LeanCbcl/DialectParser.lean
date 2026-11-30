@@ -10,9 +10,9 @@ Parses `(define ...)` / `(define-dialect ...)` S-expressions into Dialect record
 namespace CBCL
 
 /-- Default resource limits applied to a dialect when no explicit `resources`
-clause is given: depth 16, expansion size 1024, verification time 50. -/
+clause is given: depth 16, expansion size 1024. -/
 def defaultResourceBounds : ResourceBounds :=
-  { maxDepth := 16, maxExpansionSize := 1024, verificationTime := 50 }
+  { maxDepth := 16, maxExpansionSize := 1024 }
 
 /-- Mutable accumulator threaded through dialect-clause parsing; it collects the
 fields of the dialect being built before they are copied into a final `Dialect`. -/
@@ -76,17 +76,14 @@ def parseExtendsValue (val : SExpr) : Except String (List String) :=
   | _ => .error "extends must be a symbol or list of symbols"
 
 /-- Updates one field of `rb` according to a recognized resource key
-(`max-depth`, `max-expansion-size`/`max-expansion`, or
-`max-verify-time`/`verification-time`); an unknown key is an error. -/
+(`max-depth` or `max-expansion-size`/`max-expansion`); unknown keys leave the bounds unchanged. -/
 def applyResourceKey (rb : ResourceBounds) (key : String) (value : Nat) :
     Except String ResourceBounds :=
   match key with
   | "max-depth" => .ok { rb with maxDepth := value }
   | "max-expansion-size" => .ok { rb with maxExpansionSize := value }
   | "max-expansion" => .ok { rb with maxExpansionSize := value }
-  | "max-verify-time" => .ok { rb with verificationTime := value }
-  | "verification-time" => .ok { rb with verificationTime := value }
-  | _ => .error s!"Unknown resource key: {key}"
+  | _ => .ok rb
 
 /-- Parses a `resources` list into updated `ResourceBounds`, accepting either
 `(:key value)` pairs or flat `:key value` sequences and applying each via

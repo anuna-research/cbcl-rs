@@ -14,7 +14,7 @@ const checklist = {
 };
 const lunchVote = {
   name: 'lunch-vote', author: '@anuna',
-  requirements: { maxDepth: 12, maxExpansionSize: 2048, verificationTime: 200 },
+  requirements: { maxDepth: 12, maxExpansionSize: 2048 },
   bounds: { maxString: 280, maxList: 24 },
   verbs: { propose: { after: ['begin'], fields: { question: 'string', options: 'list' as const } }, vote: { after: ['propose'], fields: { choice: enumOf('options'), clock: "hlc" } } },
   state: { question: c.initial('propose', 'question'), options: c.initial('propose', 'options'), ballots: c.lwwPerSigner('vote', 'choice', 'clock'), tally: c.histogram('ballots') },

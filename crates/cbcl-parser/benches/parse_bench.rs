@@ -111,7 +111,7 @@ fn bench_parse_dialect(c: &mut Criterion) {
         "(define cbcl-planning (cbcl) @planning-authority \
          (extend share-conditional (action precondition effect) (effect share-conditional)) \
          (extend propose-step (step-id action achieves) (effect propose)) \
-         (:resource-requirements ((max-depth 16) (max-expansion-size 1024) (verification-time 50))) \
+         (:resource-requirements ((max-depth 16) (max-expansion-size 1024))) \
          (:protocol \"ed25519\") \
          (:hash \"f1220planning-dialect-v1.0-hash\") \
          (:signature planning-consortium-key-2024))",

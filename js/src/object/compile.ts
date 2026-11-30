@@ -36,7 +36,7 @@ export interface Contract {
   kind: 'contract';
   name: string;
   author?: string;
-  requirements?: { maxDepth?: number; maxExpansionSize?: number; verificationTime?: number };
+  requirements?: { maxDepth?: number; maxExpansionSize?: number };
   bounds?: { maxString?: number; maxList?: number; maxNumber?: number; maxFields?: number };
   /** Local named flat contracts, expressed as CBCL type-expression text. */
   types?: Record<string, string>;

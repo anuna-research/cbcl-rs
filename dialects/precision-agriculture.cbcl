@@ -1,8 +1,7 @@
 (define precision-agriculture (cbcl) @agricultural-systems-consortium
   (:resource-requirements
     ((max-depth 12)
-     (max-expansion-size 2048)
-     (verification-time 100)))
+     (max-expansion-size 2048)))
 
   (extend plant (field crop seed-rate depth spacing)
     (tell @field-controller

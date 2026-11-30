@@ -241,7 +241,7 @@ mod tests {
     use super::*;
 
     const LUNCH: &str = "(define lunch-vote (cbcl) @anuna \
-      (:resource-requirements ((max-depth 12) (max-expansion-size 2048) (verification-time 200))) \
+      (:resource-requirements ((max-depth 12) (max-expansion-size 2048))) \
       (extend propose (to question options) (tell to :question question :options options)) \
       (extend vote (to choice) (tell to :choice choice)) \
       (shape propose (require :question string) (require :options list)) \

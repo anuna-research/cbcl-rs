@@ -745,7 +745,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: Vec::new(),
             signature: None,
@@ -996,7 +995,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: Vec::new(),
             signature: None,
@@ -1027,7 +1025,6 @@ mod tests {
             resources: ResourceBounds {
                 max_depth: 100, // invalid
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: Vec::new(),
             signature: None,

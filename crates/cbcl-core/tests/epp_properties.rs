@@ -112,7 +112,6 @@ impl ChainProtocol {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: Vec::new(),
             signature: None,
@@ -486,7 +485,6 @@ fn test_637_operation_count_within_bound() {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: Vec::new(),
             signature: None,
@@ -600,7 +598,6 @@ fn test_635_converse_witness() {
             resources: ResourceBounds {
                 max_depth: 8,
                 max_expansion_size: 512,
-                verification_time_ms: 10,
             },
             examples: Vec::new(),
             signature: None,

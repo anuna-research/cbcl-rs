@@ -343,7 +343,13 @@ fn reissued_vector(original: &Value) -> (Value, Value) {
         .collect();
     let mut result = original.clone();
     if let Some(source) = result["contract"].as_str() {
-        result["contract"] = source.replace(" number)", " integer)").into();
+        result["contract"] = source
+            .replace(" number)", " integer)")
+            .replace("\n     (verification-time 1000)", "")
+            .replace("\n     (verification-time 200)", "")
+            .replace(" (verification-time 200)", "")
+            .replace(" (verification-time 1000)", "")
+            .into();
     }
     let mut addresses = BTreeMap::new();
     let mut mappings = Vec::new();

@@ -365,8 +365,7 @@ edition 1, then derive implementation work and executable acceptance evidence.
   silently change normative canonical bytes or resource-profile acceptance.
 - Contract profile pins Unicode 16 and hard resource caps. Retain old Unicode
   tables; separate semantics, portable work definitions and host admission budgets.
-  `ResourceBounds` also constrains verification milliseconds to at most 1000;
-  wall time cannot substitute for a portable semantic cost model.
+  Dialect resource bounds constrain depth and expansion size.
 - Registry ancestry uses host-local names and skips unresolved names. Pin parent
   identities and edition-bound interpretation before signature preparation.
 - Bounded vocabulary extension does not make new atom syntax, state rule heads,
