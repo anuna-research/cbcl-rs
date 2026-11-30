@@ -10,13 +10,13 @@ draft, generated grammar and implementations must be resolved explicitly before
 edition ratification. Implementation behavior does not silently override a published
 language contract.
 
-The draft still contains historical wire examples, including `sha256:`/`sha256-`
-addresses and typed-address v1 tags. Current code uses canonical base16 multihashes
-and typed-address form 2. Do not mechanically replace prefixes in old signed objects:
-canonical forms, signatures and descendant references must be validated together.
-The original historical examples remain available until an explicit reconciled
-vector migration is reviewed. See the [edition design](../specs/SPEC-043-explicit-cbcl-release.md)
-and [longevity plan](../plans/IMPL-043-longevity.md) for the ratification gates.
+The current address spelling is a lowercase base16 SHA2-256 multihash.
+Typed-address form 2 retains the literal v1 field tags in the Merkle leaf
+preimages. The [canonical encoding and identity reference](../docs/reference/canonical-encoding.md)
+gives worked dialect and message preimages. Historical signatures and descendant
+references depend on the bytes of the original preimages.
+See the [edition design](../specs/SPEC-043-explicit-cbcl-release.md) and
+[longevity plan](../plans/IMPL-043-longevity.md) for the ratification gates.
 
 ## Files
 

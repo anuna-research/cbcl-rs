@@ -404,8 +404,8 @@ fn parse_resource_requirements(sexpr: &SExpr) -> Result<ResourceBounds, String> 
         _ => return Err(String::from("resource-requirements must be a list")),
     };
 
-    let mut max_depth: u32 = 16;
-    let mut max_expansion_size: u32 = 1024;
+    let mut max_depth: i64 = 16;
+    let mut max_expansion_size: i64 = 1024;
 
     for item in items {
         match item {
@@ -415,14 +415,13 @@ fn parse_resource_requirements(sexpr: &SExpr) -> Result<ResourceBounds, String> 
                     SExpr::Atom(Atom::Symbol(s)) => s.as_str(),
                     _ => continue,
                 };
-                let val = match &pair[1] {
-                    SExpr::Atom(Atom::Num(n)) => *n as u32,
+                let bound = match key {
+                    "max-depth" => &mut max_depth,
+                    "max-expansion-size" => &mut max_expansion_size,
                     _ => continue,
                 };
-                match key {
-                    "max-depth" => max_depth = val,
-                    "max-expansion-size" => max_expansion_size = val,
-                    _ => {}
+                if let SExpr::Atom(Atom::Num(n)) = &pair[1] {
+                    *bound = *n;
                 }
             }
             // Keyword form: :key value (handled as pairs in the parent list)
@@ -430,9 +429,13 @@ fn parse_resource_requirements(sexpr: &SExpr) -> Result<ResourceBounds, String> 
         }
     }
 
+    let checked = |key, value| {
+        u32::try_from(value)
+            .map_err(|_| alloc::format!("resource bound {key} out of range: {value}"))
+    };
     Ok(ResourceBounds {
-        max_depth,
-        max_expansion_size,
+        max_depth: checked("max-depth", max_depth)?,
+        max_expansion_size: checked("max-expansion-size", max_expansion_size)?,
     })
 }
 
@@ -670,6 +673,33 @@ mod tests {
         ]);
         let d = parse_dialect(&def).unwrap();
         assert_eq!(d.extends, vec!["cbcl", "cbcl-planning"]);
+    }
+
+    #[test]
+    fn installation_checks_resource_bounds_before_narrowing() {
+        for (key, limit) in [("max-depth", 64i64), ("max-expansion-size", 8192)] {
+            for value in [
+                i64::MIN,
+                -4294967295,
+                -1,
+                0,
+                1,
+                limit,
+                limit + 1,
+                4294967297,
+                i64::MAX,
+            ] {
+                let source = alloc::format!(
+                    "(define d (cbcl) @a (:resource-requirements (({key} {value}))))"
+                );
+                let form = crate::parse(&source).unwrap();
+                assert_eq!(
+                    crate::parse_and_install_dialect(&form).is_ok(),
+                    (1..=limit).contains(&value),
+                    "{source}"
+                );
+            }
+        }
     }
 
     #[test]
