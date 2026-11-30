@@ -4,8 +4,7 @@ Notable changes to CBCL are recorded here. Released versions follow repository
 tags; changes after the latest tag remain under **Unreleased**. The project is
 in pre-1.0 development, and compatibility changes are called out explicitly.
 
-## Unreleased
-<!-- Planned release: 0.3.0 on 2026-12-01 -->
+## [0.3.0] — 2026-12-01
 
 ### Added
 

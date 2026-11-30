@@ -1,6 +1,6 @@
 {
   "name": "cbcl",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "CBCL for JavaScript: the verifier (parse, verify, fold, bind, compile) as typed wrappers over the cbcl-rs WebAssembly build, plus object and view authoring runtimes.",
   "license": "Apache-2.0",
   "type": "module",
