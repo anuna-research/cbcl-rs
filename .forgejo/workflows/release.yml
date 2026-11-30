@@ -32,9 +32,23 @@ jobs:
         with:
           node-version: '22'
           registry-url: https://registry.npmjs.org
-      - uses: actions/setup-python@v5
+      - name: Check runner Python
+        id: python
+        run: |
+          if python3 -c 'import tomllib' 2>/dev/null; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: https://github.com/astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        if: steps.python.outputs.ready != 'true'
         with:
-          python-version: '3.12'
+          enable-cache: 'false'
+      - name: Install portable Python when needed
+        if: steps.python.outputs.ready != 'true'
+        run: |
+          uv python install 3.12
+          python_bin=$(uv python find --managed-python 3.12)
+          "$python_bin" -c 'import tomllib'
+          dirname "$python_bin" >> "$GITHUB_PATH"
       - name: Install release tools
         run: |
           bash scripts/ci-install-rust.sh
