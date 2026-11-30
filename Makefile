@@ -71,7 +71,7 @@ clean:
 	rm -rf dist
 
 release:
-	./release.sh $(VERSION)
+	./release.sh $(RELEASE_FLAGS) "$(VERSION)"
 
 help:
 	@echo 'CBCL development and release targets:'
@@ -83,4 +83,4 @@ help:
 	@echo '  install / uninstall     Install/remove cbcl under PREFIX (default ~/.local)'
 	@echo '  dist                    Stage host CLI binary and checksum locally'
 	@echo '  doc / doc-open / clean  Documentation / build cleanup'
-	@echo '  release VERSION=X.Y.Z   Check, bump, commit, tag and push from main'
+	@echo '  release VERSION=X.Y.Z   Publish from main (rehearse with RELEASE_FLAGS=--dry-run)'

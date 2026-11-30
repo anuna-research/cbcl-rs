@@ -10,7 +10,7 @@ use cbcl_core::dialect::Dialect;
 use cbcl_core::sexpr::{Atom, SExpr};
 
 /// Native definition bundled with this build; its human label is untrusted.
-pub const SOURCE: &str = include_str!("../../../dialects/checkpoint.cbcl");
+pub const SOURCE: &str = include_str!("checkpoint.cbcl");
 
 /// Compute the native self-address and install through the shared R1–R7 path.
 /// The returned `hash` is the native code pin for certificate verification.

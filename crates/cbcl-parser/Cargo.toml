@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+documentation = "https://docs.rs/cbcl-parser"
 
 [features]
 default = ["std"]
@@ -25,7 +29,7 @@ serde_json = { version = "1", default-features = false, features = ["alloc"], op
 sha2 = { version = "0.10", default-features = false }
 proptest = "1"
 serde_json = "1"
-cbcl-core = { path = "../cbcl-core", features = ["serde"] }
+cbcl-core = { workspace = true, features = ["serde"] }
 criterion.workspace = true
 
 [[bench]]
