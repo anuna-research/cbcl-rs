@@ -6,9 +6,27 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 
 ## Unreleased
 
+### Added
+
+- The JavaScript SDK exposes flat types, preserves act fields without loss, and
+  provides access to native state and checkpoint APIs.
+- The JavaScript SDK's `cbcl/view` module supports authoring and mounting
+  dialect-bound views, importing and exporting view bundles, and generating
+  dialect-specific TypeScript declarations. Hosts can scope browser capability
+  grants for each mounted view.
+- A Lean proof establishes the minimality of reusable predecessor-type evidence.
+
+### Changed
+
+- **Migration required:** the JavaScript SDK removed the chat composer APIs.
+  Bind view intents to the object broker with `presentation.bindIntent`.
 - Removed `verification-time` from dialect resource requirements. Signing form 8
   binds only depth and expansion size in the resources segment. Recompute
   dialect addresses and reissue signatures before exchanging dialects.
+- Replaced the standalone EBNF grammar with an [ABNF grammar](docs/cbcl-grammar.abnf)
+  aligned with the Rust parser. Updated the IETF draft to match the implementation
+  and added tests for its worked examples and the
+  [canonical encoding reference](docs/reference/canonical-encoding.md).
 
 ## [0.2.0] — 2026-11-13
 
