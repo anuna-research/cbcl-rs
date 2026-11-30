@@ -16,11 +16,15 @@ version = "0.2.0"
 edition = "2021"
 rust-version = "1.75.0"
 license = "Apache-2.0"
-repository = "https://git.anuna.io/anuna-research/cbcl-rs"
+repository = "https://github.com/anuna-research/cbcl-rs"
+homepage = "https://github.com/anuna-research/cbcl-rs"
+keywords = ["cbcl", "verification", "protocol"]
+categories = ["parsing", "encoding"]
 
 [workspace.dependencies]
-cbcl-core = { path = "crates/cbcl-core", default-features = false }
-cbcl-parser = { path = "crates/cbcl-parser", default-features = false }
+cbcl-checkpoint = { version = "=0.2.0", path = "crates/cbcl-checkpoint", default-features = false }
+cbcl-core = { version = "=0.2.0", path = "crates/cbcl-core", default-features = false }
+cbcl-parser = { version = "=0.2.0", path = "crates/cbcl-parser", default-features = false }
 
 [workspace.dependencies.criterion]
 version = "0.5"

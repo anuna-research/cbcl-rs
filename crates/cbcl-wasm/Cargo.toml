@@ -6,6 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+documentation = "https://docs.rs/cbcl-wasm"
+readme = "README.md"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -17,7 +22,7 @@ bindgen = ["dep:wasm-bindgen", "dep:cbcl-checkpoint", "dep:ed25519-dalek", "dep:
 tracing = ["cbcl-core/tracing", "cbcl-parser/tracing"]
 
 [dependencies]
-cbcl-checkpoint = { path = "../cbcl-checkpoint", default-features = false, optional = true }
+cbcl-checkpoint = { workspace = true, optional = true }
 ed25519-dalek = { version = "=2.1.1", default-features = false, optional = true }
 serde = { version = "1", default-features = false, features = ["derive", "alloc"], optional = true }
 serde_json = { version = "1", default-features = false, features = ["alloc"], optional = true }

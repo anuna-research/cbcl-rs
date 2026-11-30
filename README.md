@@ -19,6 +19,10 @@ These guarantees concern observable interactions. They do not establish that an 
 CBCL is in pre-1.0 development. See the [changelog](CHANGELOG.md) for released
 features, unreleased changes, and migration notes. Start with the [lunch-vote tutorial](docs/tutorials/lunch-vote.md) or choose a task in the [documentation guide](docs/README.md).
 
+## Installation
+
+Starting with v0.3.0, install the published Rust libraries with `cargo add cbcl-core cbcl-parser`, or the JavaScript SDK with `npm i cbcl`.
+
 ## How it works
 
 CBCL separates recognised inputs, authenticated received records and accepted
@@ -350,7 +354,7 @@ cargo bench --workspace
 
 Run `make help` for build, install, distribution, and documentation targets. `make install` installs the CLI as `cbcl` under `~/.local/bin` (override `PREFIX` as needed). `make dist` stages a native binary and checksum locally.
 
-To release from a clean `main` matching `origin/main`, run `./release.sh X.Y.Z` with a higher stable version. It updates the shared workspace version and lockfile, runs Rust and Lean checks, commits, and pushes `main` plus an annotated `vX.Y.Z` tag atomically. It does not publish packages or binaries. Git, Rust, Make, Python 3, and Lean/lake are required.
+From a clean `main` matching `origin/main`, rehearse with `./release.sh --dry-run X.Y.Z` before running `./release.sh X.Y.Z`. Both commands check Rust, Lean, and the packed SDK in a temporary checkout. The release command commits the synchronized versions and dated changelog, pushes the commit and annotated tag atomically to origin, then uploads the five public crates and npm package. After an interrupted upload, run `./release.sh --publish-only X.Y.Z` to resume from the pushed tag. See `./release.sh --help` for prerequisites.
 
 Cached-checkpoint continuation for all 16 native rule heads is proved in
 [`CheckpointAll.lean`](lean-cbcl/LeanCbcl/CheckpointAll.lean), including ordered
