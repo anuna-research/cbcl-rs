@@ -100,7 +100,7 @@ if schedule:
         sys.exit(f'release: changelog schedules {schedule[1]}, requested {version}')
     day = datetime.date.fromisoformat(schedule[2])
     text = text.replace(schedule[0], '## Unreleased', 1)
-text, count = re.subn(r'^## Unreleased$', f'## [{version}] — {day}', text, flags=re.M)
+text, count = re.subn(r'^## Unreleased$', f'## Unreleased\n\n## [{version}] — {day}', text, flags=re.M)
 if count != 1:
     sys.exit('release: expected one Unreleased heading')
 p.write_text(text)
