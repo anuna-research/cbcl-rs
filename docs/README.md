@@ -1,5 +1,7 @@
 # CBCL documentation
 
+Start with [What is CBCL?](guide/concepts.md) for the concepts behind messages, threads, authority and derived state. [Write a poll dialect](guide/dialects.md) and build a receiver in [JavaScript](guide/js-host.md) or [Rust](guide/rust-host.md) to follow a conversation end to end.
+
 Install your first dialect in [JavaScript](guide/javascript.md) or [Rust](guide/rust.md). Then [count a vote](guide/poll.md), trace [how a thread becomes state](guide/model.md), or [inspect messages at the terminal](guide/cli.md).
 
 To browse the themed guide locally, install zetl (tested with 0.9.3), run `make user-docs` from the repository root, and open `target/cbcl-docs/index.html`. The Markdown sources and custom theme live in `docs/guide/`.

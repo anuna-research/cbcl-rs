@@ -38,3 +38,9 @@ nav a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-
 .token.number, .token.constant, .token.variable { color: #ffca8e }
 .token.class-name, .token.namespace, .token.property { color: #80e4d5 }
 .token.operator, .token.punctuation { color: #c7d6d0 }
+article table { display: block; overflow-x: auto; border-collapse: collapse; margin: 1.25rem 0 }
+article th, article td { text-align: left; vertical-align: top; padding: .65rem .8rem; border-bottom: 1px solid #cfdad1 }
+article th { background: #eaf0eb }
+@media (max-width: 700px) {
+  nav h2 { display: block; margin-top: .65rem }
+}

@@ -2,6 +2,8 @@
 
 A lunch poll has three different questions to answer. Is the poll definition valid? Does this vote belong in this thread? What is the tally after all accepted votes?
 
+For an introduction to the terms used here, start with [[concepts|What is CBCL?]].
+
 ## Install the rules
 
 The dialect defines verbs, field shapes, causal relationships and state rules. Install it once and retain its verified definition. The lunch poll’s opener supplies a list of options. Its vote verb carries a choice and a clock.
