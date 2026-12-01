@@ -46,11 +46,11 @@ console.log(JSON.stringify(runtime.read(thread, inbox.messages(thread)).tally));
 
 ## Open the poll
 
-The example supplies a test identity to `actRecord`. In a network application, authenticate the signer before you call this function. A sender can put another name in the `:from` field.
+The example supplies a test identity to `actRecord`. In a network application, authenticate the signer before you call this function. A sender can put a different name in the `:from` field.
 
 ## Bind a vote on the sender
 
-Bob has seen Alice’s opener. The binder uses that history to supply the causal reference and produces canonical act text. The fixed clock makes this run reproducible. A live host issues a clock per signer and retains its previous stamp across restarts.
+Bob has seen Alice’s opener. The binder uses that history to supply the causal reference and produces canonical act text. The example uses a fixed clock value. A live host issues timestamps for each signer. It keeps the previous timestamp across restarts.
 
 ## Deliver in reverse order
 
@@ -64,10 +64,10 @@ false
 {"Pizza":1}
 ```
 
-`false` is the store’s response to inserting the same address twice. A vote at a new address is a different act. Whether it changes the tally depends on which signer cast it.
+`false` means the store has a record at that address. A vote at a new address is a different act. The effect on the tally depends on the current ballot for that signer.
 
 ## Change Bob’s ballot
 
 The final call to `runtime.intend` uses the updated history. The binder can identify the vote that Bob wants to replace.
 
-The last line is `{"Pizza":1}`. Both vote records remain available for replay. The projected ballot for Bob has changed. See [[diagnostics|Diagnose a missing vote]] for how to trace each stage independently.
+The last line is `{"Pizza":1}`. The history keeps the two vote records for replay. The projected ballot for Bob has changed. See [[diagnostics|Diagnose a missing vote]] for how to trace each stage independently.

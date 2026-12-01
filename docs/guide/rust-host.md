@@ -1,6 +1,6 @@
 # Admit and fold a thread in Rust
 
-This Rust receiver gets a vote before it gets the proposal. It checks each act. It calculates the tally after it accepts both acts.
+This Rust receiver gets a vote before it gets the proposal. It checks each act. It calculates the tally after it accepts the two acts.
 
 Start in the Cargo project from [[rust|Install a dialect in Rust]]. Save [[dialects|the poll dialect]] as `lunch-vote.cbcl` beside `Cargo.toml`. Run `cargo add serde_json@1` to read verdicts and state by field. Copy the complete receiver into `src/main.rs`.
 
@@ -47,7 +47,7 @@ The example uses fixed text and canonical output to construct frames. For applic
 
 ## Admit at the receiver
 
-Run `cargo run`. The three assertions check delivery order and the program prints `{"Sushi":1}`. The first verdict told the receiver to keep the candidate while waiting for its predecessor. Once Alice’s opener was accepted, the receiver could retry exactly the same vote text.
+Run `cargo run`. The program checks three verdicts. It prints `{"Sushi":1}`. The first verdict is pending because the receiver does not have the predecessor. When the receiver accepts the opener, it can retry the same vote.
 
 ## Handle the two result channels
 
@@ -55,4 +55,4 @@ If a frame is unreadable or installation fails, `admit_str` returns a Rust error
 
 If the verdict is rejected, record the reason and the message address. If the verdict is pending, record the missing predecessor. Retry the candidate when the predecessor arrives.
 
-The native fold takes the accepted history supplied by its caller. The [[js-host|JavaScript runtime]] also offers an inbox-level read that performs admission over received records for you.
+The native fold takes the accepted history supplied by its caller. The [[js-host|JavaScript runtime]] also offers an read operation that checks admission for the records in the inbox.

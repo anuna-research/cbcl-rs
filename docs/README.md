@@ -1,5 +1,7 @@
 # CBCL documentation
 
+[Quick start for CBCL 0.3.1](guide/quick-start.md)
+
 Start with [What is CBCL?](guide/concepts.md) for the concepts behind messages, threads, authority and derived state. [Write a poll dialect](guide/dialects.md) and build a receiver in [JavaScript](guide/js-host.md) or [Rust](guide/rust-host.md) to follow a conversation end to end.
 
 Install your first dialect in [JavaScript](guide/javascript.md) or [Rust](guide/rust.md). Then [count a vote](guide/poll.md), trace [how a thread becomes state](guide/model.md), or [inspect messages at the terminal](guide/cli.md).

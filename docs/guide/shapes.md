@@ -1,6 +1,6 @@
 # Shapes and types
 
-A shape specifies which fields a verb requires and which values each field accepts. A named type lets several shapes use the same constraint.
+A shape specifies the mandatory and optional fields for a verb. It specifies which values each field accepts. Two or more shapes can use the same named type.
 
 ```cbcl
 (define parcel-label (cbcl) @warehouse
@@ -22,13 +22,13 @@ The code `"AB"` satisfies the label contract. The code `"Ab"` fails the pattern.
 | `(optional :key type (default value))` | Declare a default for the optional field. The default must satisfy its contract. |
 | `(max-depth n)` | Set a depth limit for this shape. |
 
-The type is optional in a field rule. Child rules can follow the type and any default. For example, `(require :details list (require :code string))` checks a field inside the details list.
+The type is optional in a field rule. Child rules can follow the type and any default. For example, `(require :details list (require :code string))` checks a field in the details list.
 
 ## Built-in types
 
 | Type | Accepted values |
 |---|---|
-| `integer`, `nonnegative` | Signed 64-bit integers. The second type requires zero or greater. |
+| `integer`, `nonnegative` | Signed 64-bit integers. The second type accepts only zero and positive integers. |
 | `float`, `decimal` | Finite binary64 and exact decimal values, respectively. |
 | `number` | Integer, float, or decimal values. |
 | `string`, `symbol`, `keyword`, `bool`, `list` | The corresponding CBCL value. |
@@ -45,8 +45,8 @@ See [[syntax|Text and values]] for the literal forms.
 | `(string (matches "[A-Z]+"))` | Match the entire string with an I-Regexp pattern. |
 | `(string (length (<= 32)))` | Count Unicode scalar values in a string. |
 | `(list (length (>= 1)))` | Count elements in a list. |
-| `(and a b)`, `(or a b)` | Require all alternatives or at least one alternative, respectively. Each form requires at least two expressions. |
+| `(and a b)`, `(or a b)` | With `and`, the value must satisfy all expressions. With `or`, it must satisfy one or more expressions. Each form must contain two or more expressions. |
 
-Length and numeric bounds use `<`, `<=`, `>`, or `>=`. Length bounds require nonnegative integers. A local type name starts with a lowercase letter. It can contain lowercase letters, digits, and hyphens, up to 48 characters. Built-in names and reserved type operators are unavailable as local names.
+Length and numeric bounds use `<`, `<=`, `>`, or `>=`. Use nonnegative integers for length bounds. A local type name starts with a lowercase letter. It can contain lowercase letters, digits, and hyphens, up to 48 characters. Built-in names and reserved type operators are unavailable as local names.
 
 A shape checks the message fields. A [[state-language|state domain]] can also restrict which values contribute to a projection. For example, a choice can be a valid string but absent from the poll options.

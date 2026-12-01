@@ -1,9 +1,9 @@
-# Inspect CBCL at the terminal
+# Examine CBCL at the terminal
 
 Install the command-line toolkit with Cargo:
 
 ```sh
-cargo install cbcl-cli --locked
+cargo install cbcl-cli --version 0.3.1 --locked
 ```
 
 ## Read a message
@@ -12,7 +12,7 @@ cargo install cbcl-cli --locked
 cbcl-cli parse '(tell @bob "hello")'
 ```
 
-The command prints the parsed message as JSON. Use this to inspect the recipient and body before passing text to your application.
+The command prints the parsed message as JSON. Examine the recipient and the body in the output.
 
 ## Check a dialect file
 

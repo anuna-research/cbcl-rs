@@ -1,12 +1,12 @@
 # State language for dialect authors
 
-Use a `(state …)` clause inside a dialect definition to calculate values from accepted acts.
+Use a `(state …)` clause in a dialect definition to calculate values from accepted acts.
 For example, a state field can count approvals or record the value when a chair closes a request.
 
 Start with the approval example below. Use the rule table to find the arguments for each field.
-The [grammar](https://github.com/anuna-research/cbcl-rs/blob/main/docs/cbcl-grammar.abnf) gives the syntax.
+The [grammar](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/cbcl-grammar.abnf) gives the syntax.
 After parsing, the installer checks names, types, protocols, and lattice rules.
-See the [state parser](https://github.com/anuna-research/cbcl-rs/blob/main/crates/cbcl-parser/src/state_parser.rs) for the implementation.
+See the [state parser](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/crates/cbcl-parser/src/state_parser.rs) for the implementation.
 
 ## A complete example
 
@@ -25,12 +25,9 @@ See the [state parser](https://github.com/anuna-research/cbcl-rs/blob/main/crate
     (freeze sealed-approvals close supersede)))
 ```
 
-`approvals` counts distinct accepted acts, not distinct reviewers. Three approvals
-can therefore reach `enough` without establishing a quorum of three people.
-`reviewers` exposes the sealed role roster as data; the author must define the
-policy relating that roster to approvals. `sealed-approvals` reads the count in
-`close`'s causal cut. Only an accepted `close` from the declared chair role can
-freeze it. Concurrent earliest closes fault instead of electing one by arrival.
+The `approvals` field counts accepted approval acts. One reviewer can send three acts. Thus, a value of three does not establish approval by three people. The `reviewers` field gives the role roster. The author must specify how the application uses this roster.
+
+The `sealed-approvals` field counts the acts in the causal history of the closing act. Only the chair can send the closing act. If two earliest closing acts are concurrent, the field gives a fault.
 
 Save the example as `approval-count.cbcl` in the repository root. Run this command.
 
@@ -40,27 +37,20 @@ cargo run -p cbcl-cli -- verify < approval-count.cbcl
 
 ## Names, arguments, and installation
 
-In the forms below, `name` and `source` are state field names, `verb` is a declared
-performative, and `:key` is a message keyword. State field and lattice names match
-`[a-z][a-z0-9-]{0,47}`. Strings use quotes, integers are signed 64-bit literals,
-and booleans are `#t` and `#f`. Keywords, symbols, and strings are different atom
-types: `:target`, `target`, and `"target"` are not interchangeable.
-Ordinary data fields also support finite binary64 literals (`1.25`, `1e-3`) with
-shape type `float`, and exact decimal literals (`12.34m`) with shape type
-`decimal`. The `m` suffix is lowercase; decimal exponents are unsupported.
-`integer` and `nonnegative` remain integer-only; `number` accepts all three numeric representations.
-Counters and sums require a contract proven integer-only, including named refinements. Decimal JSON values use `{"decimal":"12.34"}` to preserve precision.
-See [numeric atoms](https://github.com/anuna-research/cbcl-rs/blob/main/README.md#numeric-atoms) for syntax and normalization.
+In these forms, `name` and `source` identify state fields. The symbol `verb` identifies a declared performative. The keyword `:key` identifies a message field. State field names and lattice names must match `[a-z][a-z0-9-]{0,47}`.
+
+Use quotation marks for strings. Use signed 64-bit literals for integers. Use `#t` or `#f` for Boolean values. The values `:target`, `target`, and `"target"` have different atom types.
+
+A data field can contain a finite binary64 literal such as `1.25` or `1e-3`. Its shape type is `float`. An exact decimal such as `12.34m` has the shape type `decimal`. Use a lowercase `m` suffix. Decimal literals cannot have an exponent.
+
+The types `integer` and `nonnegative` accept only integers. The type `number` accepts all three numeric representations. A counter or sum must have a contract that accepts only integers. A named refinement can supply this contract. JSON preserves decimal precision with an object such as `{"decimal":"12.34"}`. See [numeric atoms](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/README.md#numeric-atoms).
 
 
-Each ordinary field is `(name (rule arguments…))`. Field names must be unique.
-Derived fields and thresholds reference earlier source fields; an unknown or
-forward reference rejects installation. Freeze decorations apply to their source
-throughout the clause, including earlier dependencies. Domain declarations apply
-to every data rule selecting the named verb. Domain sources must be an opener
-list field or a declared thread-role roster, and domain keys must be typed strings.
-Unknown heads, wrong arities, invalid paths, and unsupported reads reject; the
-installer does not guess an intended meaning.
+Use the form `(name (rule arguments…))` for an ordinary field. Give each field a different name. Declare a source before a derived field or threshold that uses it. An unknown or forward reference causes installation to fail.
+
+A freeze declaration applies to its source throughout the clause. This includes dependencies that precede the declaration. A domain declaration applies to each data rule for the specified verb. Its source must be an opener list field or a declared thread-role roster. The domain key must have type `string`.
+
+The installer rejects unknown rule names, incorrect argument counts, invalid paths, and unsupported reads.
 
 ## State rule keywords
 
@@ -69,38 +59,35 @@ Map arguments are key, value, then clock where applicable.
 
 | Field rule | Observation |
 |---|---|
-| `(initial open :key)` | Read the sole distinct accepted opener's field. No opener yields absence; competing openers fault, even if their payloads agree. |
+| `(initial open :key)` | Read the field from the only accepted opener. If there is no opener, the field is absent. Competing openers cause a fault. |
 | `(exists verb)` | Whether any eligible act of this verb exists. |
-| `(count verb)` | Number of distinct eligible act addresses. |
+| `(count verb)` | Number of different eligible act addresses. |
 | `(set-union verb :key)` | Distinct contributed values, without removal. |
-| `(events verb :key)` | Events retaining their act identity, signer, and selected value. |
+| `(events verb :key)` | Each event keeps its act identity, signer, and selected value. |
 | `(values verb :key)` | Distinct surviving values after explicit supersession. Alias: `multi-value-register`. |
 | `(values-per-key verb :key :value [delete-verb])` | Surviving values grouped by key, with optional observed deletion. Alias: `multi-value-map`. |
 | `(lww-register verb :value :clock)` | Greatest eligible HLC/signer/address candidate. |
-| `(lww-per-signer verb :value :clock)` | Greatest surviving candidate separately for each signer. |
-| `(lww-map verb :key :value :clock [delete-verb])` | Greatest surviving candidate per key, with optional observed deletion. |
-| `(observed-set add-verb remove-verb :key)` | Values from surviving additions; removals cite the additions they observed. |
-| `(counter increment-verb decrement-verb :amount)` | Sum increments minus decrements; unrestricted arithmetic, not spending authorization. |
+| `(lww-per-signer verb :value :clock)` | Greatest surviving candidate for each signer. |
+| `(lww-map verb :key :value :clock [delete-verb])` | Greatest surviving candidate for each key, with optional observed deletion. |
+| `(observed-set add-verb remove-verb :key)` | Values from the remaining additions. A removal cites the additions that it observed. |
+| `(counter increment-verb decrement-verb :amount)` | The sum of increments minus decrements. This rule does not authorize spending. |
 | `(histogram source)` | Count occurrences of values in an earlier supported map source. |
 | `(sum source)` | Sum integer values in an earlier supported map source. |
 | `(progress verb)` | Greatest established occurrence in the installed finite protocol, rather than the number of acts. |
 | `(bounded-counter options…)` | Resource value and account budgets checked against causal evidence. See the resource options below. |
 | `(context [path…])` | Read installed dialect, sealed thread, or current observation metadata. |
-| `(lift verb (into lattice-name) (contribute rows…) [projection])` | Join declared finite-lattice contributions; optionally project the resulting element. |
+| `(lift verb (into lattice-name) (contribute rows…) [projection])` | Join the finite-lattice contributions. An optional projection gives the value of the resulting element. |
 
-The retired heads `last`, `latest-per-signer`, `latest-per-key`, and
-`register-per-key` reject. Choose `initial`, a multi-value rule, or an explicit
-`lww-*` rule. Trusted-host HLC assumptions and `:replaces` behavior are explained
-in [HLC registers](https://github.com/anuna-research/cbcl-rs/blob/main/docs/concepts/hlc-registers.md). Progress installation requires
-the selected verb's protocol occurrences to be causally ordered; see
-[protocol progress](https://github.com/anuna-research/cbcl-rs/blob/main/docs/concepts/protocol-progress.md).
+The installer rejects the retired heads `last`, `latest-per-signer`, `latest-per-key`, and `register-per-key`. Select `initial`, a multi-value rule, or a named `lww-*` rule. See [HLC registers](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/concepts/hlc-registers.md) for clock assumptions and replacement references.
 
-## Read guarantees and additional entries
+The occurrences of a progress verb must have a causal order. See [protocol progress](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/concepts/protocol-progress.md).
+
+## Read guarantees and more entries
 
 Equal accepted sets under the same installed interpretation give equal
-observations. This does not make every observation final as history grows.
+observations. This does not make each observation final as history grows.
 Ordinary displayed values are snapshots unless their schema identifies a
-threshold, frozen read, or immutable context projection. Inspect `state_schema`
+threshold, frozen read, or immutable context projection. Examine `state_schema`
 for a field's read classification.
 
 ### Thresholds
@@ -109,40 +96,29 @@ for a field's read classification.
 (threshold name source element…)
 ```
 
-A threshold starts pending, then reaches an alternative, or faults. A successful
-answer never changes to another successful answer or returns to pending. Later
-inconsistent evidence can make it fault. The source's fault takes precedence.
-Alternatives must be nonempty, distinct, correctly typed, and pairwise
-incompatible: two different answers cannot both be reached without conflict.
+A threshold starts pending. It can reach an alternative or return a fault. After it reaches an alternative, it cannot return to pending or reach a different alternative. A subsequent conflict can cause a fault. A fault in the source takes precedence.
+
+Specify one or more alternatives. Each alternative must have the correct type. Each pair must give different answers that cannot occur together without a conflict.
 
 | Element syntax | Eligible source and meaning |
 |---|---|
-| `#t` | `exists`: at least one eligible act exists. |
-| `(count n)` | `count`: at least `n` distinct acts, with `n ≥ 0`. |
+| `#t` | `exists`: one or more eligible acts exist. |
+| `(count n)` | `count`: `n` or more different acts, with `n ≥ 0`. |
 | `(member scalar)` | `set-union`, `events`, or a sealed thread-role roster: the scalar is present. |
-| `(sum n)` | Numeric `events` whose writer shape requires a `nonnegative` field: sum at least `n`. |
-| `(progress n)` | `progress`: established position at least `n`, with `n ≥ 0`. |
+| `(sum n)` | Numeric `events` with a mandatory `nonnegative` field in the writer shape. The sum must be `n` or more. |
+| `(progress n)` | `progress`: established position of `n` or more, with `n ≥ 0`. |
 | `"element-name"` | A finite `lift`: its carrier has reached that named non-top element or something above it. |
-| Integer or `#t` on a finite projection | A checked `stable` projection of uniform integer or boolean type: projected value at least the integer, or true. |
+| Integer or `#t` on a finite projection | A checked `stable` projection of uniform integer or boolean type: projected integer at or above the limit, or Boolean true. |
 
-For threshold and finite-lattice forms, `scalar` means string, integer, or
-boolean; float and decimal literals are not accepted in these forms.
-A bare `fault` is never an alternative.
-For an ordinary growing count, `(count 2)` and `(count 3)` cannot be alternatives
-in one read: both can hold without conflict. Signed counters, balances, removable
-sets, and displayed LWW winners are not generally stable threshold sources.
-A sum threshold requires the actual source's nonnegative contributions; it cannot
-silently read only the credit half of a signed balance.
+In a threshold or finite lattice, a `scalar` is a string, integer, or Boolean. These forms exclude float and decimal literals. A bare `fault` cannot be an alternative.
 
-Rendered thresholds use `{"status":"pending"}` or
-`{"element":…,"status":"reached"}`. Faults use
-`{"evidence":[addresses],"reason":…,"status":"fault"}`. Unsupported resource
-profiles may have empty evidence; an empty list does not turn a fault into pending.
-A finite-lattice fault includes its contributing writers and the applicable
-domain initializers or sealed roster roots needed to interpret those writers.
-Evidence therefore includes replay context; it is not necessarily a minimal
-list of offending messages. An initializer can supply domain membership even
-when it is concurrent with the writer.
+For example, a count of three satisfies the bounds `(count 2)` and `(count 3)`. These bounds cannot be alternatives in one read. Signed counters, balances, removable sets, and displayed LWW winners do not generally supply stable threshold inputs.
+
+A sum threshold tests the nonnegative contributions from its source. The credits alone cannot represent a signed balance.
+
+A pending threshold gives `{"status":"pending"}`. A reached threshold gives `{"element":…,"status":"reached"}`. A fault gives `{"evidence":[addresses],"reason":…,"status":"fault"}`. An unsupported resource profile can give a fault with an empty evidence list.
+
+Evidence for a finite-lattice fault includes the writer acts that contributed to the fault. It also includes the applicable domain initializers or sealed roster roots. These records give the context for replay. An initializer can supply domain membership when it is concurrent with the writer.
 
 ### Conditions over several sources
 
@@ -152,29 +128,17 @@ when it is concurrent with the writer.
 (threshold ready (and (read approvals (count 2)) (read closed #t)))
 ```
 
-Every `read` names an earlier actual source field and uses that field's existing
-threshold element checks. `and` takes at least two children; nesting and repeated
-leaves are allowed. Compatible fixed bounds such as `(count 2)` and `(count 3)`
-may be conjoined. Repeating a leaf does not add approvals, and independently
-growing fields cannot be compared with each other.
+Each `read` uses the threshold checks of a source field that precedes it. An `and` must contain two or more children. Children can contain nested conditions or repeated leaves. A condition can combine compatible bounds such as `(count 2)` and `(count 3)`. A repeated leaf adds no approvals. A condition cannot compare two independently changing fields.
 
-The result stays pending until every leaf succeeds, then reaches
-`{"status":"reached","element":true}`. Even a standalone condition-form
-`(threshold ready (read approvals (count 2)))` returns Boolean true; the direct
-form `(threshold ready approvals (count 2))` retains its authored count element.
-Faults take precedence over pending siblings, and evidence from every faulting
-leaf is unioned and sorted. Each leaf uses its own source's freezer scope;
-conditions introduce no shared cut and cannot themselves be freeze targets.
-Supersede-frozen sources remain ineligible for stable reads regardless of where
-the freeze declaration occurs.
+The result stays pending until each leaf succeeds. It then gives `{"status":"reached","element":true}`. The condition form `(threshold ready (read approvals (count 2)))` gives Boolean true. The direct form `(threshold ready approvals (count 2))` keeps its authored count element.
 
-A `read` contributes one condition node; an `and` contributes one plus all child
-nodes. The total must fit `max-list`, and element strings/numbers retain the
-installed scalar bounds. The schema marks the Boolean threshold with `of: bool`
-and a recursive `condition` tree of `read` or `and` nodes. See
-[CON-3805](https://github.com/anuna-research/cbcl-rs/blob/main/specs/SPEC-038-lvar-state-kernel.md#con-3805-authored-product-threshold-conditions). Native condition execution is implemented;
-the extended Lean model, live oracle coverage and full v0.4 proof acceptance
-remain in progress.
+A fault takes precedence over a pending sibling. The runtime combines and sorts the evidence from all leaves that have a fault. Each leaf uses the freeze scope of its source. The condition does not introduce a common causal cut. A freeze cannot target the condition itself.
+
+The installer rejects stable reads of a source with a supersede freeze. The position of the freeze declaration does not change this rule.
+
+A `read` counts as one condition node. An `and` counts as one node plus its child nodes. The total must fit `max-list`. Each element must obey the installed scalar bounds.
+
+The schema gives the Boolean threshold the type `of: bool`. Its `condition` tree contains `read` or `and` nodes. See [CON-3805](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/specs/SPEC-038-lvar-state-kernel.md#con-3805-authored-product-threshold-conditions). The native runtime evaluates these conditions. Work continues on the extended Lean model, live oracle coverage, and the complete v0.4 proof.
 
 ### Freezes
 
@@ -184,26 +148,17 @@ remain in progress.
 (freeze source verb fault)
 ```
 
-The verb must have an explicit `:from` role. Before a freezer arrives, the source
-is an ordinary observation. The earliest accepted freezer selects the exact
-causal cut, including itself. Causally later freezers do not replace it;
-concurrent earliest freezers fault with their evidence.
+The freeze verb must declare a `:from` role. Before the runtime accepts this verb, the source gives its usual value. The earliest accepted freeze act selects a causal cut. The cut includes the freeze act itself. A subsequent freeze act on the same causal path cannot change the cut. Concurrent earliest freeze acts cause a fault with evidence.
 
-Contributions outside the cut are excluded and recorded under `supersede`, or
-produce a terminal fault under `fault`. Freezing does not reject otherwise valid
-acts from protocol admission. Frozen output carries `frozen` (the freezer
-address), `superseded` (excluded contributors), and `value`. Derived functions
-consume the frozen value. Thresholds over factored sources test the current raw
-carrier after checking source errors; installation rejects a threshold on a
-`supersede`-frozen source. Use separate fields, as in the example, or a `fault`
-freeze where appropriate.
+The `supersede` policy excludes contributors beyond the cut. The `fault` policy gives a terminal fault for such contributors. These policies apply to observations. They do not change the admission verdict for an act.
 
-A domain-filtered field retains its domain sources as freeze contributions too:
-all matching initializer acts and role-roster roots, including malformed or
-currently noncontributing evidence. If a source lies outside the cut, `fault`
-reports its address together with the freezer; `supersede` records its exclusion.
-The freezer must therefore follow the domain evidence as well as its writers to
-produce a healthy exact read.
+The result has three fields. The `frozen` field gives the address of the freeze act. The `superseded` field identifies excluded contributors. The `value` field gives the frozen value for derived functions.
+
+A threshold first checks for source errors. For a factored source, it then tests the current raw carrier. The installer rejects a threshold on a source with a `supersede` freeze. Use two fields as in the approval example. Alternatively, select the `fault` policy if a contribution beyond the cut must cause a fault.
+
+For a field with a domain, the freeze also applies to the domain sources. These include all matching initializer acts and role-roster roots. The check includes malformed evidence and evidence that contributes no value.
+
+If a domain source is beyond the cut, the `fault` policy reports its address and the freeze address. The `supersede` policy records the exclusion. For a complete frozen value, the freeze act must follow the domain evidence and the writers.
 
 ### Domains
 
@@ -212,16 +167,13 @@ produce a healthy exact read.
 (domain approve :target allowed)
 ```
 
-Only acts whose `:target` belongs to the declared list contribute to data rules
-selecting `approve`. This filters observations, not acceptance. A conflicting
-initializer faults dependent observations; it does not silently erase their
-history. A domain can instead reference a field declared as
-`(context thread roles role-name)`. Progress and resource validators retain the
-accepted causal history rather than hiding dependencies with data filters.
+The runtime checks each `approve` act against the list. If the list contains its `:target`, the act can contribute to the data fields for `approve`. This check affects the observation. It does not change the admission verdict. Conflicting initializers cause dependent observations to give a fault.
+
+A domain can also use a field with the rule `(context thread roles role-name)`. Progress and resource validators use the accepted causal history. The domain filter does not remove their dependencies.
 
 ## Context paths
 
-All path segments are unquoted symbols. `(context)` returns the complete map;
+All path segments are unquoted symbols. The form `(context)` returns the complete map. The forms
 `(context dialect)`, `(context thread)`, and `(context observation)` return its
 three submaps. Supported deeper paths are:
 
@@ -229,22 +181,18 @@ three submaps. Supported deeper paths are:
 |---|---|---|
 | `dialect` | `name`, `address`, `body-address`, `author` | Installed identity metadata. |
 | `dialect` | `roles` or `roles role-name` | Declared roles and their singleton/indexed cardinality. |
-| `dialect` | `bounds` or `bounds max-fields`, `bounds max-list`, `bounds max-number`, or `bounds max-string` | Installed state bounds; choose one bound name as a path segment. |
+| `dialect` | `bounds` or `bounds max-fields`, `bounds max-list`, `bounds max-number`, or `bounds max-string` | Installed state bounds. Use one bound name in the path. |
 | `thread` | `id`, `root`, `initiator`, `opener` | Sealed thread identity and the accepted opener address when available. |
 | `thread` | `roles` or `roles role-name` | Authenticated sealed account rosters. |
 | `observation` | `accepted-count`, `frontier` | Current accepted-history size and unreferenced accepted addresses. |
 
-Nested role paths must name a declared role. Missing thread evidence can leave
-values absent; malformed casts, conflicting roots, mixed-thread histories, or
-conflicting relevant openers fault the affected projections. Fault scope follows
-the requested path: reading a role roster does not depend on opener uniqueness.
-Dialect projections and supported sealed thread leaf paths are contextual;
-whole context/thread maps and observation paths are snapshots. The map contains
-no built-in quorum formula, authorization override, clock, or mutable host state.
+A nested role path must name a declared role. A value can be absent if the receiver has incomplete thread evidence. Malformed casts, conflicting roots, or mixed-thread histories can cause faults. Conflicting openers can cause a fault for paths that depend on the opener. The receiver can read the role roster independently of opener uniqueness.
+
+Dialect projections and supported sealed thread leaf paths give contextual values. The complete context map, thread map, and observation paths give snapshots. The map has no built-in quorum formula, authorization override, clock, or mutable host state.
 
 ## Finite lattices and contribution tables
 
-The author supplies finite data tables, not executable merge code:
+The author specifies the merge operation with finite data tables.
 
 ```cbcl
 (lattice phase
@@ -261,19 +209,13 @@ The author supplies finite data tables, not executable merge code:
 (threshold ready-now stage "ready")
 ```
 
-These entries belong inside `(state …)` and require a declared `mark` with a
-shaped `:phase` field. `elements`, `bottom`, `top`, and `join` occur in that order.
-Every ordered element pair needs exactly one join row. Installation checks
-closure, distinct bottom/top, identity/absorption, associativity, commutativity,
-and idempotence. The carrier is limited to 64 elements and the installed
-`max-list` bound.
+Put these entries in `(state …)`. Declare the verb `mark` with a shape for `:phase`. Put `elements`, `bottom`, `top`, and `join` in this sequence. Supply one join row for each ordered pair of elements.
 
-Every matching `contribute` row joins its element; rows are not first-match
-branches. A nonmatching act contributes bottom. A `project` table maps every
-element exactly once to a string, integer, or boolean; without it the display is
-the element's name. `stable` additionally checks an order-preserving projection
-into integers or booleans. It enables corresponding scalar thresholds but does
-not make every displayed value final. Top always produces a fault.
+The installer checks closure, identity, absorption, associativity, commutativity, and idempotence. The bottom and top elements must differ. The carrier must obey the installed `max-list` bound. It cannot contain more than 64 elements.
+
+The runtime joins the element from each matching `contribute` row. If no row matches, the act contributes the bottom element. A `project` table maps each element to one string, integer, or Boolean. If there is no table, the display shows the element name.
+
+The `stable` option checks that the projection preserves order for integers or Booleans. This option lets a threshold use the corresponding scalar. The displayed value can continue to change. The top element always causes a fault.
 
 ## Resource options and bounds
 
@@ -288,71 +230,55 @@ duplicate options reject installation.
 | `(increment verb :amount)` | Required increment operation. |
 | `(decrement verb :amount)` | Required decrement operation. |
 | `(transfer verb :recipient :amount)` | Required account-rights transfer. |
-| `(ceiling n)` and `(initial-headroom open :space)` | Optional upper bound and matching account headroom; supplied together in account mode. |
-| `(transfer-headroom verb :recipient :amount)` | Optional headroom transfer; requires a ceiling. |
+| `(ceiling n)` and `(initial-headroom open :space)` | Optional upper bound and account headroom. In account mode, supply the two options together. |
+| `(transfer-headroom verb :recipient :amount)` | Optional headroom transfer. A ceiling is necessary. |
 | `(ownership account)` | Default account ownership mode. |
-| `(ownership collective)` and `(initial open :amount)` | Collective scalar initialization; requires quorum-budget and forbids account allocation/transfer options. |
+| `(ownership collective)` and `(initial open :amount)` | Collective scalar initialization. Use quorum-budget. Omit the account allocation and transfer options. |
 | `(certification host-gate)` | Default host issuance-gate profile. |
 | `(certification quorum-budget (validators key…) (faults f))` | Explicit certificate-runtime profile. |
 
-Collective and quorum-budget profiles need the certificate runtime; plain `fold`
-does not establish their finality. See [bounded counters](https://github.com/anuna-research/cbcl-rs/blob/main/docs/concepts/bounded-counter.md),
-[example coin](https://github.com/anuna-research/cbcl-rs/blob/main/docs/concepts/example-coin.md), and the
-[quorum runtime reference](https://github.com/anuna-research/cbcl-rs/blob/main/docs/reference/quorum-runtime.md) for authority, message fields,
+Use the certificate runtime to establish finality for a collective or quorum-budget profile. A plain `fold` gives no proof of finality. See [bounded counters](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/concepts/bounded-counter.md),
+[example coin](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/concepts/example-coin.md), and the
+[quorum runtime reference](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/reference/quorum-runtime.md) for authority, message fields,
 certification, and recovery contracts.
 
-The separate dialect clause `(:state-bounds (max-string n) (max-list n)
-(max-number n) (max-fields n))` can tighten the defaults: 2048 for strings,
-64 for lists, 10^12 for numbers and 32 for fields. Every bound must be positive
-and no greater than its default. Options may be omitted to use defaults;
-unknown, duplicate and out-of-range bounds reject.
+The `:state-bounds` clause sets limits for a dialect. The default values are 2048 for `max-string`, 64 for `max-list`, 10^12 for `max-number`, and 32 for `max-fields`. For example, `(:state-bounds (max-list 24))` changes only the list limit.
+
+Each specified bound must be positive and no greater than its default. If a bound is absent, the installer uses the default. The installer rejects an unknown, duplicate, or out-of-range bound.
 
 ## Root addresses and migration
 
-A causal root carrying `with-roles` is identified by hashing the canonical
-outermost `with-roles` subtree. That includes the sealed role roster and every
-wrapper/message inside it. Dialect and transport wrappers outside that selected
-subtree do not enter the state identity. Roots without a role wrapper and acts
-with predecessors retain the simple-message hash. Root classification uses the
-reconstructed predecessor vector: no cause, `begin`, and a typed empty predecessor
-vector are roots; this does not extend the accepted wire grammar.
+For a root with a cast, the kernel hashes the outermost canonical `with-roles` subtree. This subtree includes the roster, inner wrappers, and inner message. Wrappers above this subtree do not contribute to the state identity.
 
-Identical sealed roots have identical addresses. For distinct thread instances,
-put a fresh authenticated `:thread` value or nonce inside the selected subtree.
+For a root without a cast, the kernel uses the simple-message hash. It also uses this hash for an act with a predecessor address. In the reconstructed act, an absent cause, `begin`, or an empty predecessor vector identifies a root. The wire grammar rejects an empty predecessor list.
+
+Equal sealed roots have the same address. To identify a new thread, put a new authenticated `:thread` value or nonce in the selected subtree.
 The kernel does not add randomness or read a clock to generate identity.
 
-This changes existing role-root addresses. Reissue each descendant that cites a
-changed address, including `:caused-by`, `:replaces`, `:escrow-prev`, and
-`:escrow-deps`, then propagate its new address through subsequent acts. Address
-sets must be sorted again after substitution. Recompute intent expectations and
-revalidate admission and observations; changed hashes can affect address-based
-tie-breaking. Authors must authenticate and sign replacement records. Historical
-signed records remain immutable; this is an explicit migration to a new history.
+This migration changes addresses for existing roots with a cast. Keep the historical signed records. Use a new history for replacement records.
 
-The checked-in [migration manifest](https://github.com/anuna-research/cbcl-rs/blob/main/test-vectors/state-role-root-migration.json)
-records every old/new address for the affected unsigned conformance fixtures.
-The [original snapshot](https://github.com/anuna-research/cbcl-rs/blob/main/test-vectors/state-pre-lvar-bytes.json) retains all
-original inputs and literal state bytes. The corpus checks the unaffected
-histories unchanged and checks the reissued histories against declared mappings,
-original admission verdicts and exact original state bytes. To reproduce only
-the approved fixture migration, run
-`cargo test -p cbcl-parser --test state_corpus write_role_root_migration -- --ignored --exact`
-and review the manifest and three changed vectors before committing.
-See [ADR-3807](https://github.com/anuna-research/cbcl-rs/blob/main/specs/SPEC-038-lvar-state-kernel.md#adr-3807-sealed-role-root-identity-migration).
+1. Identify each descendant that cites a changed address. Examine `:caused-by`, `:replaces`, `:escrow-prev`, and `:escrow-deps`.
+2. Replace the affected references in the new history.
+3. Sort each changed address set again.
+4. Reissue the descendant with its new address.
+5. Repeat the procedure for acts that cite this descendant.
+6. Calculate the expected intents again.
+7. Check admission for the new history.
+8. Check the resulting state. An address change can change the result of a tie.
+
+The authors must authenticate the replacement records. They must also sign them.
+
+The [migration manifest](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/test-vectors/state-role-root-migration.json) lists the old and new addresses for the affected unsigned test records. The [initial snapshot](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/test-vectors/state-pre-lvar-bytes.json) contains the inputs and state bytes before migration.
+
+The tests check that the other histories stay the same. For a reissued history, they check its address mapping, admission verdicts, and exact state bytes.
+
+To reproduce the fixture migration, run `cargo test -p cbcl-parser --test state_corpus write_role_root_migration -- --ignored --exact`.
+Before you commit, check the manifest and the three changed vectors. See [ADR-3807](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/specs/SPEC-038-lvar-state-kernel.md#adr-3807-sealed-role-root-identity-migration).
 
 ## Contracts and implementation status
 
-[SPEC-019](https://github.com/anuna-research/cbcl-rs/blob/main/specs/SPEC-019-state-rules.md) defines the base state contract;
-[SPEC-035 register semantics](https://github.com/anuna-research/cbcl-rs/blob/main/specs/SPEC-035-register-semantics.md) covers HLC registers;
-[SPEC-038](https://github.com/anuna-research/cbcl-rs/blob/main/specs/SPEC-038-lvar-state-kernel.md) specifies the Causal Lattice Observation Kernel (CLOK).
-SPEC-038 v0.4 remains draft. Native sealed-root identity and its explicit fixture
-migration are implemented and under verification;
-[authored product reads](https://github.com/anuna-research/cbcl-rs/blob/main/bugs/BUG-012-product-read-composition-has-no-authored-contract.md)
-have native implementation under verification; extended condition proofs and
-oracle coverage remain pending. The typed authored agreement
-proof for the prior single-source inventory is complete, with native extraction and identity premises stated in the
-[Lean proof status](https://github.com/anuna-research/cbcl-rs/blob/main/lean-cbcl/README.md#causal-lattice-observation-kernel-clok).
+[SPEC-019](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/specs/SPEC-019-state-rules.md) specifies the base state contract. [SPEC-035 register semantics](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/specs/SPEC-035-register-semantics.md) specifies HLC registers. [SPEC-038](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/specs/SPEC-038-lvar-state-kernel.md) specifies the Causal Lattice Observation Kernel (CLOK).
 
-State-bearing messages must use each data keyword once. Repeated data keywords
-are rejected during state-shape validation, including repetitions with equal
-values, so shape checks and state rules interpret the same value.
+Version 0.4 of SPEC-038 is a draft. The native runtime implements sealed-root identity, its fixture migration, and [authored product reads](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/bugs/BUG-012-product-read-composition-has-no-authored-contract.md). Verification of these features continues. Extended condition proofs and oracle coverage are pending. The agreement proof for the earlier single-source inventory is complete. The [Lean proof status](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/lean-cbcl/README.md#causal-lattice-observation-kernel-clok) gives the assumptions for native extraction and identity.
+
+A state-bearing message must use each data keyword only one time. The state-shape check rejects a duplicate keyword, including a duplicate with the same value. Thus the shape check and the state rules use the same field value.

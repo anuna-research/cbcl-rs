@@ -14,7 +14,7 @@
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
-<header><a href="{{ root_path }}{{ index_file }}"><strong>CBCL</strong> / Documentation</a>
+<header><a href="{{ root_path }}{{ index_file }}"><strong>CBCL</strong> / Documentation</a> <a class="release-link" href="https://github.com/anuna-research/cbcl-rs/tree/v0.3.1" aria-label="CBCL release 0.3.1">v0.3.1</a>
 <button type="button" id="open-search">Search docs <kbd>/</kbd></button>
 </header>
 <dialog id="search-dialog" aria-labelledby="search-label" data-root="{{ root_path }}" data-index-file="{{ index_file }}">
@@ -26,6 +26,7 @@
 <div class="layout">
 <nav aria-label="User guide">
 <h2>Get started</h2>
+<a {% if page is defined and page.slug == "quick-start" %}aria-current="page" {% endif %}href="{{ root_path }}quick-start/{{ index_file }}">Quick start</a>
 <a href="{{ root_path }}{{ index_file }}">Overview</a>
 <a {% if page is defined and page.slug == "javascript" %}aria-current="page" {% endif %}href="{{ root_path }}javascript/{{ index_file }}">JavaScript</a>
 <a {% if page is defined and page.slug == "rust" %}aria-current="page" {% endif %}href="{{ root_path }}rust/{{ index_file }}">Rust</a>
@@ -42,7 +43,7 @@
 <a {% if page is defined and page.slug == "poll" %}aria-current="page" {% endif %}href="{{ root_path }}poll/{{ index_file }}">Run a lunch poll</a>
 <a {% if page is defined and page.slug == "js-host" %}aria-current="page" {% endif %}href="{{ root_path }}js-host/{{ index_file }}">Build a JavaScript receiver</a>
 <a {% if page is defined and page.slug == "rust-host" %}aria-current="page" {% endif %}href="{{ root_path }}rust-host/{{ index_file }}">Build a Rust receiver</a>
-<a {% if page is defined and page.slug == "state-rules" %}aria-current="page" {% endif %}href="{{ root_path }}state-rules/{{ index_file }}">Choose a state rule</a>
+<a {% if page is defined and page.slug == "state-rules" %}aria-current="page" {% endif %}href="{{ root_path }}state-rules/{{ index_file }}">Select a state rule</a>
 <a {% if page is defined and page.slug == "diagnostics" %}aria-current="page" {% endif %}href="{{ root_path }}diagnostics/{{ index_file }}">Diagnose a missing vote</a>
 <a {% if page is defined and page.slug == "cli" %}aria-current="page" {% endif %}href="{{ root_path }}cli/{{ index_file }}">Command line</a>
 <h2>Reference</h2>

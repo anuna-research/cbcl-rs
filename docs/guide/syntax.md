@@ -1,6 +1,6 @@
 # Text and values
 
-CBCL reads UTF-8 text. An input contains exactly one S-expression. An S-expression is an atom or a parenthesized list of expressions. The empty list is `()`. A list can contain other lists.
+CBCL reads UTF-8 text. Each input contains one S-expression. An S-expression is an atom or a parenthesized list of expressions. The empty list is `()`. A list can contain other lists.
 
 ## Atoms
 
@@ -18,18 +18,24 @@ A numeric token starts with a digit or a minus followed by a digit. For example,
 
 ## Character and token rules
 
-Symbols use ASCII letters and these characters: `_ . / ! ? + * < > = @ -`. Digits can follow the first character. A leading minus has the numeric rule above. A keyword needs at least one symbol character after its colon. Keywords can start with a digit after the colon.
+Symbols use ASCII letters and these characters: `_ . / ! ? + * < > = @ -`. Digits can follow the first character. A leading minus has the numeric rule above. A keyword must have one or more symbol characters after its colon. Keywords can start with a digit after the colon.
 
 A string can contain Unicode text. The escape sequences are `\n`, `\r`, `\t`, `\"`, and `\\`. Outside strings, a semicolon starts a comment. The comment ends at the next line feed or the end of the input.
 
 A space, tab, carriage return, line feed, or form feed can separate tokens. Parentheses delimit lists. Separate adjacent names with whitespace so that the reader can identify each token.
 
-## A list as message content
+## A list in a named field
 
-The following message sends a list to `@team`. The symbol `tell` is the verb. The list after the recipient is the content.
+This act opens a lunch poll. The `lang` form selects the dialect. The `propose` verb sends the question to `@team`.
 
 ```cbcl
-(tell @team ("Lunch?" (:options ("Sushi" "Pizza")) #t 2 2.0 2m))
+(lang lunch-vote
+  (propose @team
+    :question "Lunch?"
+    :options ("Sushi" "Pizza")
+    :caused-by begin
+    :thread "friday"
+    :from @alice))
 ```
 
-The reader accepts the inner list by itself as an S-expression. The message parser rejects that list as a complete message because its first element is the string `"Lunch?"`. See [[wire|Messages, scope, and wrappers]].
+The value of `:options` is a list of two strings. The [[dialects|poll dialect]] defines the fields for `propose`.

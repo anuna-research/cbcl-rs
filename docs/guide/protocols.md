@@ -7,10 +7,12 @@ A protocol describes the predecessors that permit each verb. The receiver checks
 | `(then begin open)` | Permit an opening step. |
 | `(then open review close)` | Add two edges. A review follows an open. A close follows a review. |
 | `(then (any accept refuse) record)` | A record can follow either named predecessor. |
-| `(then (all inspect approve) release)` | A release requires evidence of both predecessors. |
+| `(then (all inspect approve) release)` | The receiver must have evidence from the two predecessors before release. |
 | `(then begin (repeat 3 tick))` | Permit three positions for the verb along a causal chain. |
 
-A protocol can contain several `then` clauses. Each clause has at least two steps. An `any` or `all` group has at least two members. A repeat has a positive integer count and a nonempty body. It can contain nested repeats. The parser expands a repeat within a finite budget. The wire message uses the original verb name at every position.
+A protocol can contain one or more `then` clauses. Each clause has two or more steps. An `any` or `all` group has two or more members.
+
+A repeat has a positive integer count and a nonempty body. It can contain nested repeats. The parser expands a repeat within a finite budget. The wire message uses the original verb name at each position.
 
 ## Roles and recipients
 
@@ -28,6 +30,6 @@ The receiver checks the authenticated signer against the cast. For an indexed-ro
 
 ## Local evidence
 
-The default locality mode is `(:causal-locality reject)`. The installer checks whether each endpoint can see the evidence for its step. With `(:causal-locality derive)`, the installer can derive routes for additional header evidence. The header can identify a predecessor without disclosing its payload. Some completion checks require full acts.
+The default locality mode is `(:causal-locality reject)`. The installer checks the evidence routes for each endpoint. With `(:causal-locality derive)`, the installer can derive routes for more header evidence. The header can identify a predecessor without its payload. Some completion checks use only full acts.
 
 A missing predecessor can leave an act pending. A known predecessor of the wrong type can cause rejection. An accepted act can affect the fields in [[state-language|the state clause]]. See [[examples|Annotated dialects]] for repeat positions and role-scoped edits.

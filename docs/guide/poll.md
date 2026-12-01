@@ -14,7 +14,7 @@ Tally: {"Sushi":1}
 
 ## Follow the accepted vote
 
-Alice opens a thread with Sushi and Pizza as the options. Bob supplies a choice and a clock. The runtime binds his intent to the thread and returns canonical act text. The example pairs that text with Bob’s local fixture identity, checks admission, and appends the accepted record. Reading the thread folds those records into the tally.
+Alice opens a thread with Sushi and Pizza as the options. Bob supplies a choice and a clock. The runtime binds his intent to the thread and returns canonical act text. The example uses a test identity for Bob. It checks admission before it adds the vote to the history. The runtime calculates the tally from the accepted records.
 
 ## Change the rule
 

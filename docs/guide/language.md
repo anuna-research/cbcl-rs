@@ -1,6 +1,6 @@
 # CBCL language reference
 
-CBCL has three layers. The reader converts text into values. The message parser interprets those values as acts. An installed dialect gives additional verbs their meaning.
+CBCL has three layers. The reader converts text into values. The message parser interprets those values as acts. An installed dialect gives more verbs their meaning.
 
 - [[syntax|Text and values]] — write a string, symbol, address, list, integer, float, or decimal.
 - [[wire|Messages, scope, and wrappers]] — send a core act, use a custom verb, or exchange a dialect.
@@ -11,7 +11,7 @@ CBCL has three layers. The reader converts text into values. The message parser 
 
 ## How to read a form
 
-In the reference tables, names such as `verb`, `role`, and `value` stand for values that you supply. A word in head position, such as `define` or `shape`, selects the operation. Code blocks labeled as complete definitions can go directly into a dialect file.
+In the reference tables, names such as `verb`, `role`, and `value` identify values that you supply. A word in head position, such as `define` or `shape`, selects the operation. You can copy a complete definition into a dialect file.
 
 The [formal grammar](../cbcl-grammar.abnf) gives the productions for tokens, messages, dialects, protocols, shapes, types, and state. Installation also checks relationships between declarations. For example, a shape must refer to a verb that the dialect defines or inherits.
 

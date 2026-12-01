@@ -7,7 +7,7 @@ Use `cbcl-parser` to read a dialect from text and `cbcl-core` to install it in a
 ```sh
 cargo new greeting
 cd greeting
-cargo add cbcl-core@0.3.1 cbcl-parser@0.3.1
+cargo add 'cbcl-core@=0.3.1' 'cbcl-parser@=0.3.1'
 ```
 
 ## Parse and install
@@ -28,12 +28,12 @@ fn main() {
 }
 ```
 
-Run `cargo run`. The program prints `Installed greeting`. Change the verb name from `greet` to `tell`. Run the program again. The parser can read the definition. The installer rejects it because the core language already defines `tell`.
+Run `cargo run`. The program prints `Installed greeting`. Change the verb name from `greet` to `tell`. Run the program again. The parser can read the definition. The installer rejects it because the core language defines `tell`.
 
 ## Handle application input
 
-The example uses `expect` to identify each stage at the terminal. In an application, handle each error and return the diagnostic to the caller. Keep the registry across installations when a definition extends an installed dialect. For incoming message text, `cbcl_parser::run_pipeline` parses and validates a message. A stateful host then checks the act against the thread’s history. See [[model|How a thread becomes state]].
+The example uses `expect` to identify each stage at the terminal. If an error occurs, return its diagnostic to the caller. Keep the registry across installations when a definition extends an installed dialect. For incoming message text, `cbcl_parser::run_pipeline` parses and validates a message. A stateful host then checks the act against the thread’s history. See [[model|How a thread becomes state]].
 
-Browse the [parser API](https://docs.rs/cbcl-parser) and [core API](https://docs.rs/cbcl-core).
+Browse the [parser API](https://docs.rs/cbcl-parser/0.3.1) and [core API](https://docs.rs/cbcl-core/0.3.1).
 
-To inspect a definition without writing a Rust program, use [[cli|the command-line toolkit]].
+To examine a definition at the terminal, use [[cli|the command-line toolkit]].

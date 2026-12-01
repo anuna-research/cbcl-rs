@@ -4,7 +4,7 @@ These examples use complete definitions from the repository. Each code block con
 
 ## Bounded progress
 
-What number should two hosts display after concurrent ticks? Each host needs the greatest position that the evidence establishes.
+Two hosts can receive concurrent ticks. Each host shows the greatest position that its evidence establishes.
 
 ```cbcl
 (define count-to-one-hundred (cbcl) @anuna
@@ -14,12 +14,12 @@ What number should two hosts display after concurrent ticks? Each host needs the
 ```
 
 1. **Verb.** The `tick` template sends a core `tell` to its recipient. It carries no numeric field.
-2. **Protocol.** The first tick follows `begin`. Each later tick cites a predecessor that establishes the previous position.
+2. **Protocol.** The first tick follows `begin`. Each subsequent tick cites a predecessor that establishes the previous position.
 3. **State.** The field is named `number`. Its `progress` rule selects the greatest established position.
 
-If two participants independently send a tick after position 99, both can reach position 100. The displayed number stays at 100. A count of distinct tick messages could exceed 100. See [[protocols|Protocols and roles]].
+If two participants independently send a tick after position 99, each tick can reach position 100. The displayed number stays at 100. A count of distinct tick messages could exceed 100. See [[protocols|Protocols and roles]].
 
-[Repository file · count-to-one-hundred.cbcl](https://github.com/anuna-research/cbcl-rs/blob/main/dialects/count-to-one-hundred.cbcl)
+[Repository file · count-to-one-hundred.cbcl](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/dialects/count-to-one-hundred.cbcl)
 
 ## A checklist with roles
 
@@ -61,18 +61,18 @@ A checklist has one owner and a group of members. Members can change an item. On
     (items (lww-map check :item :done :clock drop))))
 ```
 
-1. **Cast.** The root assigns the owner key and the member keys. Each verb sends to both roles so participants can see the opener.
-2. **Fields.** A check carries an item name, a Boolean value, and a clock. A drop needs the item name.
-3. **Order.** Both `check` and `drop` can follow the same `open`. A later edit can still refer to an earlier write through its replacement metadata.
+1. **Cast.** The root assigns the owner key and the member keys. Each verb sends to the owner and the members so participants can see the opener.
+2. **Fields.** A check carries an item name, a Boolean value, and a clock. A drop must specify the item name.
+3. **Order.** The verbs `check` and `drop` can follow the same `open`. A subsequent edit can refer to an earlier write through its replacement metadata.
 4. **State.** The title comes from the opener. The `lww-map` uses the item name as its key. The binder supplies the list of observed writes to replace.
 
-Suppose Bob marks “venue” false. He sees his first write and changes the value to true. The owner then sees the revision and drops the item. The map no longer displays “venue”. A concurrent write that the owner never observed can survive. See [[state-language|State language]] for map and removal rules.
+Suppose Bob marks “venue” false. He sees his first write and changes the value to true. The owner then sees the revision and drops the item. The map no longer shows “venue”. A concurrent write can survive if the owner did not see it. See [[state-language|State language]] for map and removal rules.
 
-[Repository file · checklist.cbcl](https://github.com/anuna-research/cbcl-rs/blob/main/dialects/checklist.cbcl)
+[Repository file · checklist.cbcl](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/dialects/checklist.cbcl)
 
 ## Transfer rights between accounts
 
-A coin needs more than a record of credits and debits. A holder must have the rights to spend the amount in a transfer.
+A record of credits and debits gives the balance. A holder must have the rights to spend the amount in a transfer.
 
 ```cbcl
 (define example-coin (cbcl) @coin-author
@@ -107,6 +107,6 @@ A coin needs more than a record of credits and debits. A holder must have the ri
 3. **Pay.** The recipient of the rights is the `:recipient` field. The message itself goes to the issuer and holder roles.
 4. **State.** The floor is zero. The transfer moves rights between accounts. It preserves the total number of units.
 
-If Alice has five units and pays Bob two, Alice has three and Bob gains two. The default host-gate profile requires the host to serialize issuance for each account. A field of type `integer` alone cannot authorize a payment. See [[state-language|Resource options and bounds]] for certification profiles.
+If Alice has five units and pays Bob two, Alice has three and Bob gains two. With the default host-gate profile, the host must serialize issuance for each account. A field of type `integer` alone cannot authorize a payment. See [[state-language|Resource options and bounds]] for certification profiles.
 
-[Repository file · example-coin.cbcl](https://github.com/anuna-research/cbcl-rs/blob/main/dialects/example-coin.cbcl)
+[Repository file · example-coin.cbcl](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/dialects/example-coin.cbcl)

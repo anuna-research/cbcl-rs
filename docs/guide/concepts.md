@@ -2,11 +2,11 @@
 
 Common Business Communication Language (CBCL) lets participants define the rules for a conversation. Each participant can check messages against the same rules.
 
-For example, a buyer sends two purchase requests. A supplier sends the message “I approve.” Which request did the supplier approve? A CBCL protocol can require each approval to identify its request. It can also specify who can approve a request and how to count the approvals.
+For example, a buyer sends two purchase requests. A supplier sends the message “I approve.” Which request did the supplier approve? In a CBCL protocol, each approval can have a mandatory reference to its request. It can also specify who can approve a request and how to count the approvals.
 
 ## How participants share the rules
 
-A *dialect* is a definition that extends CBCL for a particular use. A participant can send a dialect definition to another host. The receiving host decides whether to install the definition. Each host can then check messages locally. [[adoption|How a host adopts a dialect]] explains this process.
+A *dialect* is a definition that extends CBCL for a specified use. A participant can send a dialect definition to a second host. The receiving host can accept or refuse installation. Each host can then check messages locally. [[adoption|How a host adopts a dialect]] explains this process.
 
 ## The pieces of a conversation
 
@@ -19,7 +19,7 @@ A *dialect* is a definition that extends CBCL for a particular use. A participan
 | Authenticated signer | Bob’s verified identity | Whose ballot the vote can change |
 | Projection | The tally for Friday | What can be computed from eligible acts in this instance |
 
-A dialect is reusable. Monday’s poll and Friday’s poll can use the same definition and have entirely different options, participants and tallies.
+A dialect is reusable. The polls for Monday and Friday can use the same definition. Each poll has its own options, participants, and tally.
 
 ## Where the runtime fits
 
@@ -38,3 +38,5 @@ Two receivers can show different tallies while one receiver waits for a message.
 5. [[evidence|Evidence of a protocol violation]] explains how to check two conflicting messages.
 
 Build a receiver in [[js-host|JavaScript]] or [[rust-host|Rust]].
+
+For installation instructions and a complete poll, see [[quick-start|Quick start]].
