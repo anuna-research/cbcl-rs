@@ -17,15 +17,17 @@ Here `delivery` extends the base language. In the template, `parcel` refers to a
 | Clause | Purpose |
 |---|---|
 | `(extend verb (parameters…) template)` | Declare a verb and one expansion template. Add both `:from` and `:to` for a role-scoped verb. |
-| `(type name expression)`, `(shape verb rules…)` | Declare field contracts. See [[shapes|Shapes and types]]. |
-| `(protocol (then …) …)` | Declare permitted causal relationships. See [[protocols|Protocols and roles]]. |
+| `(type name expression)`, `(shape verb rules…)` | Declare field contracts. |
+| `(protocol (then …) …)` | Declare permitted causal relationships. |
 | `(:roles (declarations…))`, `(:causal-locality mode)` | Declare participants and the policy for causal evidence. |
-| `(state entries…)`, `(:state-bounds bounds…)` | Declare projections and limits for state-bearing messages. See [[state-language|State language]]. |
+| `(state entries…)`, `(:state-bounds bounds…)` | Declare projections and limits for state-bearing messages. |
 | `(:resource-requirements ((max-depth n) (max-expansion-size n)))` | Limit expansion. Depth defaults to 16 and permits 1–64. Size defaults to 1024 and permits 1–8192. |
 | `(:examples expressions…)` | Attach example data to the definition. |
 | `(:hash value)` | Declare the integrity hash for the definition. |
 | `(:signature value)` or `(:signed value)` | Supply a dialect signature. |
 | `(:protocol value)` | Identify the signature algorithm. The leading colon distinguishes this clause from the causal protocol. |
+
+See [[shapes|Shapes and types]], [[protocols|Protocols and roles]], and [[state-language|State language]] for clause arguments.
 
 ## Template forms
 

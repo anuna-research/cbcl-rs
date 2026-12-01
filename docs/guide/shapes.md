@@ -31,8 +31,10 @@ The type is optional in a field rule. Child rules can follow the type and any de
 | `integer`, `nonnegative` | Signed 64-bit integers. The second type requires zero or greater. |
 | `float`, `decimal` | Finite binary64 and exact decimal values, respectively. |
 | `number` | Integer, float, or decimal values. |
-| `string`, `symbol`, `keyword`, `bool`, `list` | The corresponding [[syntax|CBCL value]]. |
+| `string`, `symbol`, `keyword`, `bool`, `list` | The corresponding CBCL value. |
 | `hlc` | A string with the canonical hybrid logical clock format, such as `"hlc-0000000000000001-00000000"`. |
+
+See [[syntax|Text and values]] for the literal forms.
 
 ## Type expressions
 
