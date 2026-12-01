@@ -43,3 +43,5 @@ The first two state fields read the opener. The domain rule uses its options as 
 A raw count of vote messages would count Bob twice if he changed his mind. The ballots map selects a current value for each authenticated signer. The histogram counts values in that map. Define ballots before tally because derived fields refer to earlier fields.
 
 Use this file in [[js-host|a JavaScript host]] or [[rust-host|a Rust host]]. For a different state model, see [[state-rules|Choose a state rule]].
+
+For all definition clauses, see the [[language|CBCL language reference]]. For complete definitions with commentary, see [[examples|Annotated dialects]].

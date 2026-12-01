@@ -58,3 +58,8 @@ header, #search-dialog form { display: flex; justify-content: space-between; ali
 .backlinks h2 { margin: .25rem 0; font-size: 1.2rem }
 article .wikilink::before { content: "[["; color: #577565 }
 article .wikilink::after { content: "]]"; color: #577565 }
+.snippet-actions { display: flex; justify-content: flex-end; align-items: center; gap: .6rem; margin-top: 1rem; padding: .35rem .65rem; color: #effaf3; background: #132e28; border-radius: .4rem .4rem 0 0; font-size: .85rem }
+.copy-snippet { padding: .2rem .65rem; color: inherit; background: transparent; border: 1px solid #8aa89c; border-radius: .25rem; cursor: pointer; font: inherit }
+.copy-snippet:focus-visible { outline: 2px solid #ffca8e; outline-offset: 2px }
+.snippet-actions + pre { margin-top: 0; padding-top: .5rem; border-radius: 0 0 .4rem .4rem }
+.clipboard-source { position: fixed; left: -10000px; top: 0 }

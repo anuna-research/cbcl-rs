@@ -12,7 +12,7 @@ To browse the themed guide locally, install zetl (tested with 0.9.3), run `make 
 
 | I want to… | Start here |
 |---|---|
-| Author a dialect | Use the [language grammar](cbcl-grammar.abnf) for syntax and the [state language reference](reference/state-language.md) for rule arguments and results. The [example dialects](../dialects/) are executable inputs. |
+| Author a dialect | Use the [CBCL language reference](guide/language.md) and [annotated dialects](guide/examples.md). Consult the [language grammar](cbcl-grammar.abnf) for syntax and the [state language reference](reference/state-language.md) for rule arguments and results. The [example dialects](../dialects/) are executable inputs. |
 | Implement CBCL in another language | Start with the [ABNF](cbcl-grammar.abnf), [protocol semantics](../IETF/draft-oconnor-cbcl.md), [canonical encoding and identity](reference/canonical-encoding.md), and [conformance vectors](../test-vectors/). |
 | Use CBCL from an application | The [JS/TypeScript guide](../js/README.md) covers authoring, file round trips, intents and state. Other hosts have [WASM](../crates/cbcl-wasm/README.md), [C](../crates/cbcl-ffi/README.md) and [Erlang](../crates/cbcl-erl/README.md) binding guides. |
 | Understand how a message becomes state | Follow the [protocol model](concepts/protocol-model.md) from recognition through admission to derived state. Use [roles and casts](concepts/role-cast.md) for sender authority and [HLC registers](concepts/hlc-registers.md) for competing writes. |

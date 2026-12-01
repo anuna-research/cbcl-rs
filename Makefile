@@ -62,6 +62,7 @@ proof:
 
 user-docs:
 	zetl -d docs/guide build --theme cbcl -o "$(TARGET_DIR)/cbcl-docs"
+	cp docs/cbcl-grammar.abnf "$(TARGET_DIR)/cbcl-docs/cbcl-grammar.abnf"
 	@{ printf 'window.cbclGuideIndex = '; cat "$(TARGET_DIR)/cbcl-docs/search-index.json"; } > "$(TARGET_DIR)/cbcl-docs/_static/search-index.js"
 
 doc:

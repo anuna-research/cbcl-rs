@@ -10,6 +10,7 @@
 <script defer src="{{ root_path }}_static/cbcl.js"></script>
 <script defer src="{{ root_path }}_static/search-index.js"></script>
 <script defer src="{{ root_path }}_static/search.js"></script>
+<script defer src="{{ root_path }}_static/copy.js"></script>
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
@@ -45,6 +46,13 @@
 <a {% if page is defined and page.slug == "diagnostics" %}aria-current="page" {% endif %}href="{{ root_path }}diagnostics/{{ index_file }}">Diagnose a missing vote</a>
 <a {% if page is defined and page.slug == "cli" %}aria-current="page" {% endif %}href="{{ root_path }}cli/{{ index_file }}">Command line</a>
 <h2>Reference</h2>
+<a {% if page is defined and page.slug == "language" %}aria-current="page" {% endif %}href="{{ root_path }}language/{{ index_file }}">CBCL language reference</a>
+<a {% if page is defined and page.slug == "syntax" %}aria-current="page" {% endif %}href="{{ root_path }}syntax/{{ index_file }}">Text and values</a>
+<a {% if page is defined and page.slug == "wire" %}aria-current="page" {% endif %}href="{{ root_path }}wire/{{ index_file }}">Messages and wrappers</a>
+<a {% if page is defined and page.slug == "definitions" %}aria-current="page" {% endif %}href="{{ root_path }}definitions/{{ index_file }}">Dialect definitions</a>
+<a {% if page is defined and page.slug == "shapes" %}aria-current="page" {% endif %}href="{{ root_path }}shapes/{{ index_file }}">Shapes and types</a>
+<a {% if page is defined and page.slug == "protocols" %}aria-current="page" {% endif %}href="{{ root_path }}protocols/{{ index_file }}">Protocols and roles</a>
+<a {% if page is defined and page.slug == "examples" %}aria-current="page" {% endif %}href="{{ root_path }}examples/{{ index_file }}">Annotated dialects</a>
 <a {% if page is defined and page.slug == "state-language" %}aria-current="page" {% endif %}href="{{ root_path }}state-language/{{ index_file }}">State language</a>
 </nav>
 <main id="content">{% block content %}{% endblock %}</main>
