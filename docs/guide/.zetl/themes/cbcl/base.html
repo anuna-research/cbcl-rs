@@ -12,11 +12,12 @@
 <script defer src="{{ root_path }}_static/navigation.js"></script>
 <script defer src="{{ root_path }}_static/search.js"></script>
 <script defer src="{{ root_path }}_static/copy.js"></script>
+<noscript><style>#guide-toggle { display: none } #guide-toggle + #guide-nav { display: block }</style></noscript>
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
 <header><a href="{{ root_path }}{{ index_file }}"><strong>CBCL</strong> / Documentation</a> <a class="release-link" href="{{ root_path }}../versions/index.html" aria-label="Browse documentation versions. Current release 0.3.1">v0.3.1</a>
-<button type="button" id="open-search" aria-haspopup="dialog">Search docs <kbd id="search-shortcut"></kbd></button>
+<button type="button" id="open-search" aria-haspopup="dialog">Search docs <kbd id="search-shortcut">Ctrl K</kbd></button>
 </header>
 <dialog id="search-dialog" aria-label="Search the docs" data-root="{{ root_path }}" data-index-file="{{ index_file }}">
 <div class="search-bar">
@@ -29,7 +30,7 @@
 </dialog>
 <div class="layout">
 <div class="guide-navigation">
-<button type="button" id="guide-toggle" aria-controls="guide-nav" aria-expanded="false" hidden>Guide contents</button>
+<button type="button" id="guide-toggle" aria-controls="guide-nav" aria-expanded="false">Guide contents</button>
 <nav id="guide-nav" aria-label="User guide">
 <h2>Get started</h2>
 <a {% if page is defined and page.slug == "quick-start" %}aria-current="page" {% endif %}href="{{ root_path }}quick-start/{{ index_file }}">Quick start</a>

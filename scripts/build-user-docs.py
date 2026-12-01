@@ -19,6 +19,28 @@ if not re.fullmatch(pattern, tag):
 if f'[workspace.package]\nversion = "{version}"' not in Path("Cargo.toml").read_text():
     sys.exit("The Rust and JavaScript release numbers differ")
 
+def add_section_links(page):
+    # Use zetl's rendered heading IDs, including its handling of duplicate titles.
+    source = page.read_text()
+    start = source.find("<article>")
+    if start == -1:
+        return
+    end = source.index("</article>", start)
+    headings = list(re.finditer(r'<h([23]) id="([^"]+)">(.*?)</h\1>',
+                                source[start:end], re.DOTALL))
+    if len(headings) < 2:
+        return
+    links = []
+    for heading in headings:
+        title = re.sub(r"<[^>]+>", "", heading[3])
+        links.append(f'<li><a href="#{heading[2]}">{title}</a></li>')
+    contents = ('<details class="contents"><summary>On this page</summary><ul>'
+                + "".join(links) + "</ul></details>")
+    offset = start + headings[0].start()
+    page.write_text(source[:offset] + contents + source[offset:])
+    page.with_suffix(".html.br").unlink(missing_ok=True)
+
+
 with tempfile.TemporaryDirectory(dir=site) as tmp:
     build = Path(tmp) / tag
     env = os.environ.copy()
@@ -26,6 +48,8 @@ with tempfile.TemporaryDirectory(dir=site) as tmp:
         env["NO_COLOR"] = "true"
     subprocess.run(["zetl", "-d", "docs/guide", "build", "--theme", "cbcl",
                     "-o", str(build)], check=True, env=env)
+    for page in build.glob("*/index.html"):
+        add_section_links(page)
     shutil.copyfile("docs/cbcl-grammar.abnf", build / "cbcl-grammar.abnf")
     index = (build / "search-index.json").read_text()
     json.loads(index)
