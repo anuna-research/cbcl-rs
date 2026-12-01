@@ -53,6 +53,11 @@ queryInput.addEventListener('keydown', event => {
   if (event.key === 'Enter') resultsList.querySelector('a')?.click();
 });
 document.addEventListener('keydown', event => {
+  if (guideDialog.open && event.key === 'Escape') {
+    event.preventDefault();
+    guideDialog.close();
+    return;
+  }
   if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
     event.preventDefault();
     if (!guideDialog.open) openGuideSearch();
