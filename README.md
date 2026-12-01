@@ -21,7 +21,28 @@ features, unreleased changes, and migration notes. Start with the [lunch-vote tu
 
 ## Installation
 
-Starting with v0.3.0, install the published Rust libraries with `cargo add cbcl-core cbcl-parser`, or the JavaScript SDK with `npm i @anuna/cbcl`.
+### JavaScript SDK
+
+```sh
+npm install @anuna/cbcl
+```
+
+### Rust CLI
+
+```sh
+cargo install cbcl-cli --version 0.3.1
+```
+
+### Rust libraries
+
+From your Rust project directory, add the crates you need.
+
+| Crate | Purpose | Install command |
+| --- | --- | --- |
+| `cbcl-core` | Core types, verification, and serialization | `cargo add cbcl-core@0.3.1` |
+| `cbcl-parser` | Parser and processing pipeline | `cargo add cbcl-parser@0.3.1` |
+| `cbcl-checkpoint` | Native checkpoint certificates, incremental summaries, and durable host lifecycle | `cargo add cbcl-checkpoint@0.3.1` |
+| `cbcl-wasm` | WebAssembly bindings | `cargo add cbcl-wasm@0.3.1` |
 
 ## How it works
 
