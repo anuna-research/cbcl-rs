@@ -47,6 +47,34 @@ def write_llms_index(build):
     lines = [f"# CBCL documentation {tag}", "",
              "> CBCL lets participants define a conversation protocol, check messages, "
              "and calculate state from accepted acts."]
+    base = f"https://cbcl-docs.anuna.io/{tag}"
+    route = [
+        ("dialects", "Write the dialect", "Save a complete definition."),
+        ("cli", "Verify the definition", "Check the verifier report and exit status."),
+        ("javascript", "Install in JavaScript", "Check the installed dialect name."),
+        ("rust", "Install in Rust", "Install the dialect in the registry."),
+        ("protocols", "Replay the shipment trace", "Check pending, accepted, and rejected releases."),
+        ("js-host", "Read the poll state", "Check the verdicts and the final tally."),
+    ]
+    lines.extend(["", "## Author and test a protocol", ""])
+    for slug, label, result in route:
+        lines.append(f"- [{label}]({base}/{slug}/index.md) — {result}")
+
+    def markdown_link(match):
+        slug, label = match.groups()
+        if slug not in pages:
+            raise ValueError(f"Unknown guide page in wikilink: {slug}")
+        return f"[{label or slug}]({base}/{slug}/index.md)"
+
+    for page in pages.values():
+        # Keep literal wikilinks in fenced examples and inline code.
+        parts = re.split(r"(^```[^\n]*\n.*?^```[^\n]*$|`[^`\n]+`)", page.read_text(),
+                         flags=re.MULTILINE | re.DOTALL)
+        for i in range(0, len(parts), 2):
+            parts[i] = re.sub(r"\[\[([^|\]]+)(?:\|([^\]]+))?\]\]", markdown_link, parts[i])
+        page.write_text("".join(parts))
+        page.with_suffix(".md.br").unlink(missing_ok=True)
+
     for section, slugs in [("Start here", first),
                            ("Guide and reference", [slug for slug in pages if slug not in first])]:
         lines.extend(["", f"## {section}", ""])
@@ -54,7 +82,7 @@ def write_llms_index(build):
             page = pages[slug]
             title = next(line[2:].strip() for line in page.read_text().splitlines()
                          if line.startswith("# "))
-            lines.append(f"- [{title}](https://cbcl-docs.anuna.io/{tag}/{slug}/index.md)")
+            lines.append(f"- [{title}]({base}/{slug}/index.md)")
     (build / "llms.txt").write_text("\n".join(lines) + "\n")
     (build / "llms.txt.br").unlink(missing_ok=True)
 

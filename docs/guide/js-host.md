@@ -16,6 +16,7 @@ import { actRecord, createRuntime, makeHlc, openerText, ThreadStore } from '@anu
 const source = await readFile(new URL('./lunch-vote.cbcl', import.meta.url), 'utf8');
 const runtime = createRuntime(source);
 const thread = 'friday';
+// Local fixture. This example supplies Alice and Bob as test signers.
 const open = actRecord(openerText({
   dialect: runtime.info.name, verb: 'propose', room: '@team', thread, from: '@alice',
   fields: { question: 'Lunch?', options: ['Sushi', 'Pizza'] },
@@ -24,7 +25,7 @@ const open = actRecord(openerText({
 const clock = makeHlc({ nowMs: 1 });
 const intent = runtime.intend(thread, [open], '@bob', 'vote', { choice: 'Sushi', clock });
 if (!intent.ok) throw new Error(intent.reason);
-const vote = actRecord(intent.canonical, '@bob');
+const vote = actRecord(intent.canonical, '@bob'); // Test signer for this fixture.
 
 const inbox = new ThreadStore();
 inbox.append(vote);
@@ -47,6 +48,21 @@ console.log(JSON.stringify(runtime.read(thread, inbox.messages(thread)).tally));
 ## Open the poll
 
 The example supplies a test identity to `actRecord`. In a network application, authenticate the signer before you call this function. A sender can put a different name in the `:from` field.
+
+For a network receiver, pass the signed envelope to your host verifier. The verifier must check the signature against the message and resolve the signing key to a signer identity. It must fail if either check fails. Supply the verified message and identity together to `actRecord`.
+
+```js
+import { actRecord } from '@anuna/cbcl/object';
+
+export async function receive(signedEnvelope, verifyEnvelope, inbox) {
+  // The host supplies verifyEnvelope. It throws if verification fails.
+  const { canonical, signer } = await verifyEnvelope(signedEnvelope);
+  const record = actRecord(canonical, signer);
+  return inbox.append(record);
+}
+```
+
+Appending the record stores it for replay. Use the runtime to check admission before using the act to calculate state. See [[authority|Identity, roles and casts]].
 
 ## Bind a vote on the sender
 

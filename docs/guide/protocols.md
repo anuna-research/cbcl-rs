@@ -50,6 +50,64 @@ A shipment needs two checks. One checks the label. The other checks the seal.
 
 Both checks can follow the same opening act. They can occur in either order. The release must cite both checks. If the receiver gets the release before it gets the cited seal check, it must wait for that evidence.
 
+### Run the shipment trace
+
+Use Node.js 22.6 or later. In a new directory, install the SDK.
+
+```sh
+npm init -y
+npm install --save-exact @anuna/cbcl@0.3.1
+```
+
+Save the complete shipment definition above as `shipment-check.cbcl`. Save this program beside it as `shipment-trace.mjs`.
+
+```js
+import { readFile } from 'node:fs/promises';
+import { actRecord, createRuntime } from '@anuna/cbcl/object';
+
+const dialect = await readFile(new URL('./shipment-check.cbcl', import.meta.url), 'utf8');
+const runtime = createRuntime(dialect);
+const thread = 'shipment-17';
+
+// These acts use a fixed test identity. All verbs and addresses come from this fixture.
+function act(verb, cause) {
+  const text = `(lang shipment-check (${verb} @team :caused-by ${cause}
+    :thread "shipment-17" :from @alice))`;
+  return actRecord(text, '@alice');
+}
+
+const open = act('open', 'begin');
+const label = act('check-label', open.cid);
+const seal = act('check-seal', open.cid);
+const both = [label.cid, seal.cid].sort().join(' ');
+const release = act('release', `(${both})`);
+const incomplete = act('release', label.cid);
+
+function verdict(history, candidate) {
+  return runtime.admit(thread, history, candidate).verdict;
+}
+
+console.log('Seal in transit:', verdict([open, label], release));
+console.log('Seal delivered:', verdict([open, label, seal], release));
+console.log('Only label cited:', verdict([open, label, seal], incomplete));
+```
+
+Run the program.
+
+```sh
+node shipment-trace.mjs
+```
+
+Expected output
+
+```text
+Seal in transit: pending
+Seal delivered: accepted
+Only label cited: rejected
+```
+
+The first two calls check the same release. Its seal reference is present in both calls. The second call supplies the missing act. The last call checks a different release. Both checks are available, but the release cites only the label check.
+
 ## Roles and recipients
 
 ```cbcl
