@@ -63,6 +63,10 @@
 <a {% if page is defined and page.slug == "protocols" %}aria-current="page" {% endif %}href="{{ root_path }}protocols/{{ index_file }}">Protocols and roles</a>
 <a {% if page is defined and page.slug == "examples" %}aria-current="page" {% endif %}href="{{ root_path }}examples/{{ index_file }}">Annotated dialects</a>
 <a {% if page is defined and page.slug == "state-language" %}aria-current="page" {% endif %}href="{{ root_path }}state-language/{{ index_file }}">State language</a>
+<a href="{{ root_path }}canonical-encoding/{{ index_file }}">Canonical encoding</a>
+<h2>Project</h2>
+<a href="{{ root_path }}licence/{{ index_file }}">Apache 2.0 licence</a>
+<a href="https://github.com/anuna-research/cbcl-rs">Git repository</a>
 </nav>
 </div>
 <main id="content">{% block content %}{% endblock %}</main>

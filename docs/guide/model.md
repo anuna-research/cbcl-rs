@@ -26,4 +26,4 @@ Run [[poll|Count a vote]] to see the accepted history produce a tally.
 
 ## Protocol reference
 
-Use the [[state-language|state language reference]] to select state rules and check their arguments. The [canonical encoding reference](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/reference/canonical-encoding.md) explains how hosts derive addresses for acts and dialects.
+Use the [[state-language|state language reference]] to select state rules and check their arguments. The [[canonical-encoding|canonical encoding reference]] explains how hosts derive addresses for acts and dialects.

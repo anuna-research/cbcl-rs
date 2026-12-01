@@ -51,6 +51,11 @@ with tempfile.TemporaryDirectory(dir=site) as tmp:
     for page in build.glob("*/index.html"):
         add_section_links(page)
     shutil.copyfile("docs/cbcl-grammar.abnf", build / "cbcl-grammar.abnf")
+    shutil.copyfile("LICENSE", build / "LICENSE.txt")
+    for asset in ("dialects/count-to-one-hundred.cbcl", "dialects/checklist.cbcl",
+                  "dialects/example-coin.cbcl", "test-vectors/contracts/signing-v8.json",
+                  "test-vectors/state-role-root-migration.json", "test-vectors/state-pre-lvar-bytes.json"):
+        shutil.copy(asset, build)
     index = (build / "search-index.json").read_text()
     json.loads(index)
     (build / "_static/search-index.js").write_text("window.cbclGuideIndex = " + index)

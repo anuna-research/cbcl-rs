@@ -4,9 +4,9 @@ Use a `(state …)` clause in a dialect definition to calculate values from acce
 For example, a state field can count approvals or record the value when a chair closes a request.
 
 Start with the approval example below. Use the rule table to find the arguments for each field.
-The [grammar](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/cbcl-grammar.abnf) gives the syntax.
+The [grammar](../cbcl-grammar.abnf) gives the syntax.
 After parsing, the installer checks names, types, protocols, and lattice rules.
-See the [state parser](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/crates/cbcl-parser/src/state_parser.rs) for the implementation.
+Use the CBCL parser to check a dialect definition before installation.
 
 ## A complete example
 
@@ -50,7 +50,7 @@ Use quotation marks for strings. Use signed 64-bit literals for integers. Use `#
 
 A data field can contain a finite binary64 literal such as `1.25` or `1e-3`. Its shape type is `float`. An exact decimal such as `12.34m` has the shape type `decimal`. Use a lowercase `m` suffix. Decimal literals cannot have an exponent.
 
-The types `integer` and `nonnegative` accept only integers. The type `number` accepts all three numeric representations. A counter or sum must have a contract that accepts only integers. A named refinement can supply this contract. JSON preserves decimal precision with an object such as `{"decimal":"12.34"}`. See [numeric atoms](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/README.md#numeric-atoms).
+The types `integer` and `nonnegative` accept only integers. The type `number` accepts all three numeric representations. A counter or sum must have a contract that accepts only integers. A named refinement can supply this contract. JSON preserves decimal precision with an object such as `{"decimal":"12.34"}`. See [[syntax|Text and values]].
 
 
 Use the form `(name (rule arguments…))` for an ordinary field. Give each field a different name. Declare a source before a derived field or threshold that uses it. An unknown or forward reference causes installation to fail.
@@ -85,9 +85,9 @@ Map arguments are key, value, then clock where applicable.
 | `(context [path…])` | Read installed dialect, sealed thread, or current observation metadata. |
 | `(lift verb (into lattice-name) (contribute rows…) [projection])` | Join the finite-lattice contributions. An optional projection gives the value of the resulting element. |
 
-The installer rejects the retired heads `last`, `latest-per-signer`, `latest-per-key`, and `register-per-key`. Select `initial`, a multi-value rule, or a named `lww-*` rule. See [HLC registers](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/concepts/hlc-registers.md) for clock assumptions and replacement references.
+The installer rejects the retired heads `last`, `latest-per-signer`, `latest-per-key`, and `register-per-key`. Select `initial`, a multi-value rule, or a named `lww-*` rule. See [[state-rules|Select a state rule]] for clock assumptions and replacement references.
 
-The occurrences of a progress verb must have a causal order. See [protocol progress](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/concepts/protocol-progress.md).
+The occurrences of a progress verb must have a causal order. See [[examples|the bounded progress example]].
 
 ## Read guarantees and more entries
 
@@ -147,7 +147,7 @@ The installer rejects stable reads of a source with a supersede freeze. The posi
 
 A `read` counts as one condition node. An `and` counts as one node plus its child nodes. The total must fit `max-list`. Each element must obey the installed scalar bounds.
 
-The schema gives the Boolean threshold the type `of: bool`. Its `condition` tree contains `read` or `and` nodes. See [CON-3805](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/specs/SPEC-038-lvar-state-kernel.md#con-3805-authored-product-threshold-conditions). The native runtime evaluates these conditions. Work continues on the extended Lean model, live oracle coverage, and the complete v0.4 proof.
+The schema gives the Boolean threshold the type `of: bool`. Its `condition` tree contains `read` or `and` nodes. The native runtime evaluates these conditions. Work continues on the extended Lean model, live oracle coverage, and the complete v0.4 proof.
 
 ### Freezes
 
@@ -246,10 +246,7 @@ duplicate options reject installation.
 | `(certification host-gate)` | Default host issuance-gate profile. |
 | `(certification quorum-budget (validators key…) (faults f))` | Explicit certificate-runtime profile. |
 
-Use the certificate runtime to establish finality for a collective or quorum-budget profile. A plain `fold` gives no proof of finality. See [bounded counters](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/concepts/bounded-counter.md),
-[example coin](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/concepts/example-coin.md), and the
-[quorum runtime reference](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/reference/quorum-runtime.md) for authority, message fields,
-certification, and recovery contracts.
+Use the certificate runtime to establish finality for a collective or quorum-budget profile. A plain `fold` gives no proof of finality. See [[examples|the annotated coin dialect]] for its roles and operations.
 
 The `:state-bounds` clause sets limits for a dialect. The default values are 2048 for `max-string`, 64 for `max-list`, 10^12 for `max-number`, and 32 for `max-fields`. For example, `(:state-bounds (max-list 24))` changes only the list limit.
 
@@ -277,17 +274,17 @@ This migration changes addresses for existing roots with a cast. Keep the histor
 
 The authors must authenticate the replacement records. They must also sign them.
 
-The [migration manifest](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/test-vectors/state-role-root-migration.json) lists the old and new addresses for the affected unsigned test records. The [initial snapshot](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/test-vectors/state-pre-lvar-bytes.json) contains the inputs and state bytes before migration.
+The [migration manifest](../state-role-root-migration.json) lists the old and new addresses for the affected unsigned test records. The [initial snapshot](../state-pre-lvar-bytes.json) contains the inputs and state bytes before migration.
 
 The tests check that the other histories stay the same. For a reissued history, they check its address mapping, admission verdicts, and exact state bytes.
 
 To reproduce the fixture migration, run `cargo test -p cbcl-parser --test state_corpus write_role_root_migration -- --ignored --exact`.
-Before you commit, check the manifest and the three changed vectors. See [ADR-3807](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/specs/SPEC-038-lvar-state-kernel.md#adr-3807-sealed-role-root-identity-migration).
+Before you commit, check the manifest and the three changed vectors.
 
 ## Contracts and implementation status
 
-[SPEC-019](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/specs/SPEC-019-state-rules.md) specifies the base state contract. [SPEC-035 register semantics](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/specs/SPEC-035-register-semantics.md) specifies HLC registers. [SPEC-038](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/specs/SPEC-038-lvar-state-kernel.md) specifies the Causal Lattice Observation Kernel (CLOK).
+SPEC-019 specifies the base state contract. SPEC-035 specifies HLC registers. SPEC-038 specifies the Causal Lattice Observation Kernel (CLOK).
 
-Version 0.4 of SPEC-038 is a draft. The native runtime implements sealed-root identity, its fixture migration, and [authored product reads](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/bugs/BUG-012-product-read-composition-has-no-authored-contract.md). Verification of these features continues. Extended condition proofs and oracle coverage are pending. The agreement proof for the earlier single-source inventory is complete. The [Lean proof status](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/lean-cbcl/README.md#causal-lattice-observation-kernel-clok) gives the assumptions for native extraction and identity.
+Version 0.4 of SPEC-038 is a draft. The native runtime implements sealed-root identity, its fixture migration, and authored product reads. Verification of these features continues. Extended condition proofs and oracle coverage are pending. The agreement proof for the earlier single-source inventory is complete.
 
 A state-bearing message must use each data keyword only one time. The state-shape check rejects a duplicate keyword, including a duplicate with the same value. Thus the shape check and the state rules use the same field value.

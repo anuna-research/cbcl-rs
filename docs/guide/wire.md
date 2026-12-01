@@ -64,4 +64,4 @@ The inner message must be the last element. Put wrapper parameters before it. A 
 (envelope :to @archive (tell @bob "Ready"))
 ```
 
-A redacted envelope is a separate evidence format. It can give the verifier authenticated header fields for a causal check. A header check uses no payload. To examine the payload, the receiver must have the full message. The [canonical encoding reference](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/docs/reference/canonical-encoding.md) specifies message addresses and the signature inputs for each discipline.
+A redacted envelope is a separate evidence format. It can give the verifier authenticated header fields for a causal check. A header check uses no payload. To examine the payload, the receiver must have the full message. The [[canonical-encoding|canonical encoding reference]] specifies message addresses and the signature inputs for each discipline.

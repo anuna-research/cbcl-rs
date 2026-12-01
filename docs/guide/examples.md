@@ -21,7 +21,7 @@ Two hosts can receive concurrent ticks. Each host shows the greatest position th
 
 If two participants independently send a tick after position 99, each tick can reach position 100. The displayed number stays at 100. A count of distinct tick messages could exceed 100. See [[protocols|Protocols and roles]].
 
-[Repository file · count-to-one-hundred.cbcl](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/dialects/count-to-one-hundred.cbcl)
+[Download count-to-one-hundred.cbcl](../count-to-one-hundred.cbcl)
 
 ## A checklist with roles
 
@@ -70,7 +70,7 @@ A checklist has one owner and a group of members. Members can change an item. On
 
 Suppose Bob marks “venue” false. He sees his first write and changes the value to true. The owner then sees the revision and drops the item. The map no longer shows “venue”. A concurrent write can survive if the owner did not see it. See [[state-language|State language]] for map and removal rules.
 
-[Repository file · checklist.cbcl](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/dialects/checklist.cbcl)
+[Download checklist.cbcl](../checklist.cbcl)
 
 ## Transfer rights between accounts
 
@@ -111,4 +111,4 @@ A record of credits and debits gives the balance. A holder must have the rights 
 
 If Alice has five units and pays Bob two, Alice has three and Bob gains two. With the default host-gate profile, the host must serialize issuance for each account. A field of type `integer` alone cannot authorize a payment. See [[state-language|Resource options and bounds]] for certification profiles.
 
-[Repository file · example-coin.cbcl](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/dialects/example-coin.cbcl)
+[Download example-coin.cbcl](../example-coin.cbcl)
