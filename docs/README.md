@@ -1,12 +1,17 @@
 # CBCL documentation
 
-[Quick start for CBCL 0.3.1](guide/quick-start.md)
+[CBCL quick start](guide/quick-start.md)
 
 Start with [What is CBCL?](guide/concepts.md) for the concepts behind messages, threads, authority and derived state. [Write a poll dialect](guide/dialects.md) and build a receiver in [JavaScript](guide/js-host.md) or [Rust](guide/rust-host.md) to follow a conversation end to end.
 
 Install your first dialect in [JavaScript](guide/javascript.md) or [Rust](guide/rust.md). Then [count a vote](guide/poll.md), trace [how a thread becomes state](guide/model.md), or [inspect messages at the terminal](guide/cli.md).
 
 To browse the themed guide locally, install zetl (tested with 0.9.3), run `make user-docs` from the repository root, and open `target/cbcl-docs/index.html`. The Markdown sources and custom theme live in `docs/guide/`.
+
+The guide URL includes the release number, for example `v0.3.1/quick-start/index.html`. The site root and `latest/` open the highest stable release in the build directory. Select the version number in the guide header to open the release list.
+
+Keep the complete `cbcl-docs/` directory between deployments. To add a release, check out the revision that contains its guide and run `make user-docs TARGET_DIR=/absolute/path/to/output`. Use the same output directory for each release. Run one build at a time. Each build replaces the guide for its own version and keeps the other versions. Deploy the complete directory after the build succeeds.
+
 
 ## Tutorials and reference
 

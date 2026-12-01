@@ -25,6 +25,13 @@ See the [state parser](https://github.com/anuna-research/cbcl-rs/blob/v0.3.1/cra
     (freeze sealed-approvals close supersede)))
 ```
 
+The clause `(threshold enough approvals (count 3))` declares a new result named `enough`. The author selects this name. The preceding clause defines its input, `approvals`.
+
+| Value of `approvals` | Value of `enough` |
+|---|---|
+| 0, 1, or 2 | `{"status":"pending"}` |
+| 3 or more | `{"element":{"count":3},"status":"reached"}` |
+
 The `approvals` field counts accepted approval acts. One reviewer can send three acts. Thus, a value of three does not establish approval by three people. The `reviewers` field gives the role roster. The author must specify how the application uses this roster.
 
 The `sealed-approvals` field counts the acts in the causal history of the closing act. Only the chair can send the closing act. If two earliest closing acts are concurrent, the field gives a fault.
@@ -95,6 +102,8 @@ for a field's read classification.
 ```cbcl
 (threshold name source element…)
 ```
+
+The first argument declares the name of the result. The second argument identifies a source field that precedes the threshold. The remaining arguments specify the alternatives.
 
 A threshold starts pending. It can reach an alternative or return a fault. After it reaches an alternative, it cannot return to pending or reach a different alternative. A subsequent conflict can cause a fault. A fault in the source takes precedence.
 
