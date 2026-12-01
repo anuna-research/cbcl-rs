@@ -44,15 +44,22 @@ nav a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-
 article table { display: block; overflow-x: auto; border-collapse: collapse; margin: 1.25rem 0 }
 article th, article td { text-align: left; vertical-align: top; padding: .65rem .8rem; border-bottom: 1px solid #cfdad1 }
 article th { background: #eaf0eb }
-header, #search-dialog form { display: flex; justify-content: space-between; align-items: center; gap: 1rem }
-#open-search, #search-dialog button { cursor: pointer; padding: .4rem .75rem; border: 1px solid #a3b8ae; border-radius: .3rem; font: inherit }
-#open-search { color: white; background: transparent }
-#open-search kbd { margin-left: .5rem }
-#search-dialog { width: min(38rem, 94vw); max-height: 75vh; padding: 1.4rem; border: 1px solid #789587; border-radius: .5rem }
-#search-dialog::backdrop { background: #09181199 }
-#search-query { width: 100%; padding: .6rem; margin-top: .8rem; font: inherit }
-#search-label { font-weight: 700 }
-#search-results li { margin-bottom: .5rem }
+header { display: flex; justify-content: space-between; align-items: center; gap: 1rem }
+#open-search { display: inline-flex; align-items: center; gap: .65rem; cursor: pointer; padding: .35rem .65rem; border: 1px solid #75958a; border-radius: .4rem; color: white; background: transparent; font: inherit }
+#open-search kbd, .search-bar button { border: 1px solid currentColor; border-radius: .3rem; padding: .1rem .35rem; font: 500 .8rem/1.4 system-ui; white-space: nowrap }
+#search-dialog { width: min(38rem, 94vw); max-height: 76vh; margin: 12vh auto auto; padding: 0; color: #182720; background: #fbfcfa; border: 1px solid #a9bdb2; border-radius: .85rem; box-shadow: 0 1rem 4rem #102b2338; overflow: hidden }
+#search-dialog[open] { display: flex; flex-direction: column }
+#search-dialog::backdrop { background: #09181180 }
+.search-bar { display: flex; align-items: center; gap: .75rem; padding: .9rem 1rem; border-bottom: 1px solid #d4ded7; color: #356050 }
+.search-bar button { min-height: 32px; padding-inline: .5rem; background: white; color: #566b60; cursor: pointer }
+#search-query { flex: 1; min-width: 0; padding: .3rem; background: transparent; color: inherit; border: 0; font: inherit }
+#search-query:focus-visible { outline: 2px solid #397c62; outline-offset: 2px; border-radius: .2rem }
+#search-status { margin: .8rem 1.2rem; font-size: .875rem; color: #495f54 }
+#search-results { overflow-y: auto; margin: 0; padding: 0 .55rem .55rem; list-style: none }
+#search-results:empty { display: none }
+#search-results a { display: block; padding: .55rem .7rem; border-radius: .4rem; text-decoration: none }
+#search-results a:hover, #search-results a:focus-visible { background: #e4efe8 }
+
 .contents, .backlinks { margin: 1.8rem 0; padding: .8rem 1rem; border-left: 3px solid #87ad98; background: #edf3ee }
 .contents summary { cursor: pointer }
 .backlinks h2 { margin: .25rem 0; font-size: 1.2rem }

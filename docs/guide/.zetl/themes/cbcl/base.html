@@ -16,11 +16,14 @@
 <body>
 <a class="skip" href="#content">Skip to content</a>
 <header><a href="{{ root_path }}{{ index_file }}"><strong>CBCL</strong> / Documentation</a> <a class="release-link" href="{{ root_path }}../versions/index.html" aria-label="Browse documentation versions. Current release 0.3.1">v0.3.1</a>
-<button type="button" id="open-search">Search docs <kbd>/</kbd></button>
+<button type="button" id="open-search" aria-haspopup="dialog">Search docs <kbd id="search-shortcut"></kbd></button>
 </header>
-<dialog id="search-dialog" aria-labelledby="search-label" data-root="{{ root_path }}" data-index-file="{{ index_file }}">
-<form method="dialog"><label for="search-query" id="search-label">Search the docs</label><button aria-label="Close search">Close</button></form>
-<input id="search-query" type="search" autocomplete="off" autofocus placeholder="Search titles, sections, or text">
+<dialog id="search-dialog" aria-label="Search the docs" data-root="{{ root_path }}" data-index-file="{{ index_file }}">
+<div class="search-bar">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+<input id="search-query" type="search" autocomplete="off" autofocus aria-label="Search the docs" placeholder="Search the docs…">
+<form method="dialog"><button aria-label="Close search">Esc</button></form>
+</div>
 <p id="search-status" role="status"></p>
 <ul id="search-results"></ul>
 </dialog>

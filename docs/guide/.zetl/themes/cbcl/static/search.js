@@ -8,7 +8,7 @@ function searchGuide() {
   const terms = queryInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   resultsList.replaceChildren();
   if (!terms.length) {
-    searchStatus.textContent = 'Enter a word or phrase.';
+    searchStatus.textContent = 'Search by page title, section, or keyword.';
     return;
   }
 
@@ -43,12 +43,22 @@ function openGuideSearch() {
   searchGuide();
 }
 
-document.getElementById('open-search').addEventListener('click', openGuideSearch);
+const searchButton = document.getElementById('open-search');
+const appleKeyboard = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+document.getElementById('search-shortcut').textContent = appleKeyboard ? '⌘ K' : 'Ctrl K';
+searchButton.setAttribute('aria-keyshortcuts', appleKeyboard ? 'Meta+K' : 'Control+K');
+searchButton.addEventListener('click', openGuideSearch);
 queryInput.addEventListener('input', searchGuide);
 queryInput.addEventListener('keydown', event => {
   if (event.key === 'Enter') resultsList.querySelector('a')?.click();
 });
 document.addEventListener('keydown', event => {
+  if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+    event.preventDefault();
+    if (!guideDialog.open) openGuideSearch();
+    else queryInput.focus();
+    return;
+  }
   if (guideDialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === '/' && !event.target.closest('input, textarea, [contenteditable]')) {
     event.preventDefault();
