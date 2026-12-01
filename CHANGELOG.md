@@ -6,6 +6,8 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 
 ## Unreleased
 
+## [0.3.1] — 2026-12-01
+
 ### Added
 
 - The published packages for `cbcl-core`, `cbcl-parser`, and `cbcl-cli` now include installation and usage guides.
