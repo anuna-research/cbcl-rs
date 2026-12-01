@@ -16,8 +16,27 @@ Use [[cli|the command line]] to isolate parsing or examine a definition. In a Ja
 
 In Rust, check the outer `Result` of `admit_str` before you decode its JSON verdict. A frame error prevents evaluation. A pending verdict means evaluation succeeded with incomplete causal evidence. Supply only accepted records to the native fold, as in [[rust-host|Admit and fold a thread in Rust]].
 
-## Two causes of an empty tally
+## Check a refused vote
 
-Run the [[poll|lunch poll example]] with Sushi and Pizza as the options. Try a vote for Soup. The binder refuses the intent. The receiver gets no vote.
+Run the [[poll|lunch poll example]]. Bob first votes for Sushi. The receiver accepts that vote. Bob then tries to vote for Soup. The sender refuses that choice because the proposal lists only Sushi and Pizza. The receiver gets no second vote. The example prints:
 
-Change the maximum list length to one. Run the example again. The receiver now rejects the two-option opener. In each case the tally has no votes. The intent result and the opener verdict identify the cause.
+```text
+Soup rejected: outside the proposed options
+Tally: {"Sushi":1}
+```
+
+## Check a rejected proposal
+
+Copy the poll dialect as shown in [[poll|Run a lunch poll]]. In your copy, change `(max-list 24)` to `(max-list 1)`. Run the example with that file.
+
+```sh
+node node_modules/@anuna/cbcl/examples/lunch-vote.mjs poll.cbcl
+```
+
+The receiver rejects the proposal because it contains two options. Look for this error:
+
+```text
+Error: {"verdict":"rejected","reason":"state shape: shape violation: :options of 'propose' exceeds max-list 1"}
+```
+
+The program stops before Bob can vote or the receiver can print a tally.

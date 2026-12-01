@@ -33,7 +33,13 @@ The proposal gives two choices, Sushi and Pizza. Bob votes for Sushi. He then tr
 
 ## Rust: install a dialect
 
-Use Cargo to make a Rust application. Run these commands from the directory for your projects.
+Use Rust 1.75.0 or later and Cargo. Check your Rust version.
+
+```sh
+rustc --version
+```
+
+Run these commands from the directory for your projects.
 
 ```sh
 cargo new cbcl-greeting
@@ -73,5 +79,6 @@ Installed greeting
 ## Next steps
 
 - To test the rules for a poll, see [[poll|Count a vote]].
-- To install your own dialect, use [[javascript|JavaScript]] or [[rust|Rust]].
+- To install your own dialect in JavaScript, see [[javascript|Install a dialect in JavaScript]].
+- To use your Cargo project to check incoming messages, [[rust-host|build a Rust receiver]].
 - To see the message that opens the poll, read [[syntax|Text and values]].
