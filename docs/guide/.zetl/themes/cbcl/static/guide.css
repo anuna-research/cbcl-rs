@@ -59,9 +59,11 @@ header, #search-dialog form { display: flex; justify-content: space-between; ali
 article .wikilink::before { content: "[["; color: #577565 }
 article .wikilink::after { content: "]]"; color: #577565 }
 .snippet-frame { position: relative }
-.copy-snippet { position: absolute; top: 2px; right: 5px; display: grid; place-items: center; width: 24px; height: calc(1rem - 2px); padding: 0; color: #effaf3; background: transparent; border: 0; border-radius: .35rem; cursor: pointer }
-.copy-snippet svg { height: 100%; width: auto }
+/* Reserve the corner for the button. Longer examples regain the full width below it. */
+.snippet-frame pre::before { content: ""; float: right; width: 2.5rem; height: 2.25rem }
+.copy-snippet { position: absolute; top: 2px; right: 5px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #effaf3; background: transparent; border: 0; border-radius: .35rem; cursor: pointer }
+.copy-snippet svg { width: 23px; height: 23px }
 .copy-snippet:hover { background: #265746 }
 .copy-snippet:focus-visible { outline: 2px solid #b3680f; outline-offset: 2px }
-.snippet-frame [role="status"] { position: absolute; right: 34px; top: 1px; color: #effaf3; font-size: .72rem; line-height: 1.2 }
+.snippet-frame [role="status"] { position: absolute; right: 52px; top: 1px; color: #effaf3; font-size: .72rem; line-height: 1.2 }
 .clipboard-source { position: fixed; left: -10000px; top: 0 }
