@@ -72,10 +72,10 @@ Map arguments are key, value, then clock where applicable.
 | `(set-union verb :key)` | Distinct contributed values, without removal. |
 | `(events verb :key)` | Each event keeps its act identity, signer, and selected value. |
 | `(values verb :key)` | Distinct surviving values after explicit supersession. Alias: `multi-value-register`. |
-| `(values-per-key verb :key :value [delete-verb])` | Surviving values grouped by key, with optional observed deletion. Alias: `multi-value-map`. |
+| `(values-per-key verb :key :value)` or `(values-per-key verb :key :value delete-verb)` | Surviving values grouped by key, with optional observed deletion. Alias: `multi-value-map`. |
 | `(lww-register verb :value :clock)` | Greatest eligible HLC/signer/address candidate. |
 | `(lww-per-signer verb :value :clock)` | Greatest surviving candidate for each signer. |
-| `(lww-map verb :key :value :clock [delete-verb])` | Greatest surviving candidate for each key, with optional observed deletion. |
+| `(lww-map verb :key :value :clock)` or `(lww-map verb :key :value :clock delete-verb)` | Greatest surviving candidate for each key, with optional observed deletion. |
 | `(observed-set add-verb remove-verb :key)` | Values from the remaining additions. A removal cites the additions that it observed. |
 | `(counter increment-verb decrement-verb :amount)` | The sum of increments minus decrements. This rule does not authorize spending. |
 | `(histogram source)` | Count occurrences of values in an earlier supported map source. |
@@ -100,7 +100,7 @@ for a field's read classification.
 ### Thresholds
 
 ```cbcl
-(threshold name source element…)
+(threshold enough approvals (count 3))
 ```
 
 The first argument declares the name of the result. The second argument identifies a source field that precedes the threshold. The remaining arguments specify the alternatives.
@@ -152,12 +152,12 @@ The schema gives the Boolean threshold the type `of: bool`. Its `condition` tree
 ### Freezes
 
 ```cbcl
-(freeze source verb)             ; default policy: supersede
-(freeze source verb supersede)
-(freeze source verb fault)
+(freeze sealed-approvals close)             ; default policy: supersede
+(freeze sealed-approvals close supersede)
+(freeze sealed-approvals close fault)
 ```
 
-The freeze verb must declare a `:from` role. Before the runtime accepts this verb, the source gives its usual value. The earliest accepted freeze act selects a causal cut. The cut includes the freeze act itself. A subsequent freeze act on the same causal path cannot change the cut. Concurrent earliest freeze acts cause a fault with evidence.
+Select one of these three forms for the approval example. The freeze verb must declare a `:from` role. Before the runtime accepts this verb, the source gives its usual value. The earliest accepted freeze act selects a causal cut. The cut includes the freeze act itself. A subsequent freeze act on the same causal path cannot change the cut. Concurrent earliest freeze acts cause a fault with evidence.
 
 The `supersede` policy excludes contributors beyond the cut. The `fault` policy gives a terminal fault for such contributors. These policies apply to observations. They do not change the admission verdict for an act.
 
