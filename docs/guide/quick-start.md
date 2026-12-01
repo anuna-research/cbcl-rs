@@ -1,5 +1,9 @@
 # Quick start
 
+Alice asks her team to choose Sushi or Pizza. Bob replies “Soup.” His reply is easy to understand. Should it count as a vote?
+
+With CBCL, Alice can send Bob the rules for the poll. Each participant can use the same rules to check a vote before adding it to the tally. They can do this without a central referee. The JavaScript example shows what happens to Bob’s vote. The Rust example shows how to install a dialect.
+
 Select the instructions for your language. Each example runs locally with CBCL 0.3.1.
 
 ## JavaScript: run a lunch poll
