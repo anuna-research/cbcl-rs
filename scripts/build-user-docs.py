@@ -74,6 +74,7 @@ def redirect(page, target):
     page.parent.mkdir(parents=True, exist_ok=True)
     link = html.escape(target, quote=True)
     page.write_text(f"""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="description" content="Open the latest stable CBCL user guide.">
 <title>CBCL documentation</title><script>
 const url = new URL({json.dumps(target)}, location.href);
 url.search = location.search;
@@ -85,6 +86,7 @@ location.replace(url.href);
     page.with_suffix(".html.br").unlink(missing_ok=True)
 
 
+(site / "robots.txt").write_text("User-agent: *\nAllow: /\n")
 redirect(site / "index.html", f"{latest}/index.html")
 for page in (site / latest).rglob("index.html"):
     relative = page.relative_to(site / latest)
@@ -99,4 +101,5 @@ links = "".join(f'<li><a href="../{v}/index.html">{v}</a>'
                 f'{" (latest)" if v == latest else ""}</li>' for v in versions)
 (catalog / "index.html").write_text(
     '<!doctype html><html lang="en"><meta charset="utf-8"><title>CBCL versions</title>'
+    '<meta name="description" content="Browse CBCL documentation by release.">'
     f'<h1>CBCL documentation versions</h1><ul>{links}</ul></html>\n')

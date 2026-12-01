@@ -2,6 +2,8 @@
 
 These examples use complete definitions from the repository. Each code block contains one dialect. Save a block as a `.cbcl` file to check it with [[cli|the CLI]].
 
+For complete protocols that use `any` and `all`, see [[protocols|Protocols and roles]].
+
 ## Bounded progress
 
 Two hosts can receive concurrent ticks. Each host shows the greatest position that its evidence establishes.

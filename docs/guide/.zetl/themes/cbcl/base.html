@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="{% if page is defined and page.description %}{{ page.description }}{% else %}Learn CBCL with JavaScript and Rust examples. Define a conversation protocol, check messages, and calculate state.{% endif %}">
 <title>{% block title %}User guide{% endblock %} · CBCL Docs</title>
 <link rel="stylesheet" href="{{ root_path }}_static/guide.css">
 <script defer src="{{ root_path }}_static/vendor/prism.js"></script>

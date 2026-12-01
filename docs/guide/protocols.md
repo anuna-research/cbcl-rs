@@ -14,6 +14,42 @@ A protocol can contain one or more `then` clauses. Each clause has two or more s
 
 A repeat has a positive integer count and a nonempty body. It can contain nested repeats. The parser expands a repeat within a finite budget. The wire message uses the original verb name at each position.
 
+## Use `any` to record a decision
+
+A reviewer can accept or refuse a request. Either response permits a record.
+
+```cbcl
+(define request-review (cbcl) @team
+  (extend open (to) (tell to))
+  (extend accept (to) (tell to))
+  (extend refuse (to) (tell to))
+  (extend record (to) (tell to))
+  (protocol
+    (then begin open (any accept refuse))
+    (then (any accept refuse) record)))
+```
+
+For example, Alice opens a request. Bob refuses it. Alice can record the decision with Bob’s refusal as its predecessor. She does not need an acceptance. The opening act alone does not permit a record.
+
+## Use `all` to release a shipment
+
+A shipment needs two checks. One checks the label. The other checks the seal.
+
+```cbcl
+(define shipment-check (cbcl) @team
+  (extend open (to) (tell to))
+  (extend check-label (to) (tell to))
+  (extend check-seal (to) (tell to))
+  (extend release (to) (tell to))
+  (protocol
+    (then begin open)
+    (then open check-label)
+    (then open check-seal)
+    (then (all check-label check-seal) release)))
+```
+
+Both checks can follow the same opening act. They can occur in either order. The release must cite both checks. If the receiver gets the release before it gets the cited seal check, it must wait for that evidence.
+
 ## Roles and recipients
 
 ```cbcl
