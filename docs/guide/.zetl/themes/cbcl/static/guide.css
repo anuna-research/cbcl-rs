@@ -44,3 +44,17 @@ article th { background: #eaf0eb }
 @media (max-width: 700px) {
   nav h2 { display: block; margin-top: .65rem }
 }
+header, #search-dialog form { display: flex; justify-content: space-between; align-items: center; gap: 1rem }
+#open-search, #search-dialog button { cursor: pointer; padding: .4rem .75rem; border: 1px solid #a3b8ae; border-radius: .3rem; font: inherit }
+#open-search { color: white; background: transparent }
+#open-search kbd { margin-left: .5rem }
+#search-dialog { width: min(38rem, 94vw); max-height: 75vh; padding: 1.4rem; border: 1px solid #789587; border-radius: .5rem }
+#search-dialog::backdrop { background: #09181199 }
+#search-query { width: 100%; padding: .6rem; margin-top: .8rem; font: inherit }
+#search-label { font-weight: 700 }
+#search-results li { margin-bottom: .5rem }
+.contents, .backlinks { margin: 1.8rem 0; padding: .8rem 1rem; border-left: 3px solid #87ad98; background: #edf3ee }
+.contents summary { cursor: pointer }
+.backlinks h2 { margin: .25rem 0; font-size: 1.2rem }
+article .wikilink::before { content: "[["; color: #577565 }
+article .wikilink::after { content: "]]"; color: #577565 }

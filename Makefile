@@ -62,6 +62,7 @@ proof:
 
 user-docs:
 	zetl -d docs/guide build --theme cbcl -o "$(TARGET_DIR)/cbcl-docs"
+	@{ printf 'window.cbclGuideIndex = '; cat "$(TARGET_DIR)/cbcl-docs/search-index.json"; } > "$(TARGET_DIR)/cbcl-docs/_static/search-index.js"
 
 doc:
 	$(CARGO) doc --workspace --no-deps --locked

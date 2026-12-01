@@ -8,10 +8,20 @@
 <script defer src="{{ root_path }}_static/vendor/prism.js"></script>
 <script defer src="{{ root_path }}_static/shell-commands.js"></script>
 <script defer src="{{ root_path }}_static/cbcl.js"></script>
+<script defer src="{{ root_path }}_static/search-index.js"></script>
+<script defer src="{{ root_path }}_static/search.js"></script>
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
-<header><a href="{{ root_path }}{{ index_file }}"><strong>CBCL</strong> / Documentation</a></header>
+<header><a href="{{ root_path }}{{ index_file }}"><strong>CBCL</strong> / Documentation</a>
+<button type="button" id="open-search">Search docs <kbd>/</kbd></button>
+</header>
+<dialog id="search-dialog" aria-labelledby="search-label" data-root="{{ root_path }}" data-index-file="{{ index_file }}">
+<form method="dialog"><label for="search-query" id="search-label">Search the docs</label><button aria-label="Close search">Close</button></form>
+<input id="search-query" type="search" autocomplete="off" autofocus placeholder="Search titles, sections, or text">
+<p id="search-status" role="status"></p>
+<ul id="search-results"></ul>
+</dialog>
 <div class="layout">
 <nav aria-label="User guide">
 <h2>Get started</h2>
