@@ -1,6 +1,11 @@
 # Receive and replay a thread in JavaScript
 
-This walkthrough builds a receiver that can answer three questions. Can Bob vote yet? What if his vote arrives first? Will redelivery count him twice? Install `@anuna/cbcl`, save the dialect from [[dialects|Write a poll dialect]] next to your script, and put the following blocks, in order, in `receive.mjs`.
+This receiver gets a vote before it gets the proposal. It also gets a second copy of the vote. The example shows the verdict and the tally at each stage.
+
+1. Install `@anuna/cbcl`.
+2. Save the definition from [[dialects|Write a poll dialect]] as `lunch-vote.cbcl`.
+3. Create `receive.mjs` in the same directory.
+4. Add the code blocks to the file in the sequence shown.
 
 ## Open the poll
 
@@ -17,7 +22,7 @@ const open = actRecord(openerText({
 }), '@alice');
 ```
 
-The signer passed to `actRecord` is a local fixture identity. At a network boundary, supply the identity established by your transport’s signature or authentication check. Trusting a message’s own `:from` field would let its author choose whose ballot to replace.
+The example supplies a test identity to `actRecord`. In a network application, authenticate the signer before you call this function. A sender can put another name in the `:from` field.
 
 ## Bind a vote on the sender
 
@@ -56,7 +61,7 @@ false
 
 ## Change Bob’s ballot
 
-Append this block and rerun. Bob has now seen his previous vote, so the binder can include its replacement metadata.
+Append this block to the script. Run the script again. The binder can now identify the previous vote that Bob wants to replace.
 
 ```js
 const edit = runtime.intend(thread, inbox.messages(thread), '@bob', 'vote', {

@@ -28,7 +28,7 @@ fn main() {
 }
 ```
 
-Run `cargo run`. You should see `Installed greeting`. Change the new verb’s name from `greet` to `tell` and run again. The text still parses, but installation fails because a dialect cannot redefine a core verb.
+Run `cargo run`. The program prints `Installed greeting`. Change the verb name from `greet` to `tell`. Run the program again. The parser can read the definition. The installer rejects it because the core language already defines `tell`.
 
 ## Handle application input
 

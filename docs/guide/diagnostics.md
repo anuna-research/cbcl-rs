@@ -1,6 +1,6 @@
 # Diagnose a missing vote
 
-Start at the first point where the observed result differs from what you expected. Save the dialect used, the thread identifier, the candidate’s complete text and authenticated signer, and the addresses of its cited predecessors. These inputs let you reproduce a verdict independently of the UI.
+Identify the first stage that gives an unexpected result. Save the dialect definition and the thread identifier. Save the complete message with the authenticated signer identity. Record the addresses of its predecessors. Use these inputs to repeat the check.
 
 | Symptom | Inspect | What to do |
 |---|---|---|
@@ -18,4 +18,6 @@ In Rust, check the outer `Result` of `admit_str` before decoding its JSON verdic
 
 ## Two failures that look identical in the UI
 
-Try the [[poll|bundled lunch example]]. First leave the options as Sushi and Pizza and try Soup. The local binder refuses that choice, so the receiver sees no candidate. Next lower the dialect’s maximum list length to one. This time the receiver rejects the two-choice opener before anyone can vote. A screen showing an empty tally cannot distinguish those two cases. Inspecting the intent result and opener verdict can.
+Run the [[poll|lunch poll example]] with Sushi and Pizza as the options. Try a vote for Soup. The binder refuses the intent. The receiver gets no vote.
+
+Change the maximum list length to one. Run the example again. The receiver now rejects the two-option opener. In both cases the tally has no votes. The intent result and the opener verdict identify the cause.

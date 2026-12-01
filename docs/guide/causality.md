@@ -4,7 +4,7 @@ A thread groups acts for one conversation. A causal reference gives the receiver
 
 ## A receiver catches up
 
-Imagine Bob votes on his phone after seeing Alice’s proposal. A second receiver gets Bob’s message first.
+Bob sees the proposal on his phone. He sends a vote. A second receiver gets his vote first.
 
 | Arrival | What the receiver knows | Result |
 |---|---|---|
@@ -13,12 +13,12 @@ Imagine Bob votes on his phone after seeing Alice’s proposal. A second receive
 | Retry Bob’s vote | The cited predecessor now satisfies the protocol | Accept the vote |
 | Another delivery of Bob’s same vote | Its address is already present | The duplicate adds no ballot |
 
-A pending result exposes a gap in this receiver’s evidence. Keep the message and retrieve the cited predecessor if your transport supports fetching by address. A shape violation, such as an integer where a string is required, is already decidable from the message itself.
+A pending result means that the receiver needs more evidence. Keep the pending message. If the transport supports retrieval by address, request the missing predecessor. The receiver can check a field type before the predecessor arrives.
 
 ## Concurrency and clocks
 
 Bob and Carol can both cite Alice’s proposal. Neither needs to observe the other’s vote. Their acts form two branches, and a receiver can accept either first. A causal frontier describes the currently known ends of those branches. Receiving one later than the other does not make it their causal successor.
 
-The poll also carries a hybrid logical clock (HLC) for its ballot register. Causal references and clocks serve different reads. The receiver follows a reference to check which proposal permitted an act. The register uses the clock, signer and address ordering to select among competing writes. A host issuing timestamps tracks its previous stamp per signer, including across restart. Two hosts sharing one signer need coordinated issuance.
+Each vote carries a hybrid logical clock (HLC). The receiver uses the causal reference to identify the proposal. The ballot register uses the clock to select between competing writes. It uses the signer and the address to resolve ties. The host saves the previous clock value for each signer. Hosts that share a signer must coordinate clock updates.
 
 Replay the delivery sequence in [[js-host|JavaScript]] or [[rust-host|Rust]]. For how the tally treats two different votes by the same signer, see [[state-rules|Choose a state rule]].

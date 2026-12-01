@@ -1,6 +1,6 @@
 # Identity, roles and casts
 
-A message can name Alice in its sender field. The receiver still needs evidence that Alice sent it. Authentication takes place in the host, which supplies the authenticated signer alongside the canonical message. The runtime uses that identity when checking authority and computing signer-specific state. In the lunch poll, assigning Bob’s vote to Carol would change whose ballot gets updated.
+A message can name Alice in its sender field. The receiver still needs evidence that Alice sent it. The host authenticates the signer. It supplies the signer identity and the canonical message to the runtime. The runtime uses the signer identity to check authority. In a poll, this identity selects the ballot that a vote can change.
 
 ## One protocol, different people in each thread
 
@@ -10,7 +10,7 @@ The opener carries the cast in a `with-roles` wrapper. Later acts ultimately cit
 
 ## Participation and counting
 
-Naming someone in the cast nominates them. A nominee participates by signing an act attributable to the role. A silent participant can leave a protocol waiting when a step requires every reviewer. The roster of an indexed role is fixed at open, so “every reviewer” has a definite set of keys.
+The opener names the keys for each role. A nominee participates when that person signs an act for the role. Some steps require an act from every reviewer. If one reviewer never replies, the step can remain incomplete. The opener fixes the membership of an indexed role.
 
 Decide separately what the projection counts. Three approval acts can come from one reviewer. A requirement for three distinct reviewers needs a signer-aware rule and the appropriate role check. A count of distinct message addresses alone answers how many approvals arrived.
 

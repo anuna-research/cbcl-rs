@@ -1,6 +1,12 @@
 # What is CBCL?
 
-Common Business Communication Language (CBCL) lets participants agree on what a message *does*. Consider a purchase request. “I approve” in a chat room leaves a reader to work out which request, which approver, and whether a second approval replaces the first. A CBCL dialect can give the approval a verb, require it to cite a particular request, restrict who may send it, and define how to count it. Each participant can then compute the status from the messages they have accepted.
+Common Business Communication Language (CBCL) lets participants define the rules for a conversation. Each participant can check messages against the same rules.
+
+For example, a buyer sends two purchase requests. A supplier sends the message “I approve.” Which request did the supplier approve? A CBCL protocol can require each approval to identify its request. It can also specify who can approve a request and how to count the approvals.
+
+## How participants share the rules
+
+A *dialect* is a definition that extends CBCL for a particular use. A participant can send a dialect definition to another host. The receiving host decides whether to install the definition. Each host can then check messages locally. [[adoption|How a host adopts a dialect]] explains this process.
 
 ## The pieces of a conversation
 
@@ -17,9 +23,11 @@ A dialect is reusable. Monday’s poll and Friday’s poll can use the same defi
 
 ## Where the runtime fits
 
-On the sending side, an application expresses an intent such as “vote Pizza”. The runtime can bind the intent against a particular thread and produce the complete message. The host signs and delivers it. On the receiving side, a host authenticates the signer and passes the message to the runtime. Each receiver can check the causal reference, admit the act, and read the resulting state locally.
+A sender gives the runtime an *intent*, such as a request to vote for Pizza. The runtime uses the thread history to make the complete message. The sending host signs the message and sends it.
 
-That division matters when two people are offline. Alice can know about a proposal while Bob’s receiver still lacks it. Their screens can legitimately differ. Once both hosts have the same accepted acts, dialect and evaluation context, they can derive the same tally. Delivery, storage, identity verification and retry scheduling belong to the surrounding application.
+The receiving host checks the identity of the signer. Its runtime checks the message against the dialect and the available history. If the vote passes admission, the runtime can use it to calculate the tally.
+
+Two receivers can show different tallies while one receiver waits for a message. The receivers can calculate the same tally when they have the same accepted acts, dialect, and evaluation context. The hosts supply message delivery and storage.
 
 ## Follow an act through the system
 
@@ -27,5 +35,6 @@ That division matters when two people are offline. Alice can know about a propos
 2. [[causality|Threads and causality]] follows one vote received out of order.
 3. [[authority|Identity, roles and casts]] explains how a thread assigns authority.
 4. [[model|Admission and derived state]] follows an accepted vote into the tally.
+5. [[evidence|Evidence of a protocol violation]] explains how to check two conflicting messages.
 
-To see the pieces running together, build the receiver in [[js-host|JavaScript]] or [[rust-host|Rust]].
+Build a receiver in [[js-host|JavaScript]] or [[rust-host|Rust]].

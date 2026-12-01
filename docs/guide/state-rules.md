@@ -1,6 +1,6 @@
 # Choose a state rule
 
-Start with the question a reader will ask. Suppose Alice proposes lunch, Bob votes Sushi, Carol votes Sushi and Bob changes to Pizza. There are three vote acts, two voters and one current vote for each option. A useful field name should tell the reader which of those numbers it contains.
+Alice proposes lunch. Bob and Carol vote for Sushi. Bob changes his vote to Pizza. The history now contains three vote acts from two voters. Each option has one current vote.
 
 | Reader’s question | Rule or combination | Result for this history |
 |---|---|---|
@@ -23,6 +23,8 @@ The [[dialects|poll definition]] makes another policy explicit. Its domain limit
 
 ## Decide when a read is final
 
-Two replicas with equal accepted sets under the same interpretation can agree on a value that will change tomorrow. An `exists` field can become true when a qualifying act arrives. A tally can rise or fall as voters revise ballots. If the application needs a result tied to a closing act, design a protocol step for closure and consult the freeze rule’s handling of the closing act’s causal past and competing closes.
+Two receivers can have the same tally now. A later vote can change that tally. An `exists` field becomes true when a qualifying act arrives. A tally can increase or decrease when voters change their ballots.
+
+If a result must refer to a closing act, add a closing step to the protocol. Check the freeze rule for the effect of concurrent closing acts.
 
 For rule signatures, thresholds, freezes and bounded resources, consult the [state language reference](https://github.com/anuna-research/cbcl-rs/blob/main/docs/reference/state-language.md).

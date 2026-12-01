@@ -22,4 +22,4 @@ Save the greeting definition from [[rust|the Rust quickstart]] or [[javascript|t
 cbcl-cli verify < greeting.cbcl
 ```
 
-The report names the dialect, counts its performatives and shows resource bounds. A failed check exits with a nonzero status, so you can use the command in a build script. Use the host’s registry installation path when loading a dialect into an application.
+The report gives the dialect name, the number of verbs, and the resource limits. If a check fails, the command returns a nonzero exit status. A build script can use this status to stop the build. Use the registry to install a dialect in an application.

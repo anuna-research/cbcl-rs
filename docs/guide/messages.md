@@ -16,7 +16,7 @@ Read from the outside in. The `lang` wrapper selects the installed dialect. Insi
 
 ## How the participants agree on meaning
 
-The receiver needs the definition of `lunch-vote` to interpret `propose`. The definition says how the verb expands into core operations, what shape its fields must have, and where the verb can appear in a conversation. Installation checks the definition before the host uses it. A definition that tries to redefine a core verb, for example, fails at installation even though its parentheses and symbols parse correctly.
+The receiver needs the definition of `lunch-vote` to interpret `propose`. The definition gives the expansion of the verb and the types of its fields. The protocol specifies where the verb can occur. The installer checks the definition. For example, it rejects a definition that changes a core verb.
 
 A shape can require a list for `:options` and a string for `:choice`. Deciding whether a particular choice appeared in the opener requires information from another act. The dialect expresses that relationship in its state rules. [[dialects|Write a poll dialect]] shows these clauses side by side.
 
@@ -24,6 +24,6 @@ A shape can require a list for `:options` and a string for `:choice`. Deciding w
 
 A message’s wire address identifies structured message content. A later message can cite that address even when two voters sent the same visible word, “Pizza”. The host retains the full canonical message so another receiver can verify what was cited. Use the SDK’s address operation when building a storage index. Hashing the displayed text or a JSON rendering uses different input from CBCL’s canonical encoding.
 
-A dialect can also have a content-derived identity. The JavaScript contract builder exposes a human-readable label alongside the generated dialect name. Distribute the definition and use its verified identity when binding a presentation or exchanging acts. A label such as “poll” alone leaves the reader unable to tell which revision supplied the rules.
+A dialect can also have a content address. The JavaScript contract builder supplies a label and a generated dialect name. The label helps people find the definition. The content address identifies its version. See [[adoption|How a host adopts a dialect]].
 
 Continue with [[causality|Threads and causality]].

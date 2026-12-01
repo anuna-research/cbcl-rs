@@ -1,6 +1,6 @@
 # Admit and fold a thread in Rust
 
-Use the parser crate’s state operations when a Rust host receives CBCL wire text. This example constructs one vote, observes it arriving before its parent, and folds the history after both acts pass admission.
+This Rust receiver gets a vote before it gets the proposal. It checks each act. It calculates the tally after it accepts both acts.
 
 Start in the Cargo project from [[rust|Install a dialect in Rust]]. Save [[dialects|the poll dialect]] as `lunch-vote.cbcl` beside `Cargo.toml`. Run `cargo add serde_json@1` to read verdicts and state by field. Put these two blocks in `src/main.rs`.
 
@@ -23,7 +23,9 @@ fn main() -> Result<(), String> {
     let bob = format!("(@bob {vote})");
 ```
 
-Each record pairs the host-authenticated signer with the complete message. The sender already knows the opener, so it can construct a vote citing it. These frames interpolate fixed fixture data and canonical output. For application-supplied strings, build S-expression values and serialize them with `cbcl_core::serializer::serialize` so field values retain their type and quoting.
+Each record contains the authenticated signer and the complete message. The sender has the opener. It can make a vote that refers to the opener.
+
+The example uses fixed text and canonical output to construct frames. For application input, construct S-expression values. Use `cbcl_core::serializer::serialize` to keep the correct types and quotation marks.
 
 ## Admit at the receiver
 
@@ -49,6 +51,8 @@ Run `cargo run`. The three assertions check delivery order and the program print
 
 ## Handle the two result channels
 
-`admit_str` returns a Rust error for an unreadable frame or a dialect that fails installation. A successfully evaluated frame returns JSON. Inspect its verdict before adding the candidate to the history you pass to `fold_str`. For a rejected candidate, retain the reason alongside its address when diagnosing a failed delivery. For a pending candidate, record which predecessor is missing and retry when it arrives.
+If a frame is unreadable or installation fails, `admit_str` returns a Rust error. For a valid frame, the function gives the admission verdict in JSON. Check the verdict before you add a record to the history for `fold_str`.
+
+If the verdict is rejected, record the reason and the message address. If the verdict is pending, record the missing predecessor. Retry the candidate when the predecessor arrives.
 
 The native fold takes the accepted history supplied by its caller. The [[js-host|JavaScript runtime]] also offers an inbox-level read that performs admission over received records for you.

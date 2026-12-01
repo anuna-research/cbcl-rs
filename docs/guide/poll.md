@@ -1,6 +1,6 @@
 # Count a vote
 
-Run a complete thread locally with the example bundled in the JavaScript SDK. From a Node project with `@anuna/cbcl` installed, run:
+The JavaScript SDK includes a complete poll example. In a Node project that has `@anuna/cbcl`, run this command.
 
 ```sh
 node node_modules/@anuna/cbcl/examples/lunch-vote.mjs
@@ -25,6 +25,8 @@ cp node_modules/@anuna/cbcl/dist/lunch-vote.cbcl poll.cbcl
 node node_modules/@anuna/cbcl/examples/lunch-vote.mjs poll.cbcl
 ```
 
-Find `(domain vote :choice options)`. This rule limits a ballot to the opener’s options, so the attempt to vote for Soup fails while binding the intent. To see a different failure, change `(max-list 24)` to `(max-list 1)` and rerun. The two-option opener now exceeds the shape bound before Bob can vote.
+Find `(domain vote :choice options)`. The binder checks the choice against the options in the opener. It refuses the intent for Soup.
+
+Change `(max-list 24)` to `(max-list 1)`. Run the example again. The two-option opener now exceeds the list limit.
 
 For the responsibilities of a networked host, see [[model|How a thread becomes state]].

@@ -6,11 +6,11 @@ For an introduction to the terms used here, start with [[concepts|What is CBCL?]
 
 ## Install the rules
 
-The dialect defines verbs, field shapes, causal relationships and state rules. Install it once and retain its verified definition. The lunch poll’s opener supplies a list of options. Its vote verb carries a choice and a clock.
+The dialect defines verbs, field shapes, causal relationships, and state rules. The host installs the definition before use. In the lunch poll, the opener supplies the available options. Each vote carries a choice and a clock.
 
 ## Admit an act
 
-An intent describes what a participant wants to do. The runtime uses the thread history to bind that intent to canonical message text. A receiving host authenticates the signer and checks the act against the dialect and its causal predecessors before adding it to the accepted history. A sender may produce valid-looking text for a choice that the opener never offered.
+An intent describes the action that a participant requests. The runtime uses the thread history to produce canonical message text. The receiving host authenticates the signer. The runtime checks the act against the dialect and its causal predecessors. A vote can pass those checks and still name a choice outside the domain.
 
 ## Read the projection
 

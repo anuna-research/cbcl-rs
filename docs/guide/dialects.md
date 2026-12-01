@@ -1,6 +1,6 @@
 # Write a poll dialect
 
-Suppose everyone in a room can propose lunch, and each participant can change their vote. Decide what readers should see first. They need the original question, the allowed choices, and one current ballot per voter. Those decisions determine which data belongs in each message and which values the runtime derives.
+In this example, a participant can propose lunch. Each voter can change a previous vote. A reader needs the original question, the available choices, and the current ballot for each voter. These requirements determine the fields in the dialect.
 
 Save this definition as `lunch-vote.cbcl`. Both host walkthroughs use it.
 
@@ -38,7 +38,7 @@ The bounds limit strings and lists carried by state-bearing messages. Try changi
 
 ## Decide what counts
 
-The first two state fields read the opener. The domain rule draws eligible choices from its options. The binder refuses a local intent for an unlisted choice. On receipt, a well-shaped vote can pass causal admission and still contribute nothing because its choice is outside that domain.
+The first two state fields read the opener. The domain rule uses its options as the permitted choices. The binder refuses a local intent for a choice outside this domain. A received vote can pass admission with a choice outside the domain. The state rules then exclude that vote from the tally.
 
 A raw count of vote messages would count Bob twice if he changed his mind. The ballots map selects a current value for each authenticated signer. The histogram counts values in that map. Define ballots before tally because derived fields refer to earlier fields.
 
