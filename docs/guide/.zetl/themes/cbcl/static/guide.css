@@ -84,3 +84,13 @@ main article pre::before { content: ""; float: right; width: 2.5rem; height: 2.2
 .inline-cbcl .property, .inline-cbcl .variable { color: #135d68 }
 .inline-cbcl .number { color: #854020 }
 .embedded-cbcl .interpolation { color: #dfbcff }
+
+header .compact-label { display: none }
+@media (max-width: 700px) {
+  header { flex-wrap: wrap; justify-content: flex-start; gap: .25rem .75rem; padding: .35rem 1rem }
+  header a { display: inline-flex; align-items: center; min-height: 44px; gap: .25rem }
+  header strong { margin: 0 }
+  header .compact-label { display: inline }
+  header .wide-label, #search-shortcut { display: none }
+  #open-search { min-height: 44px; padding-inline: .75rem }
+}
