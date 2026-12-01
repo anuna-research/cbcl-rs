@@ -54,7 +54,7 @@ def write_llms_index(build):
             page = pages[slug]
             title = next(line[2:].strip() for line in page.read_text().splitlines()
                          if line.startswith("# "))
-            lines.append(f"- [{title}](https://cbcl-docs.pages.dev/{tag}/{slug}/index.md)")
+            lines.append(f"- [{title}](https://cbcl-docs.anuna.io/{tag}/{slug}/index.md)")
     (build / "llms.txt").write_text("\n".join(lines) + "\n")
     (build / "llms.txt.br").unlink(missing_ok=True)
 
