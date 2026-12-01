@@ -24,10 +24,12 @@ A string can contain Unicode text. The escape sequences are `\n`, `\r`, `\t`, `\
 
 A space, tab, carriage return, line feed, or form feed can separate tokens. Parentheses delimit lists. Separate adjacent names with whitespace so that the reader can identify each token.
 
-## Example value
+## A list as message content
+
+The following message sends a list to `@team`. The symbol `tell` is the verb. The list after the recipient is the content.
 
 ```cbcl
-("Lunch?" (:options ("Sushi" "Pizza")) #t 2 2.0 2m)
+(tell @team ("Lunch?" (:options ("Sushi" "Pizza")) #t 2 2.0 2m))
 ```
 
-The first element is a string. This list is a valid value. A message requires a symbol in the first position. See [[wire|Messages, scope, and wrappers]].
+The reader accepts the inner list by itself as an S-expression. The message parser rejects that list as a complete message because its first element is the string `"Lunch?"`. See [[wire|Messages, scope, and wrappers]].
