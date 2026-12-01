@@ -41,6 +41,24 @@ def add_section_links(page):
     page.with_suffix(".html.br").unlink(missing_ok=True)
 
 
+def write_llms_index(build):
+    pages = {p.parent.name: p for p in sorted(build.glob("*/index.md"))}
+    first = ("quick-start", "concepts", "javascript", "rust", "language", "examples")
+    lines = [f"# CBCL documentation {tag}", "",
+             "> CBCL lets participants define a conversation protocol, check messages, "
+             "and calculate state from accepted acts."]
+    for section, slugs in [("Start here", first),
+                           ("Guide and reference", [slug for slug in pages if slug not in first])]:
+        lines.extend(["", f"## {section}", ""])
+        for slug in slugs:
+            page = pages[slug]
+            title = next(line[2:].strip() for line in page.read_text().splitlines()
+                         if line.startswith("# "))
+            lines.append(f"- [{title}](https://cbcl-docs.pages.dev/{tag}/{slug}/index.md)")
+    (build / "llms.txt").write_text("\n".join(lines) + "\n")
+    (build / "llms.txt.br").unlink(missing_ok=True)
+
+
 with tempfile.TemporaryDirectory(dir=site) as tmp:
     build = Path(tmp) / tag
     env = os.environ.copy()
@@ -48,6 +66,7 @@ with tempfile.TemporaryDirectory(dir=site) as tmp:
         env["NO_COLOR"] = "true"
     subprocess.run(["zetl", "-d", "docs/guide", "build", "--theme", "cbcl",
                     "-o", str(build)], check=True, env=env)
+    write_llms_index(build)
     for page in build.glob("*/index.html"):
         add_section_links(page)
     shutil.copyfile("docs/cbcl-grammar.abnf", build / "cbcl-grammar.abnf")
@@ -91,6 +110,8 @@ location.replace(url.href);
     page.with_suffix(".html.br").unlink(missing_ok=True)
 
 
+shutil.copyfile(site / latest / "llms.txt", site / "llms.txt")
+(site / "llms.txt.br").unlink(missing_ok=True)
 (site / "robots.txt").write_text("User-agent: *\nAllow: /\n")
 redirect(site / "index.html", f"{latest}/index.html")
 for page in (site / latest).rglob("index.html"):
