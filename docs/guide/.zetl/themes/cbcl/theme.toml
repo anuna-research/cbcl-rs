@@ -1,0 +1,7 @@
+[theme]
+name = "cbcl"
+version = "1.0.0"
+description = "Task-oriented CBCL user documentation"
+
+[theme.templates]
+overrides = ["base.html", "index.html", "page.html"]

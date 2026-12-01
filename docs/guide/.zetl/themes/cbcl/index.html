@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Build a conversation protocol</h1>
+<p class="lead">Use Common Business Communication Language to define the messages participants can send, check each act against a thread’s history and compute shared state from the accepted acts.</p>
+<h2>Install your first dialect</h2>
+<div class="cards">
+<a href="javascript/{{ index_file }}"><strong>JavaScript →</strong><span>Verify a greeting with the WebAssembly SDK in Node.</span></a>
+<a href="rust/{{ index_file }}"><strong>Rust →</strong><span>Parse the same greeting and install it in a native registry.</span></a>
+</div>
+<h2>Work with a thread</h2>
+<p><a href="poll/{{ index_file }}">Count a vote</a> to follow a lunch poll from its first proposal to its tally. Change one rule and see which message fails.</p>
+<p><a href="model/{{ index_file }}">How a thread becomes state</a> explains what the host authenticates, admits and stores.</p>
+<p><a href="cli/{{ index_file }}">Inspect CBCL at the terminal</a> to parse messages and check dialect files.</p>
+{% endblock %}

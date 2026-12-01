@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}User guide{% endblock %} · CBCL Docs</title>
+<link rel="stylesheet" href="{{ root_path }}_static/guide.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header><a href="{{ root_path }}{{ index_file }}"><strong>CBCL</strong> / Documentation</a></header>
+<div class="layout">
+<nav aria-label="User guide">
+<h2>Get started</h2>
+<a href="{{ root_path }}{{ index_file }}">Overview</a>
+<a {% if page is defined and page.slug == "javascript" %}aria-current="page" {% endif %}href="{{ root_path }}javascript/{{ index_file }}">JavaScript</a>
+<a {% if page is defined and page.slug == "rust" %}aria-current="page" {% endif %}href="{{ root_path }}rust/{{ index_file }}">Rust</a>
+<h2>Guides</h2>
+<a {% if page is defined and page.slug == "poll" %}aria-current="page" {% endif %}href="{{ root_path }}poll/{{ index_file }}">Count a vote</a>
+<a {% if page is defined and page.slug == "model" %}aria-current="page" {% endif %}href="{{ root_path }}model/{{ index_file }}">Thread state</a>
+<a {% if page is defined and page.slug == "cli" %}aria-current="page" {% endif %}href="{{ root_path }}cli/{{ index_file }}">Command line</a>
+</nav>
+<main id="content">{% block content %}{% endblock %}</main>
+</div>
+</body>
+</html>

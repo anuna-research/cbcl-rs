@@ -1,5 +1,11 @@
 # CBCL documentation
 
+Install your first dialect in [JavaScript](guide/javascript.md) or [Rust](guide/rust.md). Then [count a vote](guide/poll.md), trace [how a thread becomes state](guide/model.md), or [inspect messages at the terminal](guide/cli.md).
+
+To browse the themed guide locally, install zetl (tested with 0.9.3), run `make user-docs` from the repository root, and open `target/cbcl-docs/index.html`. The Markdown sources and custom theme live in `docs/guide/`.
+
+## Tutorials and reference
+
 [Open a lunch poll and count a vote](tutorials/lunch-vote.md) walks through editing a dialect, verifying it, admitting a vote and inspecting the tally.
 
 | I want to… | Start here |

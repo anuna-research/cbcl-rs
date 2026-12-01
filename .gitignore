@@ -31,6 +31,7 @@
 # Local specification indexes and generated research/verification records
 /.zetl/
 /specs/.zetl/
+/docs/guide/.zetl/index.json
 /outputs/
 
 # Checkpoint acceptance reports are reproducible local outputs, not source.

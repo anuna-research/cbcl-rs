@@ -1,0 +1,31 @@
+* { box-sizing: border-box }
+body { margin: 0; font: 1rem/1.65 Inter, system-ui, sans-serif; background: #fbfcfa; color: #182720 }
+a { color: #006649; text-underline-offset: .2em }
+a:focus-visible { outline: 3px solid #c07516; outline-offset: 3px }
+.skip { position: absolute; left: -100vw }
+.skip:focus { left: 1rem; background: white }
+header { background: #122e28; padding: 1rem max(5vw, 1rem) }
+header a { color: #d8e8de; text-decoration: none }
+header strong { color: white; letter-spacing: .09em; margin-right: .5rem }
+.layout { display: grid; grid-template-columns: 12rem minmax(0, 47rem); gap: clamp(2rem, 6vw, 6rem); max-width: 76rem; margin: auto; padding: 3rem 5vw }
+nav { border-right: 1px solid #cfdad1 }
+nav h2 { margin: 1.4rem 0 .35rem; font-size: .78rem; text-transform: uppercase; letter-spacing: .08em }
+nav a { display: block; padding: .2rem 0; text-decoration: none }
+nav a:hover, .cards a:hover strong { text-decoration: underline }
+h1, h2 { line-height: 1.14; letter-spacing: -.035em }
+h1 { font-size: clamp(2.4rem, 5vw, 4rem); margin: .6rem 0 1rem }
+main h2 { margin: 2.4rem 0 .75rem }
+.lead { font-size: 1.2rem; color: #385047 }
+.cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem }
+.cards a { border: 1px solid #b6cabe; border-top: 3px solid #167455; padding: 1.25rem; background: white; text-decoration: none }
+.cards span { display: block; color: #385047; margin-top: .5rem }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere }
+pre { overflow-x: auto; padding: 1rem; border-radius: .4rem; background: #132e28; color: #effaf3; line-height: 1.5 }
+@media (max-width: 700px) {
+  .layout { display: block; padding-top: 1rem }
+  nav { border: 0; border-bottom: 1px solid #cfdad1; padding-bottom: .75rem; margin-bottom: 2rem }
+  nav h2 { display: none }
+  nav a { display: inline-block; margin-right: .8rem }
+  .cards { grid-template-columns: 1fr }
+}
+nav a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-underline-offset: .3em }

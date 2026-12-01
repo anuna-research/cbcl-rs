@@ -17,7 +17,7 @@ Agents teach each other new interaction vocabularies as messages. Protocols can 
 These guarantees concern observable interactions. They do not establish that an agent’s claims are true or that compliant actions are beneficial.
 
 CBCL is in pre-1.0 development. See the [changelog](CHANGELOG.md) for released
-features, unreleased changes, and migration notes. Start with the [lunch-vote tutorial](docs/tutorials/lunch-vote.md) or choose a task in the [documentation guide](docs/README.md).
+features, unreleased changes, and migration notes. Start with the [JavaScript quickstart](docs/guide/javascript.md) or [Rust quickstart](docs/guide/rust.md), then [count a vote](docs/guide/poll.md). The [documentation guide](docs/README.md) includes the full reference and local site build instructions.
 
 ## Installation
 
