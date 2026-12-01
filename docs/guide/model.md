@@ -4,17 +4,21 @@ The host checks the poll definition. The receiver checks each vote. The state ru
 
 For an introduction to the terms used here, start with [[concepts|What is CBCL?]].
 
-## Install the rules
+## The stratified admission pipeline
 
-The dialect defines verbs, field shapes, causal relationships, and state rules. The host installs the definition before use. In the lunch poll, the opener supplies the available options. Each vote carries a choice and a clock.
+**Install the dialect once.** The host checks the poll definition and installs it. This gives the receiver the rules for each vote in the poll.
 
-## Admit an act
+1. **Recognise.** Bob sends a vote for Sushi. The receiver reads the message with the installed dialect. It recognises the vote verb and its arguments.
+2. **Record.** The host verifies Bob’s signature and keeps the authenticated act. Bob’s vote cites Alice’s proposal. The host can keep the vote even if the proposal has yet to arrive.
+3. **Admit.** The receiver checks the shape of the vote, the authority of the signer, and the cited proposal. While the proposal is missing, the vote is pending. When the proposal arrives and the checks pass, the receiver accepts the vote.
+4. **Interpret.** The proposal offers Sushi and Pizza. Sushi is an eligible choice, so Bob’s vote can contribute to his current ballot. An accepted act that names a choice outside the poll options contributes nothing to the tally.
+5. **Observe.** The application reads the tally. If Bob has the only ballot, Sushi has one vote. If Bob later changes his ballot to Pizza, the next read shows one vote for Pizza.
 
-An intent describes the action that a participant requests. The runtime uses the thread history to produce canonical message text. The receiving host authenticates the signer. The runtime checks the act against the dialect and its causal predecessors. A vote can pass those checks and name a choice that is absent from the domain.
+Adapted from Figure 3 in Hugo O’Connor’s *A Language for Composing Multi-Agent Protocols* (p. 15).
 
-## Read the projection
+## Read the result
 
-The poll selects one current ballot for each signer. A histogram counts these ballots. A participant can change a vote. The tally then counts the new ballot for that participant.
+The tally is a **snapshot**. Later votes can change it. A dialect can also define a **threshold** that records when a condition is reached, or a **causal freeze** that reads a field at a specified point in the thread. See [[state-language|State language for dialect authors]] for examples of each read.
 
 Keep the accepted acts with their authenticated signer identities. The host uses these records to calculate the projection again. If a verb uses a clock, the host keeps the clock value for each signer across restarts.
 

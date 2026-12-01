@@ -34,7 +34,7 @@ Two receivers can show different tallies while one receiver waits for a message.
 1. [[messages|Messages and dialects]] explains how to read the text on the wire.
 2. [[causality|Threads and causality]] follows one vote received out of order.
 3. [[authority|Identity, roles and casts]] explains how a thread assigns authority.
-4. [[model|Admission and derived state]] follows an accepted vote into the tally.
+4. [[model|The stratified admission pipeline]] shows how a receiver checks Bob’s vote and calculates the tally.
 5. [[evidence|Evidence of a protocol violation]] explains how to check two conflicting messages.
 
 Build a receiver in [[js-host|JavaScript]] or [[rust-host|Rust]].

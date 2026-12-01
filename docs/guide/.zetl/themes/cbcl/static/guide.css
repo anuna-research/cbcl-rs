@@ -94,3 +94,30 @@ header .compact-label { display: none }
   header .wide-label, #search-shortcut { display: none }
   #open-search { min-height: 44px; padding-inline: .75rem }
 }
+
+#the-stratified-admission-pipeline + p {
+  padding: .8rem 1rem;
+  border: 1px solid #a5bdb1;
+  border-radius: .4rem;
+  background: #edf3ee;
+}
+#the-stratified-admission-pipeline + p + ol {
+  margin: 1rem 0;
+  padding-left: 2.3rem;
+}
+#the-stratified-admission-pipeline + p + ol > li {
+  position: relative;
+  margin: 0 0 1rem;
+  padding: .65rem .85rem;
+  border-left: 3px solid #50836a;
+  background: #f0f5f1;
+}
+#the-stratified-admission-pipeline + p + ol > li::marker { color: #285940; font-weight: 700 }
+#the-stratified-admission-pipeline + p + ol > li + li::before {
+  position: absolute;
+  bottom: 100%;
+  left: .8rem;
+  height: 1rem;
+  border-left: 1px solid #50836a;
+  content: "";
+}
