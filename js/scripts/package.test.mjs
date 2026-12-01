@@ -20,13 +20,13 @@ test('packed SDK runs in clean Node, TypeScript and Chromium consumers', async t
   const app = join(work, 'app');
   await mkdir(app);
   execFileSync('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', join(work, tarballs[0])], { cwd: app });
-  const pkg = join(app, 'node_modules/cbcl');
+  const pkg = join(app, 'node_modules/@anuna/cbcl');
   const tutorial = execFileSync(process.execPath, [join(pkg, 'examples/lunch-vote.mjs')], { cwd: app, encoding: 'utf8' });
   assert.match(tutorial, /Tally: \{"Sushi":1\}/);
   await writeFile(join(app, 'consumer.mts'), `
-    import { ready, installDialect } from 'cbcl';
-    import { c, createRuntime, defineContract } from 'cbcl/object';
-    import { defaultPresentation, generateViewTypes, importBundle, exportBundle } from 'cbcl/view';
+    import { ready, installDialect } from '@anuna/cbcl';
+    import { c, createRuntime, defineContract } from '@anuna/cbcl/object';
+    import { defaultPresentation, generateViewTypes, importBundle, exportBundle } from '@anuna/cbcl/view';
     await ready();
     const contract = await defineContract({ name: 'example', verbs: { open: { after: ['begin'] } }, state: { opens: c.count('open') } });
     const handle = installDialect(contract.dialect);
@@ -38,8 +38,8 @@ test('packed SDK runs in clean Node, TypeScript and Chromium consumers', async t
   execFileSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '--module', 'nodenext', '--target', 'es2022', '--strict', 'consumer.mts'], { cwd: app });
   execFileSync(process.execPath, ['consumer.mjs'], { cwd: app });
   await build({ entryPoints: [join(root, 'scripts/package-browser.mjs')], outfile: join(app, 'browser.js'),
-    bundle: true, platform: 'browser', format: 'esm', external: ['cbcl', 'cbcl/*'] });
-  const imports = { cbcl: '/node_modules/cbcl/dist/index.js', 'cbcl/view': '/node_modules/cbcl/dist/view/index.js' };
+    bundle: true, platform: 'browser', format: 'esm', external: ['@anuna/cbcl', '@anuna/cbcl/*'] });
+  const imports = { '@anuna/cbcl': '/node_modules/@anuna/cbcl/dist/index.js', '@anuna/cbcl/view': '/node_modules/@anuna/cbcl/dist/view/index.js' };
   await writeFile(join(app, 'index.html'), '<script type="importmap">' + JSON.stringify({ imports }) + '</script>');
   let wasmRequests = 0;
   const server = createServer(async (req, res) => {

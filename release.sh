@@ -119,7 +119,7 @@ assert all(p["version"] == sys.argv[1] for p in packages)
 # the exact version means missing. Network and malformed responses stop uploads.
 status_of() {
     local pkg=$1 url code
-    if [[ $pkg == npm ]]; then url="$npm_registry/cbcl/$version"
+    if [[ $pkg == npm ]]; then url="$npm_registry/@anuna%2fcbcl/$version"
     else url="https://index.crates.io/cb/cl/$pkg"; fi
     code=$(curl --silent --show-error --retry 3 --output "$tmp/status" --write-out '%{http_code}' "$url") || return 1
     case $code in
@@ -165,9 +165,10 @@ cbcl-parser = { path = "cbcl-parser-$version" }
 EOF
     (cd "$tmp/ffi/cbcl-ffi-$version" && CARGO_TARGET_DIR="$target" cargo build)
 fi
-tarball="$tmp/cbcl-$version.tgz"
+tarball="$tmp/anuna-cbcl-$version.tgz"
 pack_sdk() (
     cd js
+    [[ $(node -p "require('./package.json').name") == @anuna/cbcl ]] || fail 'Expected scoped npm package @anuna/cbcl.'
     npm ci
     npm run build:wasm
     npm test
@@ -176,7 +177,7 @@ pack_sdk() (
     mkdir "$tmp/consumer"
     cd "$tmp/consumer"
     npm install --no-audit --no-fund "$tarball"
-    node node_modules/cbcl/examples/lunch-vote.mjs
+    node node_modules/@anuna/cbcl/examples/lunch-vote.mjs
 )
 if [[ $mode != publish-only ]]; then pack_sdk; fi
 if [[ $mode == dry-run ]]; then echo "Rehearsal passed for $tag."; exit 0; fi
@@ -213,7 +214,14 @@ if ((missing)); then
 fi
 state=$(status_of npm)
 if [[ $state == missing ]]; then
-    if [[ $mode == publish-only ]]; then pack_sdk; fi
-    npm publish "$tarball" --registry="$npm_registry"
+    if [[ $mode == publish-only ]]; then
+        # The original v0.3.0 tag predates npm's rejection of the bare name.
+        # Build its replacement SDK from the reviewed rename commit.
+        if [[ $version == 0.3.0 ]]; then
+            git checkout --quiet --detach 0cf483da33b06e242f46083ef1d9871735723bb0
+        fi
+        pack_sdk
+    fi
+    npm publish "$tarball" --access public --registry="$npm_registry"
 fi
 printf 'Released %s. https://github.com/anuna-research/cbcl-rs/releases/tag/%s\n' "$tag" "$tag"

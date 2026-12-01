@@ -21,7 +21,7 @@ features, unreleased changes, and migration notes. Start with the [lunch-vote tu
 
 ## Installation
 
-Starting with v0.3.0, install the published Rust libraries with `cargo add cbcl-core cbcl-parser`, or the JavaScript SDK with `npm i cbcl`.
+Starting with v0.3.0, install the published Rust libraries with `cargo add cbcl-core cbcl-parser`, or the JavaScript SDK with `npm i @anuna/cbcl`.
 
 ## How it works
 

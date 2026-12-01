@@ -10,4 +10,4 @@ for (const entry of Object.values(pkg.exports)) {
 const wasm = await readFile('dist/cbcl_wasm_bg.wasm');
 const provenance = JSON.parse(await readFile('dist/cbcl_wasm.provenance.json', 'utf8'));
 assert.equal(createHash('sha256').update(wasm).digest('hex'), provenance.wasmSha256);
-await import('cbcl/view');
+await import('@anuna/cbcl/view');

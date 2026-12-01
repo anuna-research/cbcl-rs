@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { parseDialect, verifyDialect } from 'cbcl';
-import { actRecord, createRuntime, makeHlc, openerText } from 'cbcl/object';
+import { parseDialect, verifyDialect } from '@anuna/cbcl';
+import { actRecord, createRuntime, makeHlc, openerText } from '@anuna/cbcl/object';
 
 const file = process.argv[2] ?? new URL('../dist/lunch-vote.cbcl', import.meta.url);
 const source = await readFile(file, 'utf8');

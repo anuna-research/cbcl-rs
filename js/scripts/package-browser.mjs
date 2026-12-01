@@ -1,8 +1,8 @@
 // Test adapter only. The SDK distributes the ViewExecutor interface; the consumer owns the VM.
 import variant from '@jitl/quickjs-singlefile-browser-release-sync';
 import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
-import { ready, installDialect } from 'cbcl';
-import { defineView, mountView } from 'cbcl/view';
+import { ready, installDialect } from '@anuna/cbcl';
+import { defineView, mountView } from '@anuna/cbcl/view';
 
 export async function checkBrowser(source) {
   let failed = false;

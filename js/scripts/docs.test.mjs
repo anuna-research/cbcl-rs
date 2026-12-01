@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import * as cbcl from 'cbcl';
-import * as object from 'cbcl/object';
-import * as view from 'cbcl/view';
+import * as cbcl from '@anuna/cbcl';
+import * as object from '@anuna/cbcl/object';
+import * as view from '@anuna/cbcl/view';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const guide = await readFile(join(root, 'js/README.md'), 'utf8');
@@ -23,8 +23,8 @@ function snippet(markdown, label, language) {
 }
 
 test('documented SDK imports and reading and state functions are public exports', () => {
-  const modules = { cbcl, 'cbcl/object': object, 'cbcl/view': view };
-  for (const [, names, entry] of guide.matchAll(/import\s*\{([^}]+)\}\s*from '(cbcl(?:\/(?:object|view))?)'/g)) {
+  const modules = { '@anuna/cbcl': cbcl, '@anuna/cbcl/object': object, '@anuna/cbcl/view': view };
+  for (const [, names, entry] of guide.matchAll(/import\s*\{([^}]+)\}\s*from '(@anuna\/cbcl(?:\/(?:object|view))?)'/g)) {
     for (const name of names.split(',').map(n => n.trim())) {
       assert.ok(Object.hasOwn(modules[entry], name), entry + ' export ' + name);
     }
@@ -39,8 +39,8 @@ test('documented SDK imports and reading and state functions are public exports'
 test('the SDK guide writes a dialect and reads it back', async t => {
   const cwd = await mkdtemp(join(tmpdir(), 'cbcl-sdk-docs-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  await mkdir(join(cwd, 'node_modules'));
-  await symlink(join(root, 'js'), join(cwd, 'node_modules/cbcl'), 'dir');
+  await mkdir(join(cwd, 'node_modules/@anuna'), { recursive: true });
+  await symlink(join(root, 'js'), join(cwd, 'node_modules/@anuna/cbcl'), 'dir');
   const output = execFileSync(process.execPath, ['--input-type=module'], {
     cwd, input: snippet(guide, 'dialect-file', 'js'), encoding: 'utf8',
   });
@@ -61,8 +61,8 @@ test('the lunch-vote tutorial produces its documented output with the edited dia
 test('generated dialect declarations type-check SDK view authors and reject invalid intents', async t => {
   const cwd = await mkdtemp(join(tmpdir(), 'cbcl-view-types-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  await mkdir(join(cwd, 'node_modules'));
-  await symlink(join(root, 'js'), join(cwd, 'node_modules/cbcl'), 'dir');
+  await mkdir(join(cwd, 'node_modules/@anuna'), { recursive: true });
+  await symlink(join(root, 'js'), join(cwd, 'node_modules/@anuna/cbcl'), 'dir');
   const source = await readFile(join(root, 'dialects/lunch-vote.cbcl'), 'utf8');
   const poll = await view.generateViewTypes(source);
   await writeFile(join(cwd, 'poll.d.mts'), poll);
@@ -74,7 +74,7 @@ test('generated dialect declarations type-check SDK view authors and reject inva
   assert.equal(colours, await view.generateViewTypes(contract.dialect));
   await writeFile(join(cwd, 'colours.d.mts'), colours);
   await writeFile(join(cwd, 'consumer.mts'), `
-    import { defineView } from 'cbcl/view';
+    import { defineView } from '@anuna/cbcl/view';
     import type { Render } from './poll.mjs';
     import type { Render as Paint } from './colours.mjs';
     declare const dialect: string;
