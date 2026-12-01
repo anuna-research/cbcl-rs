@@ -20,4 +20,4 @@ Run [[poll|Count a vote]] to see the accepted history produce a tally.
 
 ## Protocol reference
 
-Use the [state language reference](https://github.com/anuna-research/cbcl-rs/blob/main/docs/reference/state-language.md) to choose state rules and check their arguments. The [canonical encoding reference](https://github.com/anuna-research/cbcl-rs/blob/main/docs/reference/canonical-encoding.md) explains how hosts derive addresses for acts and dialects.
+Use the [[state-language|state language reference]] to choose state rules and check their arguments. The [canonical encoding reference](https://github.com/anuna-research/cbcl-rs/blob/main/docs/reference/canonical-encoding.md) explains how hosts derive addresses for acts and dialects.

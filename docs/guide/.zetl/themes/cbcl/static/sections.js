@@ -1,5 +1,5 @@
 const article = document.querySelector('main article');
-const headings = Array.from(article.querySelectorAll('h2[id]'));
+const headings = Array.from(article.querySelectorAll('h2[id], h3[id]'));
 if (headings.length > 1) {
   const contents = document.createElement('details');
   contents.className = 'contents';

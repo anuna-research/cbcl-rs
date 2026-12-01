@@ -44,6 +44,8 @@
 <a {% if page is defined and page.slug == "state-rules" %}aria-current="page" {% endif %}href="{{ root_path }}state-rules/{{ index_file }}">Choose a state rule</a>
 <a {% if page is defined and page.slug == "diagnostics" %}aria-current="page" {% endif %}href="{{ root_path }}diagnostics/{{ index_file }}">Diagnose a missing vote</a>
 <a {% if page is defined and page.slug == "cli" %}aria-current="page" {% endif %}href="{{ root_path }}cli/{{ index_file }}">Command line</a>
+<h2>Reference</h2>
+<a {% if page is defined and page.slug == "state-language" %}aria-current="page" {% endif %}href="{{ root_path }}state-language/{{ index_file }}">State language</a>
 </nav>
 <main id="content">{% block content %}{% endblock %}</main>
 </div>

@@ -1,15 +1,16 @@
 # State language for dialect authors
 
-Use `(state …)` inside a dialect's `(define …)` to declare observations of its
-accepted acts. The [ABNF](../cbcl-grammar.abnf) lists the concrete syntax, including
-protocols, roles, shapes, and all state forms. This reference explains the state
-keywords and their semantics. The parser is
-[state_parser.rs](../../crates/cbcl-parser/src/state_parser.rs); installation adds
-name, type, protocol, and lattice checks beyond parsing.
+Use a `(state …)` clause inside a dialect definition to calculate values from accepted acts.
+For example, a state field can count approvals or record the value when a chair closes a request.
+
+Start with the approval example below. Use the rule table to find the arguments for each field.
+The [grammar](https://github.com/anuna-research/cbcl-rs/blob/main/docs/cbcl-grammar.abnf) gives the syntax.
+After parsing, the installer checks names, types, protocols, and lattice rules.
+See the [state parser](https://github.com/anuna-research/cbcl-rs/blob/main/crates/cbcl-parser/src/state_parser.rs) for the implementation.
 
 ## A complete example
 
-```lisp
+```cbcl
 (define approval-count (cbcl) @author
   (:roles (chair (* reviewer)))
   (extend open (to) :from chair :to reviewer (tell to))
@@ -31,7 +32,7 @@ policy relating that roster to approvals. `sealed-approvals` reads the count in
 `close`'s causal cut. Only an accepted `close` from the declared chair role can
 freeze it. Concurrent earliest closes fault instead of electing one by arrival.
 
-Verify a complete dialect with:
+Save the example as `approval-count.cbcl` in the repository root. Run this command.
 
 ```sh
 cargo run -p cbcl-cli -- verify < approval-count.cbcl
@@ -49,7 +50,7 @@ shape type `float`, and exact decimal literals (`12.34m`) with shape type
 `decimal`. The `m` suffix is lowercase; decimal exponents are unsupported.
 `integer` and `nonnegative` remain integer-only; `number` accepts all three numeric representations.
 Counters and sums require a contract proven integer-only, including named refinements. Decimal JSON values use `{"decimal":"12.34"}` to preserve precision.
-See [numeric atoms](../../README.md#numeric-atoms) for syntax and normalization.
+See [numeric atoms](https://github.com/anuna-research/cbcl-rs/blob/main/README.md#numeric-atoms) for syntax and normalization.
 
 
 Each ordinary field is `(name (rule arguments…))`. Field names must be unique.
@@ -90,9 +91,9 @@ Map arguments are key, value, then clock where applicable.
 The retired heads `last`, `latest-per-signer`, `latest-per-key`, and
 `register-per-key` reject. Choose `initial`, a multi-value rule, or an explicit
 `lww-*` rule. Trusted-host HLC assumptions and `:replaces` behavior are explained
-in [HLC registers](../concepts/hlc-registers.md). Progress installation requires
+in [HLC registers](https://github.com/anuna-research/cbcl-rs/blob/main/docs/concepts/hlc-registers.md). Progress installation requires
 the selected verb's protocol occurrences to be causally ordered; see
-[protocol progress](../concepts/protocol-progress.md).
+[protocol progress](https://github.com/anuna-research/cbcl-rs/blob/main/docs/concepts/protocol-progress.md).
 
 ## Read guarantees and additional entries
 
@@ -104,7 +105,7 @@ for a field's read classification.
 
 ### Thresholds
 
-```lisp
+```cbcl
 (threshold name source element…)
 ```
 
@@ -145,7 +146,7 @@ when it is concurrent with the writer.
 
 ### Conditions over several sources
 
-```lisp
+```cbcl
 (approvals (count approve))
 (closed (exists close))
 (threshold ready (and (read approvals (count 2)) (read closed #t)))
@@ -171,13 +172,13 @@ A `read` contributes one condition node; an `and` contributes one plus all child
 nodes. The total must fit `max-list`, and element strings/numbers retain the
 installed scalar bounds. The schema marks the Boolean threshold with `of: bool`
 and a recursive `condition` tree of `read` or `and` nodes. See
-[[SPEC-038-lvar-state-kernel#CON-3805]]. Native condition execution is implemented;
+[CON-3805](https://github.com/anuna-research/cbcl-rs/blob/main/specs/SPEC-038-lvar-state-kernel.md#con-3805-authored-product-threshold-conditions). Native condition execution is implemented;
 the extended Lean model, live oracle coverage and full v0.4 proof acceptance
 remain in progress.
 
 ### Freezes
 
-```lisp
+```cbcl
 (freeze source verb)             ; default policy: supersede
 (freeze source verb supersede)
 (freeze source verb fault)
@@ -206,7 +207,7 @@ produce a healthy exact read.
 
 ### Domains
 
-```lisp
+```cbcl
 (allowed (initial open :targets))
 (domain approve :target allowed)
 ```
@@ -228,7 +229,7 @@ three submaps. Supported deeper paths are:
 |---|---|---|
 | `dialect` | `name`, `address`, `body-address`, `author` | Installed identity metadata. |
 | `dialect` | `roles` or `roles role-name` | Declared roles and their singleton/indexed cardinality. |
-| `dialect` | `bounds` or `bounds max-fields|max-list|max-number|max-string` | Installed state bounds; choose one bound name as a path segment. |
+| `dialect` | `bounds` or `bounds max-fields`, `bounds max-list`, `bounds max-number`, or `bounds max-string` | Installed state bounds; choose one bound name as a path segment. |
 | `thread` | `id`, `root`, `initiator`, `opener` | Sealed thread identity and the accepted opener address when available. |
 | `thread` | `roles` or `roles role-name` | Authenticated sealed account rosters. |
 | `observation` | `accepted-count`, `frontier` | Current accepted-history size and unreferenced accepted addresses. |
@@ -245,7 +246,7 @@ no built-in quorum formula, authorization override, clock, or mutable host state
 
 The author supplies finite data tables, not executable merge code:
 
-```lisp
+```cbcl
 (lattice phase
   (elements empty ready conflict)
   (bottom empty)
@@ -295,9 +296,9 @@ duplicate options reject installation.
 | `(certification quorum-budget (validators key…) (faults f))` | Explicit certificate-runtime profile. |
 
 Collective and quorum-budget profiles need the certificate runtime; plain `fold`
-does not establish their finality. See [bounded counters](../concepts/bounded-counter.md),
-[example coin](../concepts/example-coin.md), and the
-[quorum runtime reference](quorum-runtime.md) for authority, message fields,
+does not establish their finality. See [bounded counters](https://github.com/anuna-research/cbcl-rs/blob/main/docs/concepts/bounded-counter.md),
+[example coin](https://github.com/anuna-research/cbcl-rs/blob/main/docs/concepts/example-coin.md), and the
+[quorum runtime reference](https://github.com/anuna-research/cbcl-rs/blob/main/docs/reference/quorum-runtime.md) for authority, message fields,
 certification, and recovery contracts.
 
 The separate dialect clause `(:state-bounds (max-string n) (max-list n)
@@ -328,29 +329,29 @@ revalidate admission and observations; changed hashes can affect address-based
 tie-breaking. Authors must authenticate and sign replacement records. Historical
 signed records remain immutable; this is an explicit migration to a new history.
 
-The checked-in [migration manifest](../../test-vectors/state-role-root-migration.json)
+The checked-in [migration manifest](https://github.com/anuna-research/cbcl-rs/blob/main/test-vectors/state-role-root-migration.json)
 records every old/new address for the affected unsigned conformance fixtures.
-The [original snapshot](../../test-vectors/state-pre-lvar-bytes.json) retains all
+The [original snapshot](https://github.com/anuna-research/cbcl-rs/blob/main/test-vectors/state-pre-lvar-bytes.json) retains all
 original inputs and literal state bytes. The corpus checks the unaffected
 histories unchanged and checks the reissued histories against declared mappings,
 original admission verdicts and exact original state bytes. To reproduce only
 the approved fixture migration, run
 `cargo test -p cbcl-parser --test state_corpus write_role_root_migration -- --ignored --exact`
 and review the manifest and three changed vectors before committing.
-See [[SPEC-038-lvar-state-kernel#ADR-3807]].
+See [ADR-3807](https://github.com/anuna-research/cbcl-rs/blob/main/specs/SPEC-038-lvar-state-kernel.md#adr-3807-sealed-role-root-identity-migration).
 
 ## Contracts and implementation status
 
-[SPEC-019](../../specs/SPEC-019-state-rules.md) defines the base state contract;
-[SPEC-035 register semantics](../../specs/SPEC-035-register-semantics.md) covers HLC registers;
-[SPEC-038](../../specs/SPEC-038-lvar-state-kernel.md) specifies the Causal Lattice Observation Kernel (CLOK).
+[SPEC-019](https://github.com/anuna-research/cbcl-rs/blob/main/specs/SPEC-019-state-rules.md) defines the base state contract;
+[SPEC-035 register semantics](https://github.com/anuna-research/cbcl-rs/blob/main/specs/SPEC-035-register-semantics.md) covers HLC registers;
+[SPEC-038](https://github.com/anuna-research/cbcl-rs/blob/main/specs/SPEC-038-lvar-state-kernel.md) specifies the Causal Lattice Observation Kernel (CLOK).
 SPEC-038 v0.4 remains draft. Native sealed-root identity and its explicit fixture
 migration are implemented and under verification;
-[authored product reads](../../bugs/BUG-012-product-read-composition-has-no-authored-contract.md)
+[authored product reads](https://github.com/anuna-research/cbcl-rs/blob/main/bugs/BUG-012-product-read-composition-has-no-authored-contract.md)
 have native implementation under verification; extended condition proofs and
 oracle coverage remain pending. The typed authored agreement
 proof for the prior single-source inventory is complete, with native extraction and identity premises stated in the
-[Lean proof status](../../lean-cbcl/README.md#causal-lattice-observation-kernel-clok).
+[Lean proof status](https://github.com/anuna-research/cbcl-rs/blob/main/lean-cbcl/README.md#causal-lattice-observation-kernel-clok).
 
 State-bearing messages must use each data keyword once. Repeated data keywords
 are rejected during state-shape validation, including repetitions with equal

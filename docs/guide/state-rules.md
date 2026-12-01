@@ -27,4 +27,4 @@ Two receivers can have the same tally now. A later vote can change that tally. A
 
 If a result must refer to a closing act, add a closing step to the protocol. Check the freeze rule for the effect of concurrent closing acts.
 
-For rule signatures, thresholds, freezes and bounded resources, consult the [state language reference](https://github.com/anuna-research/cbcl-rs/blob/main/docs/reference/state-language.md).
+For rule signatures, thresholds, freezes and bounded resources, consult the [[state-language|state language reference]].
