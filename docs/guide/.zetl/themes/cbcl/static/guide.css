@@ -20,7 +20,7 @@ main h2 { margin: 2.4rem 0 .75rem }
 .cards a { border: 1px solid #b6cabe; border-top: 3px solid #167455; padding: 1.25rem; background: white; text-decoration: none }
 .cards span { display: block; color: #385047; margin-top: .5rem }
 code { font-family: ui-monospace, monospace; overflow-wrap: anywhere }
-pre { overflow-x: auto; padding: 1rem; border-radius: .4rem; background: #132e28; color: #effaf3; line-height: 1.5 }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: auto; padding: 1rem; border-radius: .4rem; background: #132e28; color: #effaf3; line-height: 1.5 }
 @media (max-width: 700px) {
   .layout { display: block; padding-top: 1rem }
   nav { border: 0; border-bottom: 1px solid #cfdad1; padding-bottom: .75rem; margin-bottom: 2rem }

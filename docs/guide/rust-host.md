@@ -2,9 +2,9 @@
 
 This Rust receiver gets a vote before it gets the proposal. It checks each act. It calculates the tally after it accepts both acts.
 
-Start in the Cargo project from [[rust|Install a dialect in Rust]]. Save [[dialects|the poll dialect]] as `lunch-vote.cbcl` beside `Cargo.toml`. Run `cargo add serde_json@1` to read verdicts and state by field. Put these two blocks in `src/main.rs`.
+Start in the Cargo project from [[rust|Install a dialect in Rust]]. Save [[dialects|the poll dialect]] as `lunch-vote.cbcl` beside `Cargo.toml`. Run `cargo add serde_json@1` to read verdicts and state by field. Copy the complete receiver into `src/main.rs`.
 
-## Build the sender’s intent
+## Complete receiver
 
 ```rust
 use cbcl_parser::state_exports::{admit_str, fold_str, intend_str};
@@ -21,15 +21,7 @@ fn main() -> Result<(), String> {
             (:choice "Sushi" :clock "hlc-0000000000000001-00000000"))"#
     ))?;
     let bob = format!("(@bob {vote})");
-```
 
-Each record contains the authenticated signer and the complete message. The sender has the opener. It can make a vote that refers to the opener.
-
-The example uses fixed text and canonical output to construct frames. For application input, construct S-expression values. Use `cbcl_core::serializer::serialize` to keep the correct types and quotation marks.
-
-## Admit at the receiver
-
-```rust
     let admit = |accepted: &str, candidate: &str| -> Result<String, String> {
         let frame = format!("(admit {dialect} friday {accepted} {candidate})");
         let json = admit_str(&frame)?;
@@ -46,6 +38,14 @@ The example uses fixed text and canonical output to construct frames. For applic
     Ok(())
 }
 ```
+
+## Build the sender’s intent
+
+Each record contains the authenticated signer and the complete message. The sender has the opener. It can make a vote that refers to the opener.
+
+The example uses fixed text and canonical output to construct frames. For application input, construct S-expression values. Use `cbcl_core::serializer::serialize` to keep the correct types and quotation marks.
+
+## Admit at the receiver
 
 Run `cargo run`. The three assertions check delivery order and the program prints `{"Sushi":1}`. The first verdict told the receiver to keep the candidate while waiting for its predecessor. Once Alice’s opener was accepted, the receiver could retry exactly the same vote text.
 
