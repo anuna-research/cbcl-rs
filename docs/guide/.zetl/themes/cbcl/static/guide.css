@@ -75,8 +75,25 @@ main article pre::before { content: ""; float: right; width: 2.5rem; height: 2.2
 .copy-snippet:focus-visible { outline: 2px solid #b3680f; outline-offset: 2px }
 .snippet-frame [role="status"] { position: absolute; right: 52px; top: 1px; color: #effaf3; font-size: .72rem; line-height: 1.2 }
 .clipboard-source { position: fixed; left: -10000px; top: 0 }
-.release-picker { margin-right: auto; padding: .3rem; font: inherit; color: #d8e8de; background: #122e28; border: 1px solid #789489; border-radius: .3rem }
-.release-link { margin-right: auto; text-decoration: underline; text-underline-offset: .2em }
+.release-picker {
+  appearance: none;
+  cursor: pointer;
+  padding: .4rem 1.8rem .4rem .7rem;
+  border: 0;
+  border-radius: .4rem;
+  font: 600 .875rem/1.4 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #d8e8de;
+  background: #224239 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23bed5c7' stroke-width='1.5'/%3E%3C/svg%3E") right .65rem center / .7rem no-repeat;
+}
+header .release-picker { margin-right: auto }
+.release-picker:hover { background-color: #315649 }
+.release-picker:focus-visible { outline: 2px solid #c07516; outline-offset: 3px }
+@media (forced-colors: active) {
+  .release-picker { appearance: auto; background-image: none; border: 1px solid ButtonText }
+}
+.release-catalog { max-width: 76rem; margin: auto; padding: 3rem 5vw }
+.release-catalog h1 { font-size: clamp(2rem, 4vw, 3rem) }
 .token.symbol { color: #e0eadc }
 .inline-cbcl { background: #eef3ed; border-radius: .2em; padding: 0 }
 .inline-cbcl .token { color: #294d43 }
@@ -93,6 +110,7 @@ header .compact-label { display: none }
   header strong { margin: 0 }
   header .compact-label { display: inline }
   header .wide-label, #search-shortcut { display: none }
+  header .release-picker { min-height: 44px }
   #open-search { min-height: 44px; padding-inline: .75rem }
 }
 

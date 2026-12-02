@@ -175,4 +175,7 @@ links = "".join(f'<li><a href="../{v}/index.html">{v}</a>'
 (catalog / "index.html").write_text(
     '<!doctype html><html lang="en"><meta charset="utf-8"><title>CBCL versions</title>'
     '<meta name="description" content="Browse CBCL documentation by release.">'
-    f'<h1>CBCL documentation versions</h1>{version_picker("../")}<noscript><ul>{links}</ul></noscript></html>\n')
+    '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    f'<link rel="stylesheet" href="../{latest}/_static/guide.css">'
+    f'<header><a href="../{latest}/index.html"><strong>CBCL</strong> / Documentation</a></header>'
+    f'<main class="release-catalog"><h1>Documentation versions</h1>{version_picker("../")}<noscript><ul>{links}</ul></noscript></main></html>\n')
