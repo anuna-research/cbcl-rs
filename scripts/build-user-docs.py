@@ -1,4 +1,5 @@
 """Build one release of the guide and refresh the static release catalog."""
+import hashlib
 import html
 import json
 import os
@@ -18,6 +19,24 @@ if not re.fullmatch(pattern, tag):
     sys.exit("Expected a stable CBCL release number")
 if f'[workspace.package]\nversion = "{version}"' not in Path("Cargo.toml").read_text():
     sys.exit("The Rust and JavaScript release numbers differ")
+
+def version_highlighting_assets(build):
+    assets = ("guide.css", "vendor/prism.js", "cbcl.js")
+    revisions = {}
+    for name in assets:
+        asset = build / "_static" / name
+        digest = hashlib.sha256(asset.read_bytes()).hexdigest()[:16]
+        revisions[f'_static/{name}"'] = f'_static/{name}?v={digest}"'
+
+    for page in build.rglob("*.html"):
+        source = page.read_text()
+        updated = source
+        for original, versioned in revisions.items():
+            updated = updated.replace(original, versioned)
+        if updated != source:
+            page.write_text(updated)
+            page.with_suffix(".html.br").unlink(missing_ok=True)
+
 
 def add_section_links(page):
     # Use zetl's rendered heading IDs, including its handling of duplicate titles.
@@ -94,6 +113,7 @@ with tempfile.TemporaryDirectory(dir=site) as tmp:
         env["NO_COLOR"] = "true"
     subprocess.run(["zetl", "-d", "docs/guide", "build", "--theme", "cbcl",
                     "-o", str(build)], check=True, env=env)
+    version_highlighting_assets(build)
     write_llms_index(build)
     for page in build.glob("*/index.html"):
         add_section_links(page)
