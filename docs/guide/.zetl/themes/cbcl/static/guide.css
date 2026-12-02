@@ -75,23 +75,18 @@ main article pre::before { content: ""; float: right; width: 2.5rem; height: 2.2
 .copy-snippet:focus-visible { outline: 2px solid #b3680f; outline-offset: 2px }
 .snippet-frame [role="status"] { position: absolute; right: 52px; top: 1px; color: #effaf3; font-size: .72rem; line-height: 1.2 }
 .clipboard-source { position: fixed; left: -10000px; top: 0 }
-.release-picker {
-  appearance: none;
-  cursor: pointer;
-  padding: .4rem 1.8rem .4rem .7rem;
-  border: 0;
-  border-radius: .4rem;
-  font: 600 .875rem/1.4 system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-  color: #d8e8de;
-  background: #224239 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23bed5c7' stroke-width='1.5'/%3E%3C/svg%3E") right .65rem center / .7rem no-repeat;
-}
-header .release-picker { margin-right: auto }
-.release-picker:hover { background-color: #315649 }
-.release-picker:focus-visible { outline: 2px solid #c07516; outline-offset: 3px }
-@media (forced-colors: active) {
-  .release-picker { appearance: auto; background-image: none; border: 1px solid ButtonText }
-}
+.release-menu { position: relative; width: fit-content; color: #365c4d }
+header .release-menu { margin-right: auto; color: #c4d8cb }
+.release-menu summary { display: flex; align-items: center; gap: .45rem; min-height: 2rem; cursor: pointer; font-size: .875rem; list-style: none }
+.release-menu summary::-webkit-details-marker { display: none }
+.release-menu summary::after { content: ""; width: .35rem; height: .35rem; border: solid currentColor; border-width: 0 1px 1px 0; transform: translateY(-.1rem) rotate(45deg) }
+.release-menu[open] summary::after { transform: translateY(.1rem) rotate(225deg) }
+.release-menu summary:hover { text-decoration: underline; text-underline-offset: .22em }
+.release-menu summary:focus-visible { outline: 2px solid #c07516; outline-offset: 3px }
+.release-menu ul { position: absolute; z-index: 2; top: 100%; left: 0; min-width: 8rem; margin: .2rem 0 0; padding: .3rem; list-style: none; background: #fbfcfa; border: 1px solid #cfdad1; border-radius: .45rem; box-shadow: 0 .3rem 1rem #122e2819 }
+.release-menu li a { display: flex; align-items: center; justify-content: space-between; padding: .35rem .6rem; color: #244736; text-decoration: none; border-radius: .25rem }
+.release-menu li a:hover, .release-menu li a:focus-visible { background: #e4efe8 }
+.release-menu [aria-current]::after { content: "✓" }
 .release-catalog { max-width: 76rem; margin: auto; padding: 3rem 5vw }
 .release-catalog h1 { font-size: clamp(2rem, 4vw, 3rem) }
 .token.symbol { color: #e0eadc }
@@ -110,7 +105,7 @@ header .compact-label { display: none }
   header strong { margin: 0 }
   header .compact-label { display: inline }
   header .wide-label, #search-shortcut { display: none }
-  header .release-picker { min-height: 44px }
+  header .release-menu summary { min-height: 44px }
   #open-search { min-height: 44px; padding-inline: .75rem }
 }
 
