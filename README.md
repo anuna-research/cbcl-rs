@@ -19,6 +19,8 @@ These guarantees concern observable interactions. They do not establish that an 
 CBCL is in pre-1.0 development. See the [changelog](CHANGELOG.md) for released
 features, unreleased changes, and migration notes. Start with the [JavaScript quickstart](docs/guide/javascript.md) or [Rust quickstart](docs/guide/rust.md), then [count a vote](docs/guide/poll.md). The [documentation guide](docs/README.md) includes the full reference and local site build instructions.
 
+[Read the CBCL user guide](https://cbcl-docs.anuna.io/)
+
 ## Installation
 
 ### JavaScript SDK
