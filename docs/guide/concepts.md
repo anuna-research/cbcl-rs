@@ -1,8 +1,14 @@
 # What is CBCL?
 
-Common Business Communication Language (CBCL) lets participants define the rules for a conversation. Each participant can check messages against the same rules.
+The Common Business Communication Language (CBCL) is a language for agents to define, teach, and create distributed stateful objects at runtime within open, adversarial networks, without the requirement of a central authority or agreement upon the global order of messages.
 
-For example, a buyer sends two purchase requests. A supplier sends the message “I approve.” Which request did the supplier approve? In a CBCL protocol, each approval can have a mandatory reference to its request. It can also specify who can approve a request and how to count the approvals.
+Friday’s lunch poll is one such object. Alice sends Bob a definition, called a *dialect*, that describes how a poll works. It says how to propose choices, cast a vote, change a ballot, and calculate the tally. Bob’s software already understands CBCL. It can check the definition and decide whether to adopt it, even if it has never encountered this kind of poll before.
+
+Alice opens Friday’s poll with two choices, Sushi and Pizza. Bob votes for Sushi, then changes his vote to Pizza. Each vote identifies the proposal it belongs to. Bob’s revision also identifies the ballot it replaces. If a participant receives the revision first, they can hold it pending until the earlier ballot arrives. Once Alice and Bob have accepted the same messages, both calculate the same tally: one vote for Pizza.
+
+The participants can run different software and may have conflicting interests. Each can authenticate the signer, check a message against the shared rules and the history it cites, and calculate the result independently. Alice can teach Bob how to run the poll without becoming the authority he must trust to count it.
+
+[Read the paper, *A Language for Composing Multi-Agent Protocols*](https://arxiv.org/pdf/2612.00741) · [[quick-start|Run the lunch poll]]
 
 ## How participants share the rules
 
