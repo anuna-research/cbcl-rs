@@ -151,10 +151,28 @@ for page in (site / latest).rglob("index.html"):
 
 catalog = site / "versions"
 catalog.mkdir(exist_ok=True)
-(catalog / "releases.js").write_text("window.cbclGuideReleases = " + json.dumps(versions) + ";\n")
+def version_picker(prefix, current=None):
+    options = [] if current else ['<option selected disabled>Choose a version</option>']
+    for release in versions:
+        selected = " selected" if release == current else ""
+        options.append(f'<option value="{prefix}{release}/index.html"{selected}>{release}</option>')
+    return ('<select class="release-picker" aria-label="Documentation version" '
+            'onchange="location.assign(this.value)">' + "".join(options) + "</select>")
+
+
+for release in versions:
+    for page in (site / release).rglob("*.html"):
+        prefix = "../" * len(page.relative_to(site).parts[:-1])
+        source = page.read_text()
+        updated = re.sub(r'<select class="release-picker".*?</select>', version_picker(prefix, release),
+                         source, flags=re.DOTALL)
+        if updated != source:
+            page.write_text(updated)
+            page.with_suffix(".html.br").unlink(missing_ok=True)
+
 links = "".join(f'<li><a href="../{v}/index.html">{v}</a>'
                 f'{" (latest)" if v == latest else ""}</li>' for v in versions)
 (catalog / "index.html").write_text(
     '<!doctype html><html lang="en"><meta charset="utf-8"><title>CBCL versions</title>'
     '<meta name="description" content="Browse CBCL documentation by release.">'
-    f'<h1>CBCL documentation versions</h1><ul>{links}</ul></html>\n')
+    f'<h1>CBCL documentation versions</h1>{version_picker("../")}<noscript><ul>{links}</ul></noscript></html>\n')
