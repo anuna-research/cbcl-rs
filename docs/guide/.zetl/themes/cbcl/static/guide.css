@@ -135,3 +135,5 @@ header .compact-label { display: none }
   border-left: 1px solid #50836a;
   content: "";
 }
+
+.release-notice { padding: .65rem .9rem; border-left: 3px solid #a66a1a; background: #faf3e5; color: #48371c; font-size: .9rem }
