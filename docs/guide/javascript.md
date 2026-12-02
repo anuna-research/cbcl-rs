@@ -26,11 +26,37 @@ console.log(parseDialect(installed.dialect).name);
 
 The program prints `greeting`. The parameter `who` identifies the recipient of the expanded message.
 
-Change the verb name from `greet` to `tell`. Run the program again. The installer rejects the definition because the core language defines `tell`.
+Replace the entire `extend` clause with `(extend tell (who) (ask who "hello"))` and run the program again. The installer reports R3 because the core language already defines `tell`.
 
 ## Use the SDK in a browser
 
-Import `ready` from the same package. Call `await ready()` before the first synchronous verifier call. The package includes the WebAssembly verifier.
+Save this page as `index.html` beside `package.json`. The import map resolves the installed package, and `ready()` loads its WebAssembly verifier.
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<title>CBCL greeting</title>
+<output id="result"></output>
+<script type="importmap">
+  {"imports": {"@anuna/cbcl": "./node_modules/@anuna/cbcl/dist/index.js"}}
+</script>
+<script type="module">
+  import { ready, installDialect, parseDialect } from '@anuna/cbcl';
+
+  await ready();
+  const source = '(define greeting () @alice (extend greet (who) (tell who "hello")))';
+  const installed = installDialect(source);
+  document.querySelector('#result').textContent = parseDialect(installed.dialect).name;
+</script>
+```
+
+With Python 3 installed, serve the project directory locally.
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Open `http://127.0.0.1:8000/`. The page displays `greeting`.
 
 Use the main package to parse and install dialects. Use `@anuna/cbcl/object` for contracts and thread state. Use `@anuna/cbcl/view` for presentations.
 

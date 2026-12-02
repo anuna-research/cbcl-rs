@@ -28,7 +28,7 @@ fn main() {
 }
 ```
 
-Run `cargo run`. The program prints `Installed greeting`. Change the verb name from `greet` to `tell`. Run the program again. The parser can read the definition. The installer rejects it because the core language defines `tell`.
+Run `cargo run`. The program prints `Installed greeting`. Replace the entire `extend` clause with `(extend tell (who) (ask who "hello"))` and run the program again. The installer reports R3 because the core language already defines `tell`.
 
 ## Handle application input
 

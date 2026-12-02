@@ -42,6 +42,6 @@ The first two state fields read the opener. The domain rule uses its options as 
 
 If Bob changes his vote, a count of vote messages includes two votes for Bob. The ballots map selects a current value for each authenticated signer. The histogram counts values in that map. Define ballots before tally because derived fields refer to earlier fields.
 
-Use this file in [[js-host|a JavaScript host]] or [[rust-host|a Rust host]]. For a different state model, see [[state-rules|Select a state rule]].
+Restore `(max-list 24)` so the opener can carry both lunch options. Use this file in [[js-host|a JavaScript host]] or [[rust-host|a Rust host]]. For a different state model, see [[state-rules|Select a state rule]].
 
 For all definition clauses, see the [[language|CBCL language reference]]. For complete definitions with commentary, see [[examples|Annotated dialects]].

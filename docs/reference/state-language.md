@@ -36,10 +36,10 @@ The `approvals` field counts accepted approval acts. One reviewer can send three
 
 The `sealed-approvals` field counts the acts in the causal history of the closing act. Only the chair can send the closing act. If two earliest closing acts are concurrent, the field gives a fault.
 
-Save the example as `approval-count.cbcl` in the repository root. Run this command.
+Save the example as `approval-count.cbcl` in your project directory. Install [[cli|the command-line toolkit]], then run this command from that directory.
 
 ```sh
-cargo run -p cbcl-cli -- verify < approval-count.cbcl
+cbcl-cli verify < approval-count.cbcl
 ```
 
 ## Names, arguments, and installation

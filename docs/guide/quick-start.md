@@ -33,7 +33,7 @@ The proposal gives two choices, Sushi and Pizza. Bob votes for Sushi. He then tr
 
 ## Rust: install a dialect
 
-Use Rust 1.75.0 or later and Cargo. Check your Rust version.
+This walkthrough was tested with Rust and Cargo 1.95.0. Check your Rust version.
 
 ```sh
 rustc --version
