@@ -56,7 +56,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 #search-query { flex: 1; min-width: 0; padding: .3rem; background: transparent; color: inherit; border: 0; font: inherit }
 #search-query:focus-visible { outline: 2px solid #397c62; outline-offset: 2px; border-radius: .2rem }
 #search-status { margin: .8rem 1.2rem; font-size: .875rem; color: #495f54 }
-#search-results { overflow-y: auto; margin: 0; padding: 0 .55rem .55rem; list-style: none }
+#search-results { overflow-y: auto; margin: 0; padding: .55rem; scroll-padding-block: .55rem; list-style: none }
 #search-results:empty { display: none }
 #search-results a { display: block; padding: .55rem .7rem; border-radius: .4rem; text-decoration: none }
 #search-results a:hover, #search-results a:focus-visible { background: #e4efe8 }
