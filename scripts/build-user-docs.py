@@ -151,6 +151,7 @@ for page in (site / latest).rglob("index.html"):
 
 catalog = site / "versions"
 catalog.mkdir(exist_ok=True)
+(catalog / "releases.js").write_text("window.cbclGuideReleases = " + json.dumps(versions) + ";\n")
 links = "".join(f'<li><a href="../{v}/index.html">{v}</a>'
                 f'{" (latest)" if v == latest else ""}</li>' for v in versions)
 (catalog / "index.html").write_text(
