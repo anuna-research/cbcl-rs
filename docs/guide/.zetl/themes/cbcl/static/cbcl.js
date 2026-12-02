@@ -1,3 +1,13 @@
+// Import maps contain JSON even though their enclosing element is a script.
+Prism.languages.insertBefore('markup', 'script', {
+  'import-map': {
+    pattern: /(<script\s+type=["']importmap["']\s*>)[\s\S]+?(?=<\/script>)/i,
+    lookbehind: true,
+    greedy: true,
+    inside: Prism.languages.json
+  }
+});
+
 // Atom boundaries follow the CBCL reader. In particular, +1.0 and -.5 are symbols.
 const cbclSymbol = /(?:[A-Za-z_./!?+*<>=@][A-Za-z0-9_./!?+*<>=@-]*|-(?:[A-Za-z_./!?+*<>=@-][A-Za-z0-9_./!?+*<>=@-]*)?)/;
 Prism.languages.cbcl = {
@@ -36,7 +46,7 @@ for (const code of document.querySelectorAll('article :not(pre) > code:not([clas
 
 // Preserve host-language quotes and delimiters when a string contains a CBCL frame.
 Prism.hooks.add('after-highlight', ({ element, language }) => {
-  if (!['js', 'javascript', 'rust', 'bash', 'sh'].includes(language)) return;
+  if (!['js', 'javascript', 'rust', 'bash', 'sh', 'html', 'markup'].includes(language)) return;
   for (const token of element.querySelectorAll('.token.string, .token.raw-string')) {
     const text = token.textContent;
     const start = text.indexOf('(');

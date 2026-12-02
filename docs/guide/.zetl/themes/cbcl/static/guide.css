@@ -35,11 +35,11 @@ nav a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-
 
 /* Syntax colours on the code block's dark green background. */
 .token.comment, .token.prolog { color: #b1c3bb; font-style: italic }
-.token.keyword, .token.builtin, .token.boolean { color: #dfbcff }
+.token.doctype, .token.tag, .token.keyword, .token.builtin, .token.boolean { color: #dfbcff }
 .token.function, .token.function-name, .token.macro { color: #98d5ff }
-.token.string, .token.char, .token.regex { color: #afe8ac }
+.token.attr-value, .token.string, .token.char, .token.regex { color: #afe8ac }
 .token.number, .token.constant, .token.variable { color: #ffca8e }
-.token.class-name, .token.namespace, .token.property { color: #80e4d5 }
+.token.attr-name, .token.class-name, .token.namespace, .token.property { color: #80e4d5 }
 .token.operator, .token.punctuation { color: #c7d6d0 }
 article table { display: block; overflow-x: auto; border-collapse: collapse; margin: 1.25rem 0 }
 article th, article td { text-align: left; vertical-align: top; padding: .65rem .8rem; border-bottom: 1px solid #cfdad1 }

@@ -1,6 +1,6 @@
 # What is CBCL?
 
-The Common Business Communication Language (CBCL) is a language for agents to define, teach, and create distributed stateful objects at runtime within open, adversarial networks, without the requirement of a central authority or agreement upon the global order of messages.
+The Common Business Communication Language (CBCL) is a protocol language for defining and sharing new protocols. Agents can teach one another these protocols and use them to create distributed stateful objects at runtime. In an open network where participants may act against one another, each can check messages independently, without a central authority or agreement on a global message order.
 
 Friday’s lunch poll is one such object. Alice sends Bob a definition, called a *dialect*, that describes how a poll works. It says how to propose choices, cast a vote, change a ballot, and calculate the tally. Bob’s software already understands CBCL. It can check the definition and decide whether to adopt it, even if it has never encountered this kind of poll before.
 
