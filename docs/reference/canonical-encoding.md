@@ -32,7 +32,7 @@ For binary64, collapse both signed zeroes to `0.0`. Choose the closest shortest 
 
 The following layout describes an **internal typed S-expression**. Literal heads are symbols, quoted fields are strings, and an ellipsis stands for zero or more children. Build the seven required segments in this order after the head and name (the profile through examples):
 
-```text
+```cbcl
 (dialect "name"
   (type-profile "cbcl-flat-v1-unicode16")
   (types (local-name type-expression) ...)
