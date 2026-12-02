@@ -52,6 +52,24 @@ queryInput.addEventListener('input', searchGuide);
 queryInput.addEventListener('keydown', event => {
   if (event.key === 'Enter') resultsList.querySelector('a')?.click();
 });
+guideDialog.addEventListener('keydown', event => {
+  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  const down = event.key === 'ArrowDown';
+  let next;
+  if (event.target === queryInput) {
+    if (!down) return;
+    next = resultsList.querySelector('a');
+  } else if (resultsList.contains(event.target)) {
+    const item = event.target.closest('li');
+    const sibling = down ? item.nextElementSibling : item.previousElementSibling;
+    next = sibling?.querySelector('a') || (down ? event.target : queryInput);
+  }
+  if (next) {
+    event.preventDefault();
+    next.focus();
+  }
+});
 document.addEventListener('keydown', event => {
   if (guideDialog.open && event.key === 'Escape') {
     event.preventDefault();
