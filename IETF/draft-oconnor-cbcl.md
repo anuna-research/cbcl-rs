@@ -1323,12 +1323,58 @@ these tables alone do not establish that premise.
 
 ## State Rules {#state}
 
-A dialect MAY declare a `state` clause naming the fields of an instance's state
-and, for each, one rule from a closed vocabulary that says how accepted
-messages of a given performative move the field. An *instance* is one thread;
-its *opener* is the one performative whose predecessor is `begin`. The state of
-an instance is a function of the set of accepted messages of its thread and of
-nothing else.
+A dialect MAY declare a `state` clause. Each named field answers a question
+about one instance of the protocol (one thread). The opener is the
+performative whose predecessor is `begin`. Three operations give the clause
+its meaning:
+
+1. At installation, the receiver checks that the rules refer to declared
+   performatives and compatible fields (R7).
+2. At admission, the receiver checks an authenticated act against the
+   protocol, shapes, and causal evidence. The accepted history retains the
+   act even if its data falls outside a declared domain.
+3. To read the state, the receiver applies the installed rules to the set of
+   accepted acts. Each act has an identity, so receiving the same act twice
+   contributes it only once. Different fields can use the same history.
+
+In the lunch poll ({{state-poll-example}}), the history contains four vote
+acts. Three name eligible choices. Two of those are votes by Bo. A count of
+eligible vote acts would give three, while the declared ballot map has two
+entries, one for Bo and one for Dan. Its histogram gives one vote for Sushi
+and one for Pizza. A later eligible vote can change that tally.
+
+### Choosing a field rule
+
+| Question about the accepted history | Rule and result |
+|---|---|
+| What did the opener specify? | `initial` reads a field of the opener. |
+| Did an act occur, and how often? | `exists` tests for an eligible act. `count` counts distinct eligible act addresses. |
+| Which values appeared, and who supplied them? | `set-union` collects distinct values. `events` retains each act's identity, signer, and value. |
+| Which edits survive? | `values` retains concurrent values. `values-per-key` groups them by key. An observed removal in `observed-set` cites the additions it removes. |
+| Which single value should a reader see? | The `lww-*` rules select a value for the register, for each signer, or for each key using the ordering below. |
+| What total follows from the evidence? | `counter` subtracts decrements from increments. `histogram` counts values and `sum` totals integers in a previously declared map field. |
+| How far has this thread advanced? | `progress` reports the greatest established occurrence rank of a performative in the protocol. |
+| Which metadata is available here? | `context` exposes the installed dialect, sealed thread, or current observation, according to its path. |
+| How do application-specific contributions combine? | `lift` maps eligible acts to elements of a declared finite lattice and combines them with its join table. |
+
+### Reading a threshold or a frozen field
+
+A threshold asks whether evidence has established one of its declared
+alternatives. The read is pending until an alternative is established or a
+fault is found. Once reached, an answer cannot change to a different
+successful answer. Later inconsistent evidence can produce a fault. A
+condition using `and` requires every constituent read to succeed.
+
+A freeze answers a different question: what was the field's value at a
+particular closing act? The closing performative has an explicit sender
+role. The earliest accepted closing act selects its causal history,
+including the closing act itself. Before it arrives the field is a current
+observation. Concurrent earliest closing acts fault. With the default
+`supersede` policy, the receiver records and excludes contributions outside
+the cut. With the `fault` policy, those contributions produce a fault.
+Other valid acts can still enter the thread after a freeze.
+
+### State declaration syntax
 
 ~~~ abnf
 state-clause = list-open %s"state" ws state-entry *( ws state-entry ) list-close
