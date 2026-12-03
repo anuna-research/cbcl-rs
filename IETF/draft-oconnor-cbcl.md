@@ -2697,6 +2697,31 @@ Resource-limited message:
 
 --- back
 
+# Interoperability Test Vectors {#test-vectors}
+
+Each object in the JSON array represents one test. Decode its strings before
+passing the input to the S-expression reader. For a valid input, compare
+the canonical octets from {{canonical-form}} with the lowercase hexadecimal
+value in `hex`. The two strings containing accented letters use different
+Unicode sequences. For a message with an `address` field, also compare the
+structured message address computed under {{content-addressing}}. An input
+marked `reject` fails S-expression recognition.
+
+~~~
+[
+{"input":"1","hex":"323a4e31"},
+{"input":"1.0","hex":"343a46312e30"},
+{"input":"1.00m","hex":"323a4431"},
+{"input":"\"\u00e9\"","hex":"333a51c3a9"},
+{"input":"\"e\u0301\"","hex":"343a5165cc81"},
+{"input":"(tell \"hi\")","hex":"28353a5374656c6c333a51686929",
+ "address":
+"f122051ab48a6af30fb4e0023222c4bc90d788c0748a34faac9b7609eaaf844ad7a05"},
+{"input":"1e","reject":true},
+{"input":"1e2m","reject":true}
+]
+~~~
+
 # Acknowledgments
 {:numbered="false"}
 
