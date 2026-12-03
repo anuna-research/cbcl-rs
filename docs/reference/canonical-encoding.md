@@ -73,6 +73,7 @@ Bounded-counter option order is floor, ceiling if present, certification if emit
 
 Start with the following authored dialect. To issue it under its self-address, first project it with the name set to the empty string. The empty name still occupies a string atom.
 
+<!-- runnable: canonical-dialect -->
 ```cbcl
 (define demo (cbcl) @alice (extend ping (x) (tell x)))
 ```
