@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>A protocol language for defining and sharing new protocols</h1>
+<p class="lead">CBCL (Common Business Communication Language) defines the messages that participants can send. Each receiver checks the messages and calculates state from the acts it accepts.</p>
+<p>CBCL uses the <a href="licence/{{ index_file }}">Apache 2.0 licence</a>. Browse the <a href="https://github.com/anuna-research/cbcl-rs">CBCL Git repository</a>.</p>
+<p><a href="quick-start/{{ index_file }}">Quick start</a> — start with JavaScript or Rust.</p>
+<p><a href="concepts/{{ index_file }}">Start with the CBCL concepts</a> to learn how a protocol works.</p>
+<h2>Install your first dialect</h2>
+<div class="cards">
+<a href="javascript/{{ index_file }}"><strong>JavaScript →</strong><span>Verify a greeting with the WebAssembly SDK in Node.</span></a>
+<a href="rust/{{ index_file }}"><strong>Rust →</strong><span>Parse the same greeting and install it in a native registry.</span></a>
+</div>
+<h2>Build a receiver</h2>
+<p><a href="dialects/{{ index_file }}">Write a poll dialect</a>. Build its receiver in <a href="js-host/{{ index_file }}">JavaScript</a> or <a href="rust-host/{{ index_file }}">Rust</a>. Send a vote before its proposal. Check the verdict after each message arrives.</p>
+<h2>Work with a thread</h2>
+<p><a href="poll/{{ index_file }}">Count a vote</a> to follow a lunch poll from its first proposal to its tally. Change one rule. Check which message fails.</p>
+<p><a href="model/{{ index_file }}">How a thread becomes state</a> explains what the host authenticates, admits and stores.</p>
+<p><a href="cli/{{ index_file }}">Examine CBCL at the terminal</a> to parse messages and check dialect files.</p>
+<h2>Language reference</h2>
+<p><a href="language/{{ index_file }}">Look up a language form</a> or <a href="examples/{{ index_file }}">read an annotated dialect</a>.</p>
+<h2>Research papers</h2>
+<ul>
+<li>O’Connor, H. (2026). <a href="https://arxiv.org/pdf/2612.00741"><cite>A Language for Composing Multi-Agent Protocols</cite></a>. arXiv:2612.00741.</li>
+<li>O’Connor, H. (2026). <a href="https://arxiv.org/abs/2604.14512">CBCL: Safe Self-Extending Agent Communication</a>. In <cite>2026 IEEE Symposium on Security and Privacy Workshops (SPW)</cite> (pp. 39–48). IEEE.</li>
+</ul>
+{% endblock %}

@@ -91,6 +91,12 @@ for name, dep in workspace['dependencies'].items():
         if count != 1:
             sys.exit(f'release: expected an exact workspace pin for {name}')
 root.write_text(text)
+guide = pathlib.Path('docs/guide')
+for source in [*guide.glob('*.md'), guide / '.zetl/themes/cbcl/base.html']:
+    content = source.read_text()
+    updated = re.sub(r'(?<![0-9.])' + re.escape(old) + r'(?![0-9]|\.[0-9])', version, content)
+    if updated != content:
+        source.write_text(updated)
 p = pathlib.Path('CHANGELOG.md')
 text = p.read_text()
 schedule = re.search(r'^## Unreleased\n<!-- Planned release: ([0-9.]+) on ([0-9-]+) -->$', text, re.M)
@@ -105,6 +111,7 @@ if count != 1:
     sys.exit('release: expected one Unreleased heading')
 p.write_text(text)
 PY
+    while IFS= read -r path; do files+=("$path"); done < <(git diff --name-only -- docs)
     (cd js && npm version "$version" --no-git-tag-version --ignore-scripts)
     cargo metadata --format-version 1 >/dev/null
 fi
