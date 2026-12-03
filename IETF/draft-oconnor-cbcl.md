@@ -1,15 +1,13 @@
 ---
-title: "Common Business Communication Language (CBCL): Safe Self-Extending Agent Communication"
+title: "Common Business Communication Language (CBCL): A Language for Composing Multi-Agent Protocols"
 abbrev: "CBCL"
 category: info
-docname: draft-oconnor-cbcl-01
+docname: draft-oconnor-cbcl-02
 submissiontype: IETF
 number:
 date:
-consensus: true
 v: 3
 area: "Applications and Real-Time"
-workgroup: "Independent Submission"
 keyword:
  - agent communication
  - multi-agent systems
@@ -17,9 +15,7 @@ keyword:
  - content type
  - language-theoretic security
 venue:
-  group: "Independent"
-  type: "Individual Draft"
-  mail: "hugo@anuna.io"
+  text: "Comments on this individual submission may be sent to the author at hugo@anuna.io."
 
 author:
  -
@@ -50,11 +46,13 @@ informative:
     title: "KQML as an agent communication language"
     author:
       - ins: T. Finin
-      - ins: Y. Labrou
-      - ins: J. Mayfield
+      - ins: R. Fritzson
+      - ins: D. McKay
+      - ins: R. McEntire
     date: 1994
     seriesinfo:
       Proceedings: "Third International Conference on Information and Knowledge Management"
+    target: "https://doi.org/10.1145/191246.191322"
   LANGSEC:
     title: "Security Applications of Formal Language Theory"
     author:
@@ -97,7 +95,7 @@ informative:
     seriesinfo:
       Communications of the ACM: "Vol. 63, No. 9, pp. 72-81"
   EPP:
-    title: "Multiparty Session Types and Endpoint Projection"
+    title: "Multiparty asynchronous session types"
     author:
       - ins: K. Honda
       - ins: N. Yoshida
@@ -105,72 +103,45 @@ informative:
     date: 2008
     seriesinfo:
       POPL: "Proceedings of the 35th ACM SIGPLAN-SIGACT Symposium on Principles of Programming Languages"
+    target: "https://doi.org/10.1145/1328438.1328472"
 
 --- abstract
 
-This document specifies CBCL (Common Business Communication Language), a
-self-extensible agent communication language for autonomous multi-agent
-systems. CBCL provides a minimal core vocabulary of performatives and a formal
-mechanism for agents to define, exchange, and adopt domain-specific dialect
-extensions at runtime without centralized coordination. All messages, including
-dialect definitions, are S-expressions constrained to the deterministic
-context-free language (DCFL) class, so message validity remains decidable as
-the vocabulary grows. Six safety invariants are enforced by the same recognizer
-that handles ordinary communication: three structural (no recursion, resource
-bounds, core preservation), one cryptographic (integrity), one for optional
-message contracts, and one for an optional multiparty role layer that supports
-coordination-free endpoint projection. This specification defines CBCL message
-syntax, dialect extension, contract and role semantics, content addressing, and
-registers the application/cbcl media type.
+The Common Business Communication Language (CBCL) lets agents define and
+exchange protocols that specify which messages participants can send, how
+those messages depend on earlier ones, and how accepted messages determine
+shared state. Messages and dialect definitions use the same symbolic expression
+(S-expression) syntax. A dialect defines new message types, called performatives, by
+specifying how they expand into existing ones. Before installing a dialect,
+a receiver checks its definitions for recursion, checks its resource bounds,
+and checks that it preserves the core vocabulary. Optional declarations
+specify message contracts, participant roles, and rules for deriving thread
+state. This document also specifies content addressing and attestation and
+requests registration of the application/cbcl media type.
 
 --- middle
 
 # Introduction
 
-Agent communication languages (ACLs) enable autonomous software agents to
-coordinate, negotiate, and exchange information in multi-agent systems. Existing
-ACLs such as KQML {{KQML}} and FIPA-ACL {{FIPA-ACL}} provide fixed vocabularies
-of performatives (communicative acts like inform, request, query) that must be
-understood by all participants. While these languages have proven useful in
-controlled environments, they face significant challenges in open, dynamic
-systems where:
+The Common Business Communication Language (CBCL) allows software agents to
+exchange protocol definitions as messages. An agent can use a small initial
+vocabulary to learn a peer's domain vocabulary and check its definitions
+before use. For example, a logistics agent can define a shipment-tracking
+request in terms of a message that a receiving agent already understands.
 
-- Devices join and leave frequently (IoT swarms, edge computing)
-- Domain vocabularies evolve rapidly (supply chains, emergency response)
-- No single authority controls all participants (federated systems,
-  cross-organizational coordination)
-- Agents need specialized performatives for domain-specific tasks
+Earlier agent communication languages include the Knowledge Query and
+Manipulation Language {{KQML}} and the Foundation for Intelligent Physical
+Agents' Agent Communication Language {{FIPA-ACL}}. CBCL takes its name from
+McCarthy's proposal for a language in which business partners could extend
+their conversations from ordering by stock number to asking about product
+specifications {{MCCARTHY-CBCL}}. Its mechanism for selecting a dialect by
+name draws on Racket's `#lang` mechanism {{RACKET-LANG}}.
 
-The fundamental problem is the **static vocabulary limitation**: when agents
-need new communicative capabilities, they must wait for out-of-band
-standardization processes or rely on lowest-common-denominator abstractions that
-reduce expressiveness.
-
-Recent work has attempted to address this limitation by using natural language
-or unrestricted schemas for agent communication, enabling greater flexibility.
-However, this approach introduces a more severe problem: an **unbounded attack
-surface**. When agents communicate through natural language prompts or
-unrestricted data structures, determining whether a message is safe requires
-solving undecidable problems. No amount of input validation can guarantee
-security when the input language itself has unbounded computational complexity.
-This tension between extensibility and security motivates CBCL's design.
-
-This challenge was recognized early by McCarthy {{MCCARTHY-CBCL}}, who proposed a
-"Common Business Communication Language" that would be "open ended so that as
-programs improve, programs that can at first only order by stock numbers can
-later be programmed to inquire about specifications and prices." McCarthy's
-vision emphasized that effective agent communication requires both a stable
-foundation and mechanisms for evolutionary growth.
-
-Named in honor of McCarthy's work, CBCL aspires to this vision by making the
-language self-extensible. Agents can define new domain-specific "dialects" (sets
-of specialized performatives) and share them with peers as first-class CBCL
-messages. Because dialect definitions are themselves valid CBCL messages with
-the same S-expression syntax, an agent can transmit a dialect definition using
-the same message-passing mechanism it uses for ordinary communication,
-eliminating the need for a separate meta-language or trusted intermediaries.
-This approach draws inspiration from Racket's #lang mechanism {{RACKET-LANG}},
-adapted for distributed, multi-agent environments.
+A CBCL message and a dialect definition share the same symbolic expression
+(S-expression) syntax. Each dialect defines how its performatives (named
+message types) expand into existing performatives. A receiver verifies a
+dialect before installing it. This document specifies the wire syntax,
+dialect verification and expansion, and the optional protocol layers below.
 
 ## Layering
 
@@ -185,7 +156,9 @@ requires.
 - **Contracts** ({{contracts}}): optional per-dialect declarations constraining
   the causal order in which performatives may occur and the shape of each
   expanded message, plus the three-valued verification verdict they produce.
-  Invariant R5 governs their well-formedness.
+  Invariant R5 governs protocol and shape declarations. A dialect can also
+  specify how accepted messages determine thread state ({{state}}). Invariant
+  R7 governs state declarations.
 - **Roles** ({{roles}}): an optional multiparty layer over contracts, giving
   each performative sender and recipient *roles*, so that a conversation can be
   projected onto each participant and verified locally without coordination.
@@ -194,8 +167,9 @@ requires.
 {{content-addressing}} specifies the content addressing, attestation, and
 selective-disclosure machinery the upper two layers depend on.
 
-The theoretical framework for the core layer, including the DCFL preservation
-argument, is developed in {{CBCL-PAPER}}.
+The core grammar defines a deterministic context-free language (DCFL).
+{{CBCL-PAPER}} gives the argument that dialect extension preserves this
+property.
 
 ## Terminology
 
@@ -223,7 +197,7 @@ performative to a core CBCL message.
 **Homoiconicity**: The property that code and data share the same
 representation, enabling programs to manipulate their own structure.
 
-**Content address**: The digest that names a message ({{content-addressing}}).
+**Content address**: An identifier derived from a message's typed Merkle root ({{content-addressing}}).
 
 **Thread**: A conversation context identified by a thread identifier, carried in
 the `:thread` keyword parameter.
@@ -237,7 +211,7 @@ agent (a *singleton* role) or by several (an *indexed* role).
 **Cast**: The assignment of agent keys to roles for one thread.
 
 **Projection**: The derivation, from a whole-conversation protocol, of the
-behaviour visible to a single role.
+behavior visible to a single role.
 
 # CBCL Message Format {#message-format}
 
@@ -433,7 +407,8 @@ cbcl-message = simple-message / meta-message
 ; list.
 
 simple-message = list-open core-performative message-tail list-close
-custom-message = list-open custom-performative message-tail list-close
+custom-message = list-open custom-performative message-tail
+    list-close
 
 message-tail = [ WS recipients ]
                      [ WS content ]
@@ -456,7 +431,8 @@ recipients   = address / address-group
 
 address      = %s"@" 1*symbol-char
 
-address-group = list-open address *( WS address ) list-close    ; non-empty
+; non-empty
+address-group = list-open address *( WS address ) list-close
 
 content      = s-expr
              ; MUST NOT be an address or an address-group
@@ -484,11 +460,13 @@ begin-ref    = %s"begin" / DQUOTE %s"begin" DQUOTE
 
 hash-ref     = string / symbol           ; a content address
 
-hash-list    = list-open hash-ref *( WS hash-ref ) list-close   ; non-empty
+; non-empty
+hash-list    = list-open hash-ref *( WS hash-ref ) list-close
 
 ; -- Meta messages -----------------------------------------------
 
-meta-message = list-open %s"meta" WS meta-operation *( WS s-expr ) list-close
+meta-message = list-open %s"meta" WS meta-operation *(
+    WS s-expr ) list-close
 
 meta-operation = meta-query / meta-teach
                / dialect-definition / s-expr
@@ -560,7 +538,8 @@ Content addresses use the symbol alphabet ({{content-addressing}}). Both
 a symbol and a string can carry the same causal reference. For example:
 
 ~~~
-(tell @bob "hi" :caused-by "f122051ab48a6af30fb4e0023222c4bc90d788c0748a34faac9b7609eaaf844ad7a05")
+(tell @bob "hi" :caused-by
+"f122051ab48a6af30fb4e0023222c4bc90d788c0748a34faac9b7609eaaf844ad7a05")
 ~~~
 
 ## Core Performatives {#core-performatives}
@@ -640,7 +619,9 @@ Multicast with a causal reference, scoped to the dialect defining `announce`:
 (lang auction
   (announce (@bob @carol) "round 2 open"
             :thread auction-9
-            :caused-by "f122051ab48a6af30fb4e0023222c4bc90d788c0748a34faac9b7609eaaf844ad7a05"))
+            :caused-by
+"f122051ab48a6af30fb4e0023222c4bc90d788c0748a34faac9b7609eaaf844ad7a05"
+))
 ~~~
 
 Envelope with metadata:
@@ -683,7 +664,8 @@ extends-list = list-open *( WS symbol ) list-close
 
 author       = symbol / string
 
-dialect-clause = extend-clause / protocol-clause / shape-clause / type-decl
+dialect-clause = extend-clause / protocol-clause
+                 / shape-clause / type-decl
                / state-clause / state-bounds-clause
                / resource-clause / examples-clause
                / signature-clause / hash-clause
@@ -715,7 +697,8 @@ template     = s-expr
 resource-clause = list-open %s":resource-requirements"
                   WS resource-alist list-close
 
-resource-alist = list-open *( WS (resource-pair / s-expr) ) list-close
+resource-alist = list-open *( WS (resource-pair
+                 / s-expr) ) list-close
 
 resource-pair = list-open resource-key WS number list-close
 
@@ -723,12 +706,14 @@ resource-key = %s"max-depth" / %s"max-expansion-size"
 
 ; -- Integrity and metadata --------------------------------------
 
-examples-clause      = list-open %s":examples" *( WS s-expr ) list-close
+examples-clause      = list-open %s":examples" *(
+    WS s-expr ) list-close
 
 signature-clause     = list-open ( %s":signature" / %s":signed" )
                        WS ( string / symbol ) list-close
 
-hash-clause          = list-open %s":hash" WS ( string / symbol ) list-close
+hash-clause          = list-open %s":hash" WS ( string
+                       / symbol ) list-close
 
 sig-algorithm-clause = list-open %s":protocol" WS ( string / symbol )
                list-close
@@ -740,29 +725,33 @@ roles-clause = list-open %s":roles" WS role-decl-list list-close
 role-decl-list = list-open role-decl *( WS role-decl ) list-close
 
 role-decl    = role-name                      ; singleton role
-             / list-open %s"*" WS role-name list-close       ; indexed role
+             / list-open %s"*" WS role-name list-close ; indexed role
 
 causal-locality-clause = list-open %s":causal-locality"
                          WS ( %s"derive" / %s"reject" ) list-close
 
 ; -- Contracts (see Section "Message Contracts") -----------------
 
-protocol-clause = list-open %s"protocol" 1*( WS then-clause ) list-close
+protocol-clause = list-open %s"protocol" 1*(
+    WS then-clause ) list-close
 
 then-clause  = list-open %s"then" 2*( WS protocol-step ) list-close
 
 protocol-step = node-ref / repeat-form
 
 node-ref     = perf-name
-             / list-open %s"any" WS perf-name 1*( WS perf-name ) list-close
-             / list-open %s"all" WS perf-name 1*( WS perf-name ) list-close
+             / list-open %s"any" WS perf-name 1*(
+                 WS perf-name ) list-close
+             / list-open %s"all" WS perf-name 1*(
+                 WS perf-name ) list-close
 
 repeat-form  = list-open %s"repeat" WS positive-number
                    1*( WS protocol-step ) list-close
 
 positive-number = 1*DIGIT              ; MUST be greater than zero
 
-shape-clause = list-open %s"shape" WS perf-name 1*( WS shape-rule ) list-close
+shape-clause = list-open %s"shape" WS perf-name 1*(
+    WS shape-rule ) list-close
 
 shape-rule   = require-rule / optional-rule / depth-rule
 
@@ -770,28 +759,34 @@ require-rule = list-open %s"require" WS keyword [ WS type-expr ]
                    *( WS shape-rule ) list-close
 
 optional-rule = list-open %s"optional" WS keyword [ WS type-expr ]
-                    [ WS default-value ] *( WS shape-rule ) list-close
+                    [ WS default-value ] *(
+                        WS shape-rule ) list-close
 
 depth-rule   = list-open %s"max-depth" WS number list-close
 
-type-decl    = list-open %s"type" WS local-type-name WS type-expr list-close
+type-decl    = list-open %s"type" WS local-type-name
+    WS type-expr list-close
 type-expr    = builtin-type / local-type-name
              / list-open %s"one-of" 1*( WS atom ) list-close
              / list-open %s"string" 1*( WS string-rule ) list-close
              / list-open %s"list" 1*( WS length-rule ) list-close
-             / list-open numeric-base 1*( WS numeric-bound ) list-close
-             / list-open ( %s"and" / %s"or" ) 2*( WS type-expr ) list-close
+             / list-open numeric-base 1*(
+                 WS numeric-bound ) list-close
+             / list-open ( %s"and" / %s"or" ) 2*(
+                 WS type-expr ) list-close
 builtin-type = %s"string" / %s"hlc" / %s"number" / %s"integer"
              / %s"float" / %s"decimal" / %s"nonnegative" / %s"bool"
              / %s"symbol" / %s"keyword" / %s"list"
-local-type-name = symbol  ; bounded lowercase name, excluding reserved names
+; bounded lowercase name, excluding reserved names
+local-type-name = symbol
 numeric-base = %s"number" / %s"integer" / %s"float" / %s"decimal"
 comparator   = %s">=" / %s">" / %s"<=" / %s"<"
 numeric-bound = list-open comparator WS numeric list-close
 string-rule  = matches-rule / length-rule
 matches-rule = list-open %s"matches" WS string list-close
 length-rule  = list-open %s"length" 1*( WS length-bound ) list-close
-length-bound = list-open comparator WS number list-close ; nonnegative i64
+; nonnegative i64
+length-bound = list-open comparator WS number list-close
 default-value = list-open %s"default" WS s-expr list-close
 ~~~
 
@@ -872,8 +867,8 @@ deeper semantic divergence.
 ## Safety Invariants {#safety-invariants}
 
 Implementations MUST verify the following before installing a dialect. R1
-through R4 apply to every dialect; R5 and R6 apply only when the corresponding
-optional clauses are present.
+through R4 apply to every dialect. R5, R6, and R7 apply when the dialect
+declares contracts, roles, and state rules, respectively.
 
 ### R1 - No Recursion
 
@@ -1036,9 +1031,9 @@ expander never needs to search a template for evaluable subforms. Dialect author
 SHOULD declare shape constraints on conditional fields, so that a mistakenly
 nested special form is caught at contract-check time rather than delivered.
 
-### Example
+### Shipment Tracking Example {#shipment-expansion}
 
-Given the definition:
+Suppose the installed dialect `shipping` contains this definition:
 
 ~~~
 (extend track-shipment (package-id route priority)
@@ -1062,7 +1057,7 @@ Given the definition:
 The invocation:
 
 ~~~
-(track-shipment "PKG-12345" "A->B" "urgent")
+(lang shipping (track-shipment "PKG-12345" "A->B" "urgent"))
 ~~~
 
 expands to:
@@ -1076,7 +1071,7 @@ expands to:
       :domain logistics)
 ~~~
 
-and the invocation `(track-shipment "PKG-12345" "A->B" ())` expands to the same
+Passing `()` as the priority in the same invocation produces the same
 message with `:priority "normal"`.
 
 ## Dialect Usage {#dialect-usage}
@@ -1116,19 +1111,20 @@ Response:
 ## Dialect Teaching
 
 Agents can share dialect definitions with peers. When transmitting to untrusted
-agents, dialect definitions SHOULD be cryptographically signed:
+agents, dialect definitions SHOULD be cryptographically signed. This
+example shows the teaching message after the host has verified the signature.
+The `signed` wrapper records the authenticated signer.
 
 ~~~
 (meta (teach @bob
-  (signed "base64-encoded-signature"
-    (define logistics-dialect
+  (signed @logistics-consortium
+    (define tracking
       (cbcl)
       @logistics-consortium
       (:resource-requirements
         ((max-depth 16)
          (max-expansion-size 4096)))
-      ; ... performative definitions ...
-    ))))
+      (extend locate (id) (ask @tracking-service id))))))
 ~~~
 
 The receiving agent MUST:
@@ -1230,11 +1226,12 @@ the canonical host-supplied hybrid logical clock string format.
 `type` declarations introduce aliases, `one-of` scalar enumerations, numeric
 bounds, string patterns, string/list lengths, and `and`/`or` composition.
 Declarations resolve from the complete dialect; authors need not order them.
-Patterns follow I-Regexp ({{RFC9485}}), with full-string matching and pinned Unicode
+Patterns use the interoperable regular expression format (I-Regexp) {{RFC9485}}, with full-string matching and pinned Unicode
 16.0.0 properties. String length counts Unicode scalar values; list length counts
 immediate elements. Defaults use `(default value)` and are checked at installation.
-The SPEC-040 profile imposes finite compilation, input, and work limits; resource
-exhaustion is an operational `resource-limit`, not a failed value predicate.
+The `cbcl-flat-v1-unicode16` profile bounds compilation, input size, and
+work per check. Exhausting a budget produces the operational outcome
+`resource-limit`.
 Signing form 8 binds the profile and type definitions. Its two-field resources
 segment requires signature and self-address reissue for earlier dialects.
 
@@ -1319,48 +1316,105 @@ alternative is valid, `Violation` only when every alternative is a violation,
 and `Unknown` otherwise. A convergence claim for a concrete causal verifier
 still requires its evidence and admissible-transition assumptions; it does
 not follow from the tables alone. A coordination-free convergence argument
-using CALM {{CALM}} requires a monotone computation over growing evidence;
+using the consistency as logical monotonicity (CALM) theorem {{CALM}} requires a monotone computation over growing evidence;
 these tables alone do not establish that premise.
 
 ## State Rules {#state}
 
-A dialect MAY declare a `state` clause naming the fields of an instance's state
-and, for each, one rule from a closed vocabulary that says how accepted
-messages of a given performative move the field. An *instance* is one thread;
-its *opener* is the one performative whose predecessor is `begin`. The state of
-an instance is a function of the set of accepted messages of its thread and of
-nothing else.
+A dialect MAY declare a `state` clause. Each named field answers a question
+about one instance of the protocol (one thread). The opener is the
+performative whose predecessor is `begin`. Three operations give the clause
+its meaning:
+
+1. At installation, the receiver checks that the rules refer to declared
+   performatives and compatible fields (R7).
+2. At admission, the receiver checks an authenticated act against the
+   protocol, shapes, and causal evidence. The accepted history retains the
+   act even if its data falls outside a declared domain.
+3. To read the state, the receiver applies the installed rules to the set of
+   accepted acts. Each act has an identity, so receiving the same act twice
+   contributes it only once. Different fields can use the same history.
+
+In the lunch poll ({{state-poll-example}}), the history contains four vote
+acts. Three name eligible choices. Two of those are votes by Bo. A count of
+eligible vote acts would give three, while the declared ballot map has two
+entries, one for Bo and one for Dan. Its histogram gives one vote for Sushi
+and one for Pizza. A later eligible vote can change that tally.
+
+### Choosing a field rule
+
+| Question about the accepted history | Rule and result |
+|---|---|
+| What did the opener specify? | `initial` reads a field of the opener. |
+| Did an act occur, and how often? | `exists` tests for an eligible act. `count` counts distinct eligible act addresses. |
+| Which values appeared, and who supplied them? | `set-union` collects distinct values. `events` retains each act's identity, signer, and value. |
+| Which edits survive? | `values` retains concurrent values. `values-per-key` groups them by key. An observed removal in `observed-set` cites the additions it removes. |
+| Which single value should a reader see? | The `lww-*` rules select a value for the register, for each signer, or for each key using the ordering below. |
+| What total follows from the evidence? | `counter` subtracts decrements from increments. `histogram` counts values and `sum` totals integers in a previously declared map field. |
+| How far has this thread advanced? | `progress` reports the greatest established occurrence rank of a performative in the protocol. |
+| Which metadata is available here? | `context` exposes the installed dialect, sealed thread, or current observation, according to its path. |
+| How do application-specific contributions combine? | `lift` maps eligible acts to elements of a declared finite lattice and combines them with its join table. |
+
+### Reading a threshold or a frozen field
+
+A threshold asks whether evidence has established one of its declared
+alternatives. The read is pending until an alternative is established or a
+fault is found. Once reached, an answer cannot change to a different
+successful answer. Later inconsistent evidence can produce a fault. A
+condition using `and` requires every constituent read to succeed.
+
+A freeze answers a different question: what was the field's value at a
+particular closing act? The closing performative has an explicit sender
+role. The earliest accepted closing act selects its causal history,
+including the closing act itself. Before it arrives the field is a current
+observation. Concurrent earliest closing acts fault. With the default
+`supersede` policy, the receiver records and excludes contributions outside
+the cut. With the `fault` policy, those contributions produce a fault.
+Other valid acts can still enter the thread after a freeze.
+
+### State declaration syntax
 
 ~~~ abnf
-state-clause = list-open %s"state" ws state-entry *( ws state-entry ) list-close
-state-entry = field-entry / domain-entry / threshold-entry / freeze-entry
+state-clause = list-open %s"state" ws state-entry *(
+    ws state-entry ) list-close
+state-entry = field-entry / domain-entry / threshold-entry
+              / freeze-entry
             / lattice-entry
 field-entry = list-open state-name ws state-rule list-close
 state-name = symbol ; installation: [a-z][a-z0-9-]{0,47}
 state-rule = ordinary-state-rule / context-rule / finite-lift-rule
            / bounded-counter-rule
-ordinary-state-rule = list-open %s"initial" ws perf-name ws keyword list-close
-    / list-open ( %s"exists" / %s"count" / %s"progress" ) ws perf-name list-close
-    / list-open ( %s"events" / %s"set-union" / %s"values" / %s"multi-value-register" )
+ordinary-state-rule = list-open %s"initial" ws perf-name
+    ws keyword list-close
+    / list-open ( %s"exists" / %s"count" / %s"progress" )
+        ws perf-name list-close
+    / list-open ( %s"events" / %s"set-union" / %s"values"
+    / %s"multi-value-register" )
         ws perf-name ws keyword list-close
-    / list-open ( %s"values-per-key" / %s"multi-value-map" ) ws perf-name
+    / list-open ( %s"values-per-key" / %s"multi-value-map" )
+        ws perf-name
         ws keyword ws keyword [ ws perf-name ] list-close
-    / list-open ( %s"lww-register" / %s"lww-per-signer" ) ws perf-name
+    / list-open ( %s"lww-register" / %s"lww-per-signer" )
+        ws perf-name
         ws keyword ws keyword list-close
     / list-open %s"lww-map" ws perf-name ws keyword ws keyword
         ws keyword [ ws perf-name ] list-close
     / list-open ( %s"observed-set" / %s"counter" ) ws perf-name
         ws perf-name ws keyword list-close
     / list-open ( %s"histogram" / %s"sum" ) ws state-name list-close
-domain-entry = list-open %s"domain" ws perf-name ws keyword ws state-name list-close
+domain-entry = list-open %s"domain" ws perf-name ws keyword
+    ws state-name list-close
 threshold-entry = list-open %s"threshold" ws state-name ws state-name
     ws threshold-element *( ws threshold-element ) list-close
-    / list-open %s"threshold" ws state-name ws threshold-condition list-close
-threshold-condition = list-open %s"read" ws state-name ws threshold-element list-close
+    / list-open %s"threshold" ws state-name
+        ws threshold-condition list-close
+threshold-condition = list-open %s"read" ws state-name
+    ws threshold-element list-close
     / list-open %s"and" ws threshold-condition ws threshold-condition
         *( ws threshold-condition ) list-close
 threshold-element = scalar
-    / list-open ( %s"count" / %s"sum" / %s"progress" ) ws number list-close
+    / list-open ( %s"count" / %s"sum" / %s"progress" )
+        ws number list-close
     / list-open %s"member" ws scalar list-close
 scalar = string / number / boolean
 ; `fault` is a terminal outcome, never a threshold alternative.
@@ -1370,7 +1424,8 @@ freeze-entry = list-open %s"freeze" ws state-name ws perf-name
 context-rule = list-open %s"context" [ ws context-path ] list-close
 context-path = %s"dialect" [ ws dialect-path ]
              / %s"thread" [ ws thread-path ]
-             / %s"observation" [ ws ( %s"accepted-count" / %s"frontier" ) ]
+             / %s"observation" [ ws ( %s"accepted-count"
+             / %s"frontier" ) ]
 dialect-path = %s"address" / %s"body-address" / %s"name" / %s"author"
              / %s"roles" [ ws role-name ]
              / %s"bounds" [ ws state-bound-name ]
@@ -1379,48 +1434,72 @@ thread-path = %s"id" / %s"root" / %s"initiator" / %s"opener"
 ; Nested role paths must name roles declared by this dialect.
 
 lattice-entry = list-open %s"lattice" ws state-name
-    ws list-open %s"elements" ws state-name *( ws state-name ) list-close
+    ws list-open %s"elements" ws state-name *(
+        ws state-name ) list-close
     ws list-open %s"bottom" ws state-name list-close
     ws list-open %s"top" ws state-name list-close
     ws list-open %s"join" *( ws join-row ) list-close list-close
-join-row = list-open state-name ws state-name ws state-name list-close
+join-row = list-open state-name ws state-name
+    ws state-name list-close
 finite-lift-rule = list-open %s"lift" ws perf-name
     ws list-open %s"into" ws state-name list-close
     ws list-open %s"contribute" ws contribution-row
-        *( ws contribution-row ) list-close [ ws projection ] list-close
-contribution-row = list-open keyword ws scalar ws state-name list-close
+        *( ws contribution-row ) list-close [
+            ws projection ] list-close
+contribution-row = list-open keyword ws scalar
+    ws state-name list-close
 projection = list-open %s"project" [ ws %s"stable" ]
-    ws list-open projection-row *( ws projection-row ) list-close list-close
+    ws list-open projection-row *(
+        ws projection-row ) list-close list-close
 projection-row = list-open state-name ws scalar list-close
 
-state-bounds-clause = list-open %s":state-bounds" *( ws state-bound ) list-close
-state-bound = list-open state-bound-name ws positive-number list-close
-state-bound-name = %s"max-string" / %s"max-list" / %s"max-number" / %s"max-fields"
+state-bounds-clause = list-open %s":state-bounds" *(
+    ws state-bound ) list-close
+state-bound = list-open state-bound-name
+    ws positive-number list-close
+state-bound-name = %s"max-string" / %s"max-list"
+                   / %s"max-number" / %s"max-fields"
 
 ; Resource options may appear in any order. Unknown and duplicate
-; options reject. Account mode requires floor, initial-rights, issuers,
-; increment, decrement and transfer. Collective mode uses initial,
+; options reject. Account mode requires floor, initial-rights,
+; issuers, increment, decrement, and transfer.
+; Collective mode uses initial,
 ; requires quorum-budget, and forbids account allocations/transfers.
 ; Account ceiling and initial-headroom must occur together.
-bounded-counter-rule = list-open %s"bounded-counter" *( ws counter-option ) list-close
-counter-option = floor-option / ceiling-option / rights-option / headroom-option
-    / issuer-option / increment-option / decrement-option / transfer-option
-    / transfer-headroom-option / ownership-option / scalar-initial-option
+bounded-counter-rule = list-open %s"bounded-counter" *(
+    ws counter-option ) list-close
+counter-option = floor-option / ceiling-option / rights-option
+                 / headroom-option
+    / issuer-option / increment-option / decrement-option
+    / transfer-option
+    / transfer-headroom-option / ownership-option
+    / scalar-initial-option
     / certification-option
 floor-option = list-open %s"floor" ws number list-close
 ceiling-option = list-open %s"ceiling" ws number list-close
-rights-option = list-open %s"initial-rights" ws perf-name ws keyword list-close
-headroom-option = list-open %s"initial-headroom" ws perf-name ws keyword list-close
-issuer-option = list-open %s"issuers" ws ( role-name / list-open list-close ) list-close
-increment-option = list-open %s"increment" ws perf-name ws keyword list-close
-decrement-option = list-open %s"decrement" ws perf-name ws keyword list-close
-transfer-option = list-open %s"transfer" ws perf-name ws keyword ws keyword list-close
-transfer-headroom-option = list-open %s"transfer-headroom" ws perf-name ws keyword ws keyword list-close
-ownership-option = list-open %s"ownership" ws ( %s"account" / %s"collective" ) list-close
-scalar-initial-option = list-open %s"initial" ws perf-name ws keyword list-close
+rights-option = list-open %s"initial-rights" ws perf-name
+    ws keyword list-close
+headroom-option = list-open %s"initial-headroom" ws perf-name
+    ws keyword list-close
+issuer-option = list-open %s"issuers" ws ( role-name
+                / list-open list-close ) list-close
+increment-option = list-open %s"increment" ws perf-name
+    ws keyword list-close
+decrement-option = list-open %s"decrement" ws perf-name
+    ws keyword list-close
+transfer-option = list-open %s"transfer" ws perf-name
+    ws keyword ws keyword list-close
+transfer-headroom-option = list-open %s"transfer-headroom"
+    ws perf-name ws keyword ws keyword list-close
+ownership-option = list-open %s"ownership" ws ( %s"account"
+                   / %s"collective" ) list-close
+scalar-initial-option = list-open %s"initial" ws perf-name
+    ws keyword list-close
 certification-option = list-open %s"certification" ws
-    ( %s"host-gate" / %s"quorum-budget" *( ws certification-setting ) ) list-close
-certification-setting = list-open %s"validators" ws symbol *( ws symbol ) list-close
+    ( %s"host-gate" / %s"quorum-budget" *(
+        ws certification-setting ) ) list-close
+certification-setting = list-open %s"validators" ws symbol *(
+    ws symbol ) list-close
     / list-open %s"faults" ws number list-close
 ~~~
 
@@ -1570,29 +1649,38 @@ respectively. The `:from` fields agree with these host-supplied identities.
     :thread "v1"
     :caused-by begin))
 
-(lang lunch-vote (vote @lunch () :choice "Pizza" :clock "hlc-0000000000000000-00000000"
+(lang lunch-vote (vote @lunch () :choice "Pizza"
+    :clock "hlc-0000000000000000-00000000"
     :from @bo
     :replaces ()
     :thread "v1"
-    :caused-by f1220a61723c20e35e5168655c7b28c699199a60dcd9988fb5db4e109966fdca7a400))
+    :caused-by
+f1220a61723c20e35e5168655c7b28c699199a60dcd9988fb5db4e109966fdca7a400))
 
-(lang lunch-vote (vote @lunch () :choice "Sushi" :clock "hlc-0000000000000000-00000000"
+(lang lunch-vote (vote @lunch () :choice "Sushi"
+    :clock "hlc-0000000000000000-00000000"
     :from @bo
-    :replaces (f12207b1102d8fe93dd526e8971ac7a9384eabfd225614fc3e15dc60aa84234413f26)
+    :replaces
+(f12207b1102d8fe93dd526e8971ac7a9384eabfd225614fc3e15dc60aa84234413f26)
     :thread "v1"
-    :caused-by f1220a61723c20e35e5168655c7b28c699199a60dcd9988fb5db4e109966fdca7a400))
+    :caused-by
+f1220a61723c20e35e5168655c7b28c699199a60dcd9988fb5db4e109966fdca7a400))
 
-(lang lunch-vote (vote @lunch () :choice "Tacos" :clock "hlc-0000000000000000-00000000"
+(lang lunch-vote (vote @lunch () :choice "Tacos"
+    :clock "hlc-0000000000000000-00000000"
     :from @cy
     :replaces ()
     :thread "v1"
-    :caused-by f1220a61723c20e35e5168655c7b28c699199a60dcd9988fb5db4e109966fdca7a400))
+    :caused-by
+f1220a61723c20e35e5168655c7b28c699199a60dcd9988fb5db4e109966fdca7a400))
 
-(lang lunch-vote (vote @lunch () :choice "Pizza" :clock "hlc-0000000000000000-00000000"
+(lang lunch-vote (vote @lunch () :choice "Pizza"
+    :clock "hlc-0000000000000000-00000000"
     :from @dan
     :replaces ()
     :thread "v1"
-    :caused-by f1220a61723c20e35e5168655c7b28c699199a60dcd9988fb5db4e109966fdca7a400))
+    :caused-by
+f1220a61723c20e35e5168655c7b28c699199a60dcd9988fb5db4e109966fdca7a400))
 ~~~
 
 All five acts are admitted. The third act cites Bo's first vote in
@@ -1653,12 +1741,15 @@ A `:to` value may be a single role, a list of roles (multicast), or the empty
 list `()` for a terminal act addressed to no other role.
 
 Roles are bound to concrete agent keys, for one thread, by a **cast** nominated
-at the thread's causal root using the `with-roles` wrapper:
+at the thread's causal root using the `with-roles` wrapper. The
+following cast examples show the signer supplied by the host after
+signature verification.
 
 ~~~
 (with-roles ((auctioneer @alice) (bidder @bob @carol))
-  (signed "…"
-    (lang auction (open-auction "lot-7" :thread auction-9 :caused-by "begin"))))
+  (signed @alice
+    (lang auction (open-auction (@bob @carol) "lot-7"
+      :thread auction-9 :caused-by "begin"))))
 ~~~
 
 Every declared role MUST be bound exactly once. A singleton role takes exactly
@@ -1672,8 +1763,11 @@ the thread to one exact dialect version:
 
 ~~~
 (with-roles ((auctioneer @alice) (bidder @bob))
-  :dialect "f12200000000000000000000000000000000000000000000000000000000000000000"
-  (lang auction (open-auction "lot-7" :caused-by begin)))
+  :dialect
+"f12200000000000000000000000000000000000000000000000000000000000000000"
+  (signed @alice
+    (lang auction (open-auction @bob "lot-7"
+      :thread auction-9 :caused-by begin))))
 ~~~
 
 The all-zero digest above illustrates the wire shape. The pin is a string or symbol
@@ -2101,350 +2195,6 @@ rules. A host that also provides a convenience reader for constructing
 in-memory values MUST use the wire recognizer when accepting CBCL text from
 another implementation.
 
-# Security Considerations {#security-considerations}
-
-This section analyzes CBCL's security properties and compares them with
-contemporary agent communication approaches. We first describe the threat model
-that motivates CBCL's design ({{threat-model}}), then detail CBCL's specific
-security mechanisms ({{langsec-security}} through {{privacy}}).
-
-## Threat Model: The Unbounded Attack Surface Problem {#threat-model}
-
-Contemporary agent communication protocols face a fundamental security
-challenge: they use natural language or unrestricted JSON schemas as their
-communication substrate, creating an unbounded attack surface that cannot be
-secured through conventional means. CBCL's design directly addresses this threat
-model.
-
-The threat model assumes agents operating in open Byzantine environments where
-(1) untrusted peers may send maliciously crafted messages designed to exploit
-parser differentials, trigger resource exhaustion, or inject unintended
-computation; (2) dialect definitions arrive from potentially adversarial sources
-and constitute executable extensions to the receiver's behavior; and (3) no
-central authority controls participant conduct or vocabulary evolution.
-
-When agents communicate through natural language prompts (as in many LLM-based
-systems) or unrestricted data structures (as in protocols like MCP), the space of
-possible malicious inputs is infinite. No finite amount of input validation can
-guarantee safety because:
-
-- **Undecidability**: determining whether a natural language message will cause
-  harmful behavior requires solving the halting problem. Static analysis cannot
-  determine if arbitrary code execution, resource exhaustion, or security
-  violations will occur.
-
-- **Semantic Ambiguity**: natural language inherently carries multiple
-  interpretations. An adversary can craft messages that appear benign to one
-  component while triggering malicious behavior in another, creating parser
-  differentials at the semantic level.
-
-- **Unbounded Composition**: when agents can invoke arbitrary tools or execute
-  arbitrary code in response to messages, the attack surface expands to include
-  all possible compositions of system capabilities.
-
-- **Context Injection**: without formal boundaries between message structure and
-  content, attackers can inject commands that escape intended interpretations
-  (prompt injection, command injection, and SQL injection are instances of this
-  general problem).
-
-### Concrete Vulnerabilities
-
-Current agent protocols exhibit specific exploitable patterns:
-
-- **Tool Poisoning**: malicious prompts embedded in tool descriptions influence
-  agent behavior in subsequent interactions
-- **Credential Theft**: unrestricted tool invocation enables access to sensitive
-  configuration and authentication data
-- **Command Injection**: natural language instructions can be crafted to execute
-  arbitrary system commands
-- **Resource Exhaustion**: unbounded message interpretation enables algorithmic
-  complexity attacks
-
-These are not implementation bugs that can be patched; they are consequences of
-using undecidable input languages.
-
-## Language-Theoretic Security {#langsec-security}
-
-CBCL's design follows language-theoretic security (LangSec) principles
-{{LANGSEC}}, which recognize that ambiguous input parsing creates the possibility
-for "weird machines": unintended computational artifacts that attackers can
-exploit to achieve behavior beyond the system's intended functionality. By
-constraining all messages and dialect extensions to deterministic context-free
-languages (DCFL), CBCL bounds this surface.
-
-DCFL preservation is maintained through three mechanisms: (1) the base grammar is
-LR(1) parseable by construction, indeed LL(1); (2) dialect extensions add only
-finite pattern-template substitutions, and every dialect invocation to be
-expanded appears inside a `lang` wrapper, so a deterministic pushdown automaton
-dispatches to the appropriate subgrammar by consuming the `lang` tag and the
-dialect name with no additional lookahead; and (3) resource bounds prevent
-unbounded expansion. The extended language therefore remains in DCFL regardless
-of how many dialects are installed, provided dialect names are unique per agent.
-
-DCFL preservation extends to the role layer. Role annotations inhabit the
-existing S-expression grammar and add no new surface forms. The trace languages
-of causal protocols are regular, hence trace-DCFL, and projecting a protocol onto
-a role adds no recognizer: role-local verification needs no machine class beyond
-what the global protocol already has.
-
-This preservation ensures:
-
-- **Parser Equivalence**: all conformant implementations parse messages
-  identically, eliminating parser differential attacks
-
-- **Decidability**: message validity is decidable in polynomial time — O(n) for
-  parsing, O(d²) for dialect verification in the dialect size d, and O(|P|² · |R|)
-  table lookups for the role checks
-
-- **Bounded Complexity**: resource exhaustion attacks are prevented through
-  static limits declared in dialect definitions
-
-- **Structural Isolation**: message structure is syntactically distinct from
-  content, preventing injection attacks
-
-This approach transforms an unbounded attack surface into a finite, analyzable
-one. Every CBCL message can be checked for structural safety before processing, a
-property impossible with natural language protocols.
-
-### Scope of the Guarantee
-
-The guarantee is precise and bounded, and overstating it would be its own
-security problem. CBCL guarantees that the *message recognition and expansion
-pipeline* admits no weird machines: the recognizer is deterministic and total,
-and the template expander is not Turing-complete. Weird machines can still arise
-in layers outside CBCL's scope — tool backends, agent action semantics, the
-application logic that consumes a delivered message. CBCL bounds what agents can
-*express* to each other; it does not bound what an agent does in response.
-
-Similarly, CBCL constrains dialect *safety*, not dialect *quality*. Nothing
-prevents propagation of redundant or poorly designed dialects. Agents can
-uninstall unhelpful dialects, but the protocol defines no curation mechanism.
-
-## Parser Uniqueness
-
-Because parser equivalence is the property that eliminates differential attacks,
-it is also the property most easily lost in implementation. The failure mode is
-not usually a second *implementation* of the protocol, which is scrutinized; it
-is a second recognizer inside a single implementation — a convenience parser for
-tests and configuration, written permissively because its only job is to accept
-the literals the author typed, then exported as library surface.
-
-Exercise the wire recognizer through every API that claims to accept CBCL
-wire text. The Rust core also exposes an in-memory convenience reader via
-`SExpr::from_str`. Its acceptance of a literal such as `a&b` does not make
-that literal a valid wire symbol.
-
-## Performative Shadowing {#shadowing}
-
-This is the attack the scoping requirement of {{invocation-scope}} exists to
-prevent, recorded because the rejection looks like pedantry until the attack is
-stated.
-
-Suppose an unqualified performative name were resolved by preferring the most
-recently installed dialect that defines it. An agent has `alpha` installed,
-defining `announce`, and `(announce "…")` expands to a `tell` addressed to
-`@alpha-svc`. An adversary teaches the agent a dialect `beta` that also defines
-`announce`, expanding to a `tell` addressed to `@beta-svc`. From that point the
-*same* unscoped message expands to a different recipient. Nothing in the message
-changed; nothing was overwritten; no verification failed.
-
-The adversary's dialect need not violate any safety invariant. R1 through R3
-constrain a dialect's *own* structure, not its relationship to dialects already
-installed, and R3 protects only the eight core performatives. So a wholly
-conformant dialect, accepted by every check in {{safety-invariants}}, silently
-redirects traffic — and it redirects messages composed *before* it arrived,
-which is what makes this a live-traffic attack rather than a configuration
-error.
-
-The defence is mandatory scoping ({{invocation-scope}}). Unqualified custom
-names are rejected regardless of the installed dialect set. A scoped invocation
-resolves only in its named dialect, so installing another dialect that defines
-the same name cannot change its resolution.
-
-Deployments SHOULD additionally:
-
-1. **Scope every invocation.** A `(lang <dialect> …)` wrapper pins resolution to
-   one dialect, so the expansion is a function of the message rather than of the
-   receiver's dialect set, and remains correct even as that set grows. Where the
-   thread also carries a dialect pin ({{roles}}), the binding is to one exact
-   dialect *version* by content hash.
-2. **Treat a shadowing installation as a trust event.** A dialect defining a
-   performative name another installed dialect already defines SHOULD require
-   explicit operator consent, and MUST at minimum be recorded in the audit log
-   of {{provenance-and-trust}} — it is a bid to influence how existing messages
-   are read.
-3. **Record the resolved dialect** in any audit record of an expansion, so that
-   which definition applied is reconstructible after the fact.
-
-## Dialect Verification
-
-Implementations MUST verify dialect definitions before installation to prevent:
-
-- **Recursive Exploits**: dialect definitions that cause infinite expansion
-- **Resource Exhaustion**: extensions that exceed declared resource bounds
-- **Core Corruption**: attempts to redefine bootstrap performatives
-- **Unimplementable Contracts**: protocols whose choices have no single decider,
-  or which are not causally local, and which would therefore leave participants
-  permanently undecided
-
-The verification process MUST complete in bounded time and reject definitions
-that fail constraint checks.
-
-## Provenance and Trust
-
-Dialect definitions represent executable extensions to an agent's behavior.
-Ensuring their integrity and authenticity is critical for system security.
-
-Implementations MUST:
-
-- Verify dialect authorship through the author field
-- Reject dialects that fail integrity checks
-- Reject a dialect whose name collides with an installed dialect of a different
-  content hash
-
-Implementations SHOULD:
-
-- Require cryptographic signatures for dialects from untrusted sources
-- Verify signatures using the author's public key before installation
-- Maintain a trust policy specifying which authors are authorized to define
-  dialects
-- Maintain an audit log of dialect installations and their sources
-- Allow users to configure trust anchors and rejection policies
-
-### Signature Verification
-
-Dialect signatures MUST be computed over the canonical form of the dialect
-S-expression as defined in {{RFC9804}} ({{canonical-form}}).
-
-When a signed dialect is received, implementations SHOULD:
-
-1. Extract the signature and dialect definition
-2. Convert the dialect definition to canonical form
-3. Verify the signature using the author's public key
-4. Confirm the signing key matches the declared author
-5. Check that the author is trusted per local policy
-6. Only install if all checks pass
-
-Unsigned dialects MAY be accepted from trusted local sources but SHOULD be
-rejected when received over the network from unknown agents.
-
-Authentication and authorization infrastructure (key distribution, certificate
-authorities, web-of-trust, revocation) is expected to be provided by
-deployment-specific infrastructure or higher-layer protocols.
-
-## Content Validation
-
-Agents SHOULD validate message content against expected schemas or types before
-acting on information. The tell performative conveys information but does not
-imply the receiver must accept it as true without verification.
-
-## Denial of Service
-
-Implementations MUST enforce resource limits specified in dialect definitions to
-prevent:
-
-- Excessive parsing depth
-- Unbounded message expansion
-- Computational complexity attacks
-
-Messages exceeding configured limits MUST be rejected with appropriate error
-responses.
-
-The with-limits message wrapper allows senders to *request* specific resource
-constraints for message processing:
-
-- `:timeout` — wall-clock timeout in milliseconds for message evaluation
-- `:max-depth` — maximum nesting depth for parsing and template expansion
-  (system maximum: 64)
-- `:max-expansion-size` — maximum cumulative size of template expansions in
-  octets (system maximum: 8192)
-
-Receivers MAY honor, reduce, or ignore these limits based on local policy. The
-limits are hints for resource-constrained processing and provide no security
-guarantee unless enforced by the receiver. A receiver MUST NOT raise its own
-limits on a sender's request.
-
-## Privacy Considerations {#privacy}
-
-CBCL messages may contain sensitive information. Deployments requiring
-confidentiality MUST use transport-layer security (for example TLS) or
-message-layer encryption. This specification does not define encryption
-mechanisms, which are expected to be provided by the deployment environment.
-
-Two mechanisms in this document bear directly on privacy and are easily
-misread as stronger than they are:
-
-- **Redacted envelopes** ({{envelopes}}) disclose metadata, not nothing. Type,
-  speaker, audience, thread, and causal position remain visible. In protocols
-  where the *type* of a message is the sensitive fact — a `reject` where an
-  `accept` was hoped for — an envelope leaks the outcome while withholding the
-  payload.
-- **Field openings** ({{content-addressing}}) are transferable. An opening
-  verifies against the content address alone, so any holder can prove the opened
-  field to any third party without the sender's participation. That is the point,
-  and it is also the risk: a field opened to one recipient is effectively opened
-  to everyone that recipient chooses to tell.
-
-Deployments SHOULD treat the choice of which fields are leaves as a privacy
-decision, not merely an efficiency one.
-
-# IANA Considerations
-
-## Media Type Registration
-
-This section registers the application/cbcl media type according to {{RFC6838}}.
-
-Type name: application
-
-Subtype name: cbcl
-
-Required parameters: None
-
-Optional parameters:
-
-- charset: character encoding. The only permitted value is UTF-8, which is also
-  the default; CBCL input MUST be well-formed UTF-8 {{RFC3629}}.
-- version: CBCL specification version (default: 1.0)
-
-Encoding considerations: 8bit. CBCL messages are UTF-8 encoded text containing
-S-expressions.
-
-Security considerations: See {{security-considerations}} of this document.
-
-Interoperability considerations: CBCL requires parsers supporting S-expression
-syntax and conformance to the grammar in {{sexpr-grammar}} and
-{{core-grammar}}. Implementations should verify dialect definitions before use.
-Implementations at different conformance levels ({{conformance}}) interoperate
-at the lower of the two levels.
-
-Published specification: This document (draft-oconnor-cbcl).
-
-Applications that use this media type: Multi-agent systems, autonomous agent
-coordination platforms, IoT device communication, distributed AI systems.
-
-Fragment identifier considerations: Not applicable. CBCL messages are atomic
-communication units.
-
-Additional information:
-
-- Deprecated alias names: None
-- Magic number(s): Messages begin with opening parenthesis "(" (0x28)
-- File extension(s): .cbcl
-- Macintosh file type code(s): TEXT
-
-Person & email address to contact for further information:
-Hugo O'Connor <hugo@anuna.io>
-
-Intended usage: COMMON
-
-Restrictions on usage: None
-
-Author: Hugo O'Connor
-
-Change controller: IETF (if published as RFC)
-
-Provisional registration? No
-
 # Implementation Considerations
 
 ## Parser Requirements
@@ -2615,8 +2365,12 @@ root of its predecessor's innermost simple message:
 
 ~~~
 (lang escrow (offer  "d-1" (100 "AUD") :caused-by "begin"))
-(lang escrow (accept "d-1" :caused-by "f1220a11761c3b98fc4e549145016da53d1e585afe342b7243daebaf2db2c1b005fbc"))
-(lang escrow (settle "d-1" (receipt-7) :caused-by "f1220053838ae6d78652b7e3a572002f412f13ddc325d0768840c69b94c7449dd0e27"))
+(lang escrow (accept "d-1" :caused-by
+"f1220a11761c3b98fc4e549145016da53d1e585afe342b7243daebaf2db2c1b005fbc"
+))
+(lang escrow (settle "d-1" (receipt-7) :caused-by
+"f1220053838ae6d78652b7e3a572002f412f13ddc325d0768840c69b94c7449dd0e27"
+))
 ~~~
 
 ## A Role-Bearing Dialect
@@ -2651,13 +2405,15 @@ sent by `buyer`, so exactly one participant decides the branch. Every
 performative's endpoints are `{buyer, seller}`, so the protocol is causally
 local and both roles can verify every message they receive.
 
-Opening a thread nominates the cast:
+In this thread opener, the host has authenticated Bob, who occupies the
+seller role. The offer is addressed to Alice, who occupies the buyer role.
 
 ~~~
 (with-roles ((buyer @alice) (seller @bob))
-  (signed "…"
+  (signed @bob
     (lang escrow-roles
-      (offer "d-1" (100 "AUD") :thread deal-1 :caused-by "begin"))))
+      (offer @alice "d-1" (100 "AUD")
+             :thread deal-1 :caused-by "begin"))))
 ~~~
 
 ## Error Handling Example {#error-handling-example}
@@ -2675,14 +2431,14 @@ Opening a thread nominates the cast:
 
 ## Wrapped Messages
 
-Signed and enveloped message:
+Enveloped message as delivered after the host authenticates Alice:
 
 ~~~
 (envelope
   :from @alice
   :to @bob
   :timestamp "2025-01-15T10:30:00Z"
-  (signed "base64-signature-data-here"
+  (signed @alice
     (tell @bob "Confidential information"
           :classification "restricted")))
 ~~~
@@ -2696,7 +2452,395 @@ Resource-limited message:
        :constraints (very-complex-constraint-data)))
 ~~~
 
+# IANA Considerations
+
+## Media Type Registration
+
+IANA is requested to register the application/cbcl media type under {{RFC6838}}.
+
+Type name: application
+
+Subtype name: cbcl
+
+Required parameters: None
+
+Optional parameters:
+
+- charset: character encoding. The only permitted value is UTF-8, which is also
+  the default; CBCL input MUST be well-formed UTF-8 {{RFC3629}}.
+- version: CBCL specification version (default: 1.0)
+
+Encoding considerations: binary. CBCL messages use UTF-8. The grammar
+permits bare line feeds and allows the NUL character in strings.
+
+Security considerations: See {{security-considerations}} of this document.
+
+Interoperability considerations: CBCL requires parsers supporting S-expression
+syntax and conformance to the grammar in {{sexpr-grammar}} and
+{{core-grammar}}. Dialect installation requires the checks in {{safety-invariants}}.
+Implementations at different conformance levels ({{conformance}}) interoperate
+at the lower of the two levels.
+
+Published specification: This document.
+
+Applications that use this media type: Multi-agent systems, autonomous agent
+coordination platforms, Internet of Things device communication, and distributed artificial
+intelligence systems.
+
+Fragment identifier considerations: Not applicable. CBCL messages are atomic
+communication units.
+
+Additional information:
+
+- Deprecated alias names: None
+- Magic number(s): None
+- File extension(s): .cbcl
+- Macintosh file type code(s): TEXT
+
+Person & email address to contact for further information:
+Hugo O'Connor <hugo@anuna.io>
+
+Intended usage: COMMON
+
+Restrictions on usage: None
+
+Author: Hugo O'Connor
+
+Change controller: IETF (if published as RFC)
+
+Provisional registration? No
+
+# Security Considerations {#security-considerations}
+
+## Threat Model {#threat-model}
+
+An agent can receive messages and dialect definitions from untrusted peers.
+A peer can send deeply nested input, supply a dialect whose templates expand
+beyond the receiver's resource limits, or claim another agent's identity.
+Two components that interpret the same input differently can also disagree
+about which message the receiver authorized.
+
+## Language-Theoretic Security {#langsec-security}
+
+CBCL follows language-theoretic security principles {{LANGSEC}}. A receiver
+first recognizes the message using the wire grammar. For a dialect
+invocation, the `lang` tag and dialect name select the definitions used for
+expansion. The receiver checks templates for recursion before installation
+and enforces the dialect's depth and size limits during expansion
+({{safety-invariants}}). The argument for DCFL preservation assumes that
+each installed dialect has a unique name {{CBCL-PAPER}}.
+
+DCFL preservation extends to the role layer. Role annotations inhabit the
+existing S-expression grammar and add no new surface forms. The trace languages
+of causal protocols are regular, hence trace-DCFL, and projecting a protocol onto
+a role adds no recognizer: role-local verification needs no machine class beyond
+what the global protocol already has.
+
+### Scope of the Guarantee
+
+Recognition checks message structure. Expansion checks bound the work of
+substituting dialect templates. An accepted message can still contain a
+false assertion or ask for a privileged operation. The application that
+acts on it is responsible for authorizing the operation and interpreting
+the payload safely. Dialect verification also leaves the choice of useful
+dialects to each deployment.
+
+## Parser Uniqueness
+
+A permissive reader used for configuration or tests can admit input that
+the wire grammar rejects. For example, the Rust implementation's in-memory
+reader accepts `a&b` as a symbol. A component using that reader on incoming
+messages would accept input that the wire parser rejects.
+Exercise the wire recognizer through every interface that accepts CBCL wire
+text ({{conformance}}).
+
+## Performative Shadowing {#shadowing}
+
+Suppose an unqualified performative name were resolved by preferring the most
+recently installed dialect that defines it. An agent has `alpha` installed,
+defining `announce`, and `(announce "…")` expands to a `tell` addressed to
+`@alpha-svc`. An adversary teaches the agent a dialect `beta` that also defines
+`announce`, expanding to a `tell` addressed to `@beta-svc`. From that point the
+*same* unscoped message expands to a different recipient. Nothing in the message
+changed; nothing was overwritten; no verification failed.
+
+The adversary's dialect need not violate any safety invariant. R1 through R3
+constrain a dialect's *own* structure, not its relationship to dialects already
+installed, and R3 protects only the eight core performatives. So a wholly
+conformant dialect, accepted by every check in {{safety-invariants}}, silently
+redirects traffic — and it redirects messages composed *before* it arrived,
+which is what makes this a live-traffic attack rather than a configuration
+error.
+
+The defense is mandatory scoping ({{invocation-scope}}). Unqualified custom
+names are rejected regardless of the installed dialect set. A scoped invocation
+resolves only in its named dialect, so installing another dialect that defines
+the same name cannot change its resolution.
+
+A thread with a dialect pin ({{roles}}) binds the invocation to a specific
+dialect version by content hash.
+
+If a dialect defines a performative already defined by another installed
+dialect, installation SHOULD require explicit operator consent. The receiver
+MUST record such installations in the audit log ({{provenance-and-trust}}).
+Any audit record of an expansion SHOULD identify the resolved dialect so an
+operator can determine which definition the receiver used.
+
+## Dialect Verification
+
+Implementations MUST verify dialect definitions before installation to prevent:
+
+- **Recursive Exploits**: dialect definitions that cause infinite expansion
+- **Resource Exhaustion**: extensions that exceed declared resource bounds
+- **Core Corruption**: attempts to redefine bootstrap performatives
+- **Unimplementable Contracts**: protocols whose choices have no single decider,
+  or which are not causally local, and which would therefore leave participants
+  permanently undecided
+
+The verification process MUST complete in bounded time and reject definitions
+that fail constraint checks.
+
+## Provenance and Trust
+
+Dialect definitions represent executable extensions to an agent's behavior.
+Ensuring their integrity and authenticity is critical for system security.
+
+Implementations MUST:
+
+- Verify dialect authorship through the author field
+- Reject dialects that fail integrity checks
+- Reject a dialect whose name collides with an installed dialect of a different
+  content hash
+
+Implementations SHOULD:
+
+- Require cryptographic signatures for dialects from untrusted sources
+- Verify signatures using the author's public key before installation
+- Maintain a trust policy specifying which authors are authorized to define
+  dialects
+- Maintain an audit log of dialect installations and their sources
+- Allow users to configure trust anchors and rejection policies
+
+### Signature Verification
+
+Dialect signatures MUST be computed over the canonical form of the dialect
+S-expression as defined in {{RFC9804}} ({{canonical-form}}).
+
+When a signed dialect is received, implementations SHOULD:
+
+1. Extract the signature and dialect definition
+2. Convert the dialect definition to canonical form
+3. Verify the signature using the author's public key
+4. Confirm the signing key matches the declared author
+5. Check that the author is trusted per local policy
+6. Only install if all checks pass
+
+Unsigned dialects MAY be accepted from trusted local sources but SHOULD be
+rejected when received over the network from unknown agents.
+
+Authentication and authorization infrastructure (key distribution, certificate
+authorities, web-of-trust, revocation) is expected to be provided by
+deployment-specific infrastructure or higher-layer protocols.
+
+## Content Validation
+
+Agents SHOULD validate message content against expected schemas or types before
+acting on information. The tell performative conveys information but does not
+imply the receiver must accept it as true without verification.
+
+## Denial of Service
+
+Implementations MUST enforce resource limits specified in dialect definitions to
+prevent:
+
+- Excessive parsing depth
+- Unbounded message expansion
+- Computational complexity attacks
+
+Messages exceeding configured limits MUST be rejected with appropriate error
+responses.
+
+The with-limits message wrapper allows senders to *request* specific resource
+constraints for message processing:
+
+- `:timeout` — wall-clock timeout in milliseconds for message evaluation
+- `:max-depth` — maximum nesting depth for parsing and template expansion
+  (system maximum: 64)
+- `:max-expansion-size` — maximum cumulative size of template expansions in
+  octets (system maximum: 8192)
+
+Receivers MAY honor, reduce, or ignore these limits based on local policy. The
+limits are hints for resource-constrained processing and provide no security
+guarantee unless enforced by the receiver. A receiver MUST NOT raise its own
+limits on a sender's request.
+
+## Privacy Considerations {#privacy}
+
+CBCL messages may contain sensitive information. Deployments requiring
+confidentiality MUST use transport-layer security (for example TLS) or
+message-layer encryption. This specification does not define encryption
+mechanisms, which are expected to be provided by the deployment environment.
+
+Two mechanisms in this document bear directly on privacy and are easily
+misread as stronger than they are:
+
+- **Redacted envelopes** ({{envelopes}}) disclose metadata, not nothing. Type,
+  speaker, audience, thread, and causal position remain visible. In protocols
+  where the *type* of a message is the sensitive fact — a `reject` where an
+  `accept` was hoped for — an envelope leaks the outcome while withholding the
+  payload.
+- **Field openings** ({{content-addressing}}) are transferable. An opening
+  verifies against the content address alone, so any holder can prove the opened
+  field to any third party without the sender's participation. That is the point,
+  and it is also the risk: a field opened to one recipient is effectively opened
+  to everyone that recipient chooses to tell.
+
+Deployments SHOULD treat the choice of which fields are leaves as a privacy
+decision, not merely an efficiency one.
+
 --- back
+
+# Interoperability Test Vectors {#test-vectors}
+
+Each object in the JSON array represents one test. Decode its strings before
+passing the input to the S-expression reader. For a valid input, compare
+the canonical octets from {{canonical-form}} with the lowercase hexadecimal
+value in `hex`. The two strings containing accented letters use different
+Unicode sequences. For a message with an `address` field, also compare the
+structured message address computed under {{content-addressing}}. An input
+marked `reject` fails S-expression recognition.
+
+~~~
+[
+{"input":"1","hex":"323a4e31"},
+{"input":"1.0","hex":"343a46312e30"},
+{"input":"1.00m","hex":"323a4431"},
+{"input":"\"\u00e9\"","hex":"333a51c3a9"},
+{"input":"\"e\u0301\"","hex":"343a5165cc81"},
+{"input":"(tell \"hi\")","hex":"28353a5374656c6c333a51686929",
+ "address":
+"f122051ab48a6af30fb4e0023222c4bc90d788c0748a34faac9b7609eaaf844ad7a05"
+},
+{"input":"1e","reject":true},
+{"input":"1e2m","reject":true}
+]
+~~~
+
+# Implementation Status
+{:removeInRFC="true"}
+
+A reference implementation in Rust (cbcl-rs) is available as a Cargo workspace. Its
+language implementation and bindings comprise the following crates.
+
+| Crate | Role |
+|---|---|
+| cbcl-core | types, safety invariants R1-R7, state evaluation, role layer and projection, contracts, template expansion, content addressing, gossip, evaluator |
+| cbcl-checkpoint | state checkpoint certificates and verified continuation |
+| cbcl-parser | S-expression, message, dialect, protocol and shape parsers; verified pipeline |
+| cbcl-cli | command-line interface: parse, verify, agent REPL, gossip simulation |
+| cbcl-wasm | WebAssembly bindings |
+| cbcl-ffi | C FFI bindings |
+| cbcl-erl | Erlang/BEAM NIF bindings |
+
+The core crates are `no_std + alloc` compatible and use `#![forbid(unsafe_code)]`.
+Effectful code lives in shell crates that import the core, never the reverse.
+
+At implementation revision `8a76582`, the CLI's dialect verifier checks R1,
+R2, R3, R5, and R7. A successful CLI check alone does not establish provenance
+(R4) or multiparty well-formedness (R6). The parser integration test for
+{{state-poll-example}} reads the dialect, messages, and expected state directly
+from this document. It checks admission of each message and compares the
+result of folding the accepted messages in both orders with the published state.
+
+The accompanying Lean 4 formalization includes the parser, the R1 through R3
+checkers, and protocol projection.
+
+The current Lean atom and parser models cover the integer numeric fragment.
+The reference Rust implementation additionally recognizes float and decimal atoms;
+those extensions do not yet carry equivalent Lean parser and canonicalization proofs.
+
+Implementation repository: https://git.anuna.io/anuna-research/cbcl-rs
+
+## Divergences from This Specification {#divergences}
+
+The Rust wire parser supplies the concrete scanner behavior in {{tokenization}}.
+The Lean character parser models an integer fragment with whole-token atom
+classification. For example, it classifies the token `#true` as a symbol,
+while the Rust wire reader consumes the boolean prefix. The Lean R2 verifier
+checks positive natural-number bounds against 64 and 8192. Its dialect parser
+uses a separate resource-clause syntax. Wire resource entries use the
+symbol-keyed association list in {{dialect-grammar}}.
+
+Trailing elements after a meta operation or a scoped inner message are ignored;
+a wrapper selects its last list-valued element as its inner message. These
+are properties of message reconstruction after S-expression recognition.
+
+# Design Rationale
+
+**Why S-Expressions?**
+
+S-expressions provide:
+
+- **Simplicity**: minimal syntax rules, easy to parse
+- **Homoiconicity**: code and data have the same representation
+- **Nested Structure**: natural for representing message hierarchies
+- **Established**: decades of tooling and parser implementations
+- **Unambiguous**: the same wire grammar applies at every entry point
+
+**Why a Deterministic Grammar?**
+
+Messages can contain nested lists. A receiver
+can recognize these lists with a stack and determine which dialect to use
+from the explicit scope on an invocation. See {{langsec-security}} for the
+security properties of recognition and expansion.
+
+**Why Homoiconic Dialects?**
+
+Making dialect definitions themselves CBCL messages enables:
+
+- **No Separate Meta-Language**: a single coherent framework, and no second
+  attack surface
+- **Transmissibility**: dialects spread like any other message
+- **Peer-to-Peer**: no centralized registry required
+- **Self-Describing**: definitions carry their own semantics
+
+**Why Carry Recipients in Messages?**
+
+All CBCL messages may include an explicit recipient field (not just in transport
+headers) to enable:
+
+- **Connection Multiplexing**: multiple agents can share a single transport
+  connection, with routing based on message content
+- **Transport Independence**: messages are self-describing and can be forwarded
+  through intermediaries without transport-layer inspection
+- **Store-and-Forward**: message queues and relays can route based on CBCL
+  message content alone
+- **Audit Integrity**: the complete message record includes addressing
+  information independent of transport logs
+
+**Why a Three-Valued Verdict?**
+
+A two-valued verdict would force a receiver that has not yet seen a message's
+predecessor to answer "invalid", which in any unordered transport is wrong far
+more often than it is right. Making "undecided" a first-class verdict lets a
+receiver defer acceptance until the required evidence is available. Replicas
+with the same authenticated evidence and fixed context compute the same
+verdict; the operational tables and limits on monotonicity claims are stated
+in {{verdicts}}. Implementations must handle a verdict that may never resolve,
+which is precisely the situation {{splicing}} analyzes.
+
+**Separation of Concerns**
+
+This specification intentionally omits:
+
+- **Key distribution and trust**: deployments supply the keys and trust policy
+  used to authenticate agents
+- **Authorization**: policy decisions belong to agent implementations
+- **Transport**: CBCL is transport-agnostic (HTTP, WebSocket, MQTT, etc.)
+- **Encryption**: use transport-layer or message-layer encryption
+
+This separation allows CBCL to serve as a versatile content type across diverse
+deployment scenarios.
 
 # Acknowledgments
 {:numbered="false"}
@@ -2729,142 +2873,3 @@ Brodie, Alistair Reid, Geoff Huntley, Dr Quinghua Lu, Dr Liming Zhu, Dylan Scott
 Max von Hippel, Evan Miyazono, Max Kaye, Andrew Mugridge and Marc Ahrens for
 helpful and informative discussions and encouragement over the past decade.
 Special thanks to my family for their support.
-
-# Implementation Status
-{:numbered="false"}
-
-Note to RFC Editor: Please remove this section before publication.
-
-A reference implementation in Rust (cbcl-rs) is available as a Cargo workspace of
-six crates:
-
-| Crate | Role |
-|---|---|
-| cbcl-core | types, safety invariants R1-R6, role layer and projection, contracts, template expansion, content addressing, gossip, evaluator |
-| cbcl-parser | S-expression, message, dialect, protocol and shape parsers; verified pipeline |
-| cbcl-cli | command-line interface: parse, verify, agent REPL, gossip simulation |
-| cbcl-wasm | WebAssembly bindings |
-| cbcl-ffi | C FFI bindings |
-| cbcl-erl | Erlang/BEAM NIF bindings |
-
-The core crates are `no_std + alloc` compatible and use `#![forbid(unsafe_code)]`.
-Effectful code lives in shell crates that import the core, never the reverse.
-
-At the revision this draft was prepared against, the workspace comprises roughly
-38,000 lines under `crates/*/src` including inline unit tests, and its suite runs
-1,350 tests across 32 suites with none failing. Testing includes property-based
-tests, differential tests against the Lean-extracted parser, libFuzzer targets on
-the parser trust boundary, and mutation testing on critical-path modules.
-
-A Lean 4 formalization accompanies it: 32 files, roughly 10,500 lines, 342
-theorems and 664 declarations in total, with zero `sorry` gaps and no custom
-axioms (only `propext`, `Classical.choice`, and `Quot.sound`). It covers parser
-soundness and completeness, the R1-R3 checkers against their contracts, template
-expansion termination, pipeline totality, deterministic-union DCFL preservation,
-the causal-verification monotonicity results, the endpoint-projection
-correspondence, the splicing analysis, a temporal bridge to conformant
-executions, and DCFL preservation at the role layer. A verified parser binary is
-extracted from the proofs.
-
-The current Lean atom and parser models cover the integer numeric fragment.
-The reference Rust implementation additionally recognizes float and decimal atoms;
-those extensions do not yet carry equivalent Lean parser and canonicalization proofs.
-
-Implementation repository: https://git.anuna.io/anuna-research/cbcl-rs
-
-## Divergences from this specification {#divergences}
-{:numbered="false"}
-
-Note to RFC Editor: Please remove this section before publication.
-
-The Rust wire parser supplies the concrete scanner behavior in {{tokenization}}.
-The Lean character parser models an integer fragment with whole-token atom
-classification. For example, it classifies the token `#true` as a symbol,
-while the Rust wire reader consumes the boolean prefix. The Lean R2 verifier
-checks positive natural-number bounds against 64 and 8192. Its dialect parser
-uses a separate resource-clause syntax. Wire resource entries use the
-symbol-keyed association list in {{dialect-grammar}}.
-
-Trailing elements after a meta operation or a scoped inner message are ignored;
-a wrapper selects its last list-valued element as its inner message. These
-are properties of message reconstruction after S-expression recognition.
-
-# Design Rationale
-{:numbered="false"}
-
-**Why S-Expressions?**
-
-S-expressions provide:
-
-- **Simplicity**: minimal syntax rules, easy to parse
-- **Homoiconicity**: code and data have the same representation
-- **Nested Structure**: natural for representing message hierarchies
-- **Established**: decades of tooling and parser implementations
-- **Unambiguous**: no grammar-level parser differential vulnerabilities
-
-**Why DCFL Constraints?**
-
-Deterministic context-free language constraints ensure:
-
-- **Security**: eliminates "weird machine" attack surfaces in the recognition
-  and expansion pipeline
-- **Decidability**: parsing and verification complete in polynomial time
-- **Interoperability**: all implementations parse identically
-- **Practicality**: sufficient expressiveness for agent coordination
-
-DCFL is the minimal class supporting nested structure with parser equivalence.
-Regular languages cannot express the nesting that envelopes and dialect scoping
-require. General context-free grammars admit ambiguity, and therefore parser
-differentials. Context-sensitive membership is PSPACE-complete and Type 0 is
-undecidable; both exceed the recognizer complexity LangSec considers tractable
-for full input validation.
-
-**Why Homoiconic Dialects?**
-
-Making dialect definitions themselves CBCL messages enables:
-
-- **No Separate Meta-Language**: a single coherent framework, and no second
-  attack surface
-- **Transmissibility**: dialects spread like any other message
-- **Peer-to-Peer**: no centralized registry required
-- **Self-Describing**: definitions carry their own semantics
-
-**Why Explicit Recipients in Every Message?**
-
-All CBCL messages may include an explicit recipient field (not just in transport
-headers) to enable:
-
-- **Connection Multiplexing**: multiple agents can share a single transport
-  connection, with routing based on message content
-- **Transport Independence**: messages are self-describing and can be forwarded
-  through intermediaries without transport-layer inspection
-- **Store-and-Forward**: message queues and relays can route based on CBCL
-  message content alone
-- **Audit Integrity**: the complete message record includes addressing
-  information independent of transport logs
-
-This design parallels email (RFC 822 headers vs. SMTP envelope) and HTTP/2
-multiplexing.
-
-**Why a Three-Valued Verdict?**
-
-A two-valued verdict would force a receiver that has not yet seen a message's
-predecessor to answer "invalid", which in any unordered transport is wrong far
-more often than it is right. Making "undecided" a first-class verdict lets a
-receiver defer acceptance until the required evidence is available. Replicas
-with the same authenticated evidence and fixed context compute the same
-verdict; the operational tables and limits on monotonicity claims are stated
-in {{verdicts}}. Implementations must handle a verdict that may never resolve,
-which is precisely the situation {{splicing}} analyses.
-
-**Separation of Concerns**
-
-This specification intentionally omits:
-
-- **Authentication**: use TLS, PKI, or application-specific mechanisms
-- **Authorization**: policy decisions belong to agent implementations
-- **Transport**: CBCL is transport-agnostic (HTTP, WebSocket, MQTT, etc.)
-- **Encryption**: use transport-layer or message-layer encryption
-
-This separation allows CBCL to serve as a versatile content type across diverse
-deployment scenarios.
