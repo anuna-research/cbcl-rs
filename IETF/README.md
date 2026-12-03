@@ -92,7 +92,7 @@ Two rules, learned the hard way:
 2. **Anchors must be unique.** `xml2rfc` fails on a duplicate `anchor`, and the
    error names the second use, not the collision.
 
-Note that `cbcl-cli verify` covers R1, R2, R3 and R5 only — it does **not** run
+Note that `cbcl-cli verify` covers R1, R2, R3, R5 and R7 — it does **not** run
 the R6 role checks, so role-bearing examples need the library call.
 
 ## Submission
@@ -110,6 +110,8 @@ the R6 role checks, so role-bearing examples need the library call.
 
 ## Version History
 
+- **draft-oconnor-cbcl-02**: clarified dialect verification and optional state
+  declarations, updated implementation status, and made the IANA request explicit.
 - **draft-oconnor-cbcl-01** (2026-08-13): brought in line with the reference
     implementation based on `febc669`, with mandatory `lang` scoping added.
   - Renamed from `draft-cbcl` to the individual-submission convention; the

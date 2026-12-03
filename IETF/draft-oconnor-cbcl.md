@@ -2,7 +2,7 @@
 title: "Common Business Communication Language (CBCL): Safe Self-Extending Agent Communication"
 abbrev: "CBCL"
 category: info
-docname: draft-oconnor-cbcl-01
+docname: draft-oconnor-cbcl-02
 submissiontype: IETF
 number:
 date:
@@ -108,20 +108,15 @@ informative:
 
 --- abstract
 
-This document specifies CBCL (Common Business Communication Language), a
-self-extensible agent communication language for autonomous multi-agent
-systems. CBCL provides a minimal core vocabulary of performatives and a formal
-mechanism for agents to define, exchange, and adopt domain-specific dialect
-extensions at runtime without centralized coordination. All messages, including
-dialect definitions, are S-expressions constrained to the deterministic
-context-free language (DCFL) class, so message validity remains decidable as
-the vocabulary grows. Six safety invariants are enforced by the same recognizer
-that handles ordinary communication: three structural (no recursion, resource
-bounds, core preservation), one cryptographic (integrity), one for optional
-message contracts, and one for an optional multiparty role layer that supports
-coordination-free endpoint projection. This specification defines CBCL message
-syntax, dialect extension, contract and role semantics, content addressing, and
-registers the application/cbcl media type.
+The Common Business Communication Language (CBCL) lets agents exchange
+messages and define new message types, called performatives, using the same
+S-expression syntax. A dialect defines how its performatives expand into
+existing ones. Before installing a dialect, a receiver checks its definitions
+for recursion, checks its resource bounds, and checks that it preserves the
+core vocabulary. Optional declarations constrain message order, content, and
+participant roles, and specify how to derive thread state from accepted
+messages. This document specifies these mechanisms, content addressing, and
+attestation, and requests registration of the application/cbcl media type.
 
 --- middle
 
@@ -185,7 +180,9 @@ requires.
 - **Contracts** ({{contracts}}): optional per-dialect declarations constraining
   the causal order in which performatives may occur and the shape of each
   expanded message, plus the three-valued verification verdict they produce.
-  Invariant R5 governs their well-formedness.
+  Invariant R5 governs protocol and shape declarations. A dialect can also
+  specify how accepted messages determine thread state ({{state}}). Invariant
+  R7 governs state declarations.
 - **Roles** ({{roles}}): an optional multiparty layer over contracts, giving
   each performative sender and recipient *roles*, so that a conversation can be
   projected onto each participant and verified locally without coordination.
@@ -2392,7 +2389,7 @@ decision, not merely an efficiency one.
 
 ## Media Type Registration
 
-This section registers the application/cbcl media type according to {{RFC6838}}.
+IANA is requested to register the application/cbcl media type under {{RFC6838}}.
 
 Type name: application
 
@@ -2735,12 +2732,13 @@ Special thanks to my family for their support.
 
 Note to RFC Editor: Please remove this section before publication.
 
-A reference implementation in Rust (cbcl-rs) is available as a Cargo workspace of
-six crates:
+A reference implementation in Rust (cbcl-rs) is available as a Cargo workspace. Its
+language implementation and bindings comprise the following crates.
 
 | Crate | Role |
 |---|---|
-| cbcl-core | types, safety invariants R1-R6, role layer and projection, contracts, template expansion, content addressing, gossip, evaluator |
+| cbcl-core | types, safety invariants R1-R7, state evaluation, role layer and projection, contracts, template expansion, content addressing, gossip, evaluator |
+| cbcl-checkpoint | state checkpoint certificates and verified continuation |
 | cbcl-parser | S-expression, message, dialect, protocol and shape parsers; verified pipeline |
 | cbcl-cli | command-line interface: parse, verify, agent REPL, gossip simulation |
 | cbcl-wasm | WebAssembly bindings |
@@ -2750,21 +2748,15 @@ six crates:
 The core crates are `no_std + alloc` compatible and use `#![forbid(unsafe_code)]`.
 Effectful code lives in shell crates that import the core, never the reverse.
 
-At the revision this draft was prepared against, the workspace comprises roughly
-38,000 lines under `crates/*/src` including inline unit tests, and its suite runs
-1,350 tests across 32 suites with none failing. Testing includes property-based
-tests, differential tests against the Lean-extracted parser, libFuzzer targets on
-the parser trust boundary, and mutation testing on critical-path modules.
+At implementation revision `8a76582`, the CLI's dialect verifier checks R1,
+R2, R3, R5, and R7. A successful CLI check alone does not establish provenance
+(R4) or multiparty well-formedness (R6). The parser integration test for
+{{state-poll-example}} reads the dialect, messages, and expected state directly
+from this document. It checks admission of each message and compares the
+result of folding the accepted messages in both orders with the published state.
 
-A Lean 4 formalization accompanies it: 32 files, roughly 10,500 lines, 342
-theorems and 664 declarations in total, with zero `sorry` gaps and no custom
-axioms (only `propext`, `Classical.choice`, and `Quot.sound`). It covers parser
-soundness and completeness, the R1-R3 checkers against their contracts, template
-expansion termination, pipeline totality, deterministic-union DCFL preservation,
-the causal-verification monotonicity results, the endpoint-projection
-correspondence, the splicing analysis, a temporal bridge to conformant
-executions, and DCFL preservation at the role layer. A verified parser binary is
-extracted from the proofs.
+The accompanying Lean 4 formalization includes the parser, the R1 through R3
+checkers, and protocol projection.
 
 The current Lean atom and parser models cover the integer numeric fragment.
 The reference Rust implementation additionally recognizes float and decimal atoms;
