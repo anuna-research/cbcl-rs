@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ page.title }}{% endblock %}
+{% block content %}
+<article>{{ page.content_html | safe }}</article>
+{% if page.backlinks %}
+<section class="backlinks" aria-labelledby="backlinks-title">
+<h2 id="backlinks-title">Pages that link here</h2>
+<ul>
+{% for link in page.backlinks %}
+<li><a href="{{ root_path }}{{ link.slug }}/{{ index_file }}#line-{{ link.line }}">{{ link.title }}</a></li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+{% endblock %}

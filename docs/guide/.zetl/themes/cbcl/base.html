@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="{% if page is defined and page.description %}{{ page.description }}{% else %}Learn CBCL with JavaScript and Rust examples. Define a conversation protocol, check messages, and calculate state.{% endif %}">
+<title>{% block title %}User guide{% endblock %} · CBCL Docs</title>
+<link rel="stylesheet" href="{{ root_path }}_static/guide.css">
+<script defer src="{{ root_path }}_static/vendor/prism.js"></script>
+<script defer src="{{ root_path }}_static/shell-commands.js"></script>
+<script defer src="{{ root_path }}_static/cbcl.js"></script>
+<script defer src="{{ root_path }}_static/search-index.js"></script>
+<script defer src="{{ root_path }}_static/navigation.js"></script>
+<script defer src="{{ root_path }}_static/search.js"></script>
+<script defer src="{{ root_path }}_static/copy.js"></script>
+<noscript><style>#guide-toggle { display: none } #guide-toggle + #guide-nav { display: block }</style></noscript>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header><a href="{{ root_path }}{{ index_file }}"><strong>CBCL</strong> / <span class="wide-label">Documentation</span><span class="compact-label">Docs</span></a> <details class="release-menu"><summary>Versions</summary><ul><li><a href="{{ root_path }}../versions/index.html">Browse releases</a></li></ul></details>
+<button type="button" id="open-search" aria-haspopup="dialog" aria-label="Search docs"><span>Search<span class="wide-label"> docs</span></span><kbd id="search-shortcut">Ctrl K</kbd></button>
+</header>
+<dialog id="search-dialog" aria-label="Search the docs" data-root="{{ root_path }}" data-index-file="{{ index_file }}">
+<div class="search-bar">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+<input id="search-query" type="search" autocomplete="off" autofocus aria-label="Search the docs" placeholder="Search the docs…">
+<form method="dialog"><button aria-label="Close search">Esc</button></form>
+</div>
+<p id="search-status" role="status"></p>
+<ul id="search-results"></ul>
+</dialog>
+<div class="layout">
+<div class="guide-navigation">
+<button type="button" id="guide-toggle" aria-controls="guide-nav" aria-expanded="false">Guide contents</button>
+<nav id="guide-nav" aria-label="User guide">
+<h2>Get started</h2>
+<a {% if page is defined and page.slug == "quick-start" %}aria-current="page" {% endif %}href="{{ root_path }}quick-start/{{ index_file }}">Quick start</a>
+<a href="{{ root_path }}{{ index_file }}">Overview</a>
+<a {% if page is defined and page.slug == "javascript" %}aria-current="page" {% endif %}href="{{ root_path }}javascript/{{ index_file }}">JavaScript</a>
+<a {% if page is defined and page.slug == "rust" %}aria-current="page" {% endif %}href="{{ root_path }}rust/{{ index_file }}">Rust</a>
+<h2>Concepts</h2>
+<a {% if page is defined and page.slug == "concepts" %}aria-current="page" {% endif %}href="{{ root_path }}concepts/{{ index_file }}">What is CBCL?</a>
+<a {% if page is defined and page.slug == "messages" %}aria-current="page" {% endif %}href="{{ root_path }}messages/{{ index_file }}">Messages and dialects</a>
+<a {% if page is defined and page.slug == "adoption" %}aria-current="page" {% endif %}href="{{ root_path }}adoption/{{ index_file }}">Dialect adoption</a>
+<a {% if page is defined and page.slug == "causality" %}aria-current="page" {% endif %}href="{{ root_path }}causality/{{ index_file }}">Threads and causality</a>
+<a {% if page is defined and page.slug == "authority" %}aria-current="page" {% endif %}href="{{ root_path }}authority/{{ index_file }}">Identity, roles and casts</a>
+<a {% if page is defined and page.slug == "model" %}aria-current="page" {% endif %}href="{{ root_path }}model/{{ index_file }}">Admission and state</a>
+<a {% if page is defined and page.slug == "evidence" %}aria-current="page" {% endif %}href="{{ root_path }}evidence/{{ index_file }}">Evidence of a violation</a>
+<h2>Guides</h2>
+<a {% if page is defined and page.slug == "dialects" %}aria-current="page" {% endif %}href="{{ root_path }}dialects/{{ index_file }}">Write a dialect</a>
+<a {% if page is defined and page.slug == "poll" %}aria-current="page" {% endif %}href="{{ root_path }}poll/{{ index_file }}">Run a lunch poll</a>
+<a {% if page is defined and page.slug == "js-host" %}aria-current="page" {% endif %}href="{{ root_path }}js-host/{{ index_file }}">Build a JavaScript receiver</a>
+<a {% if page is defined and page.slug == "rust-host" %}aria-current="page" {% endif %}href="{{ root_path }}rust-host/{{ index_file }}">Build a Rust receiver</a>
+<a {% if page is defined and page.slug == "state-rules" %}aria-current="page" {% endif %}href="{{ root_path }}state-rules/{{ index_file }}">Select a state rule</a>
+<a {% if page is defined and page.slug == "diagnostics" %}aria-current="page" {% endif %}href="{{ root_path }}diagnostics/{{ index_file }}">Diagnose a missing vote</a>
+<a {% if page is defined and page.slug == "cli" %}aria-current="page" {% endif %}href="{{ root_path }}cli/{{ index_file }}">Command line</a>
+<h2>Reference</h2>
+<a {% if page is defined and page.slug == "language" %}aria-current="page" {% endif %}href="{{ root_path }}language/{{ index_file }}">CBCL language reference</a>
+<a {% if page is defined and page.slug == "syntax" %}aria-current="page" {% endif %}href="{{ root_path }}syntax/{{ index_file }}">Text and values</a>
+<a {% if page is defined and page.slug == "wire" %}aria-current="page" {% endif %}href="{{ root_path }}wire/{{ index_file }}">Messages and wrappers</a>
+<a {% if page is defined and page.slug == "definitions" %}aria-current="page" {% endif %}href="{{ root_path }}definitions/{{ index_file }}">Dialect definitions</a>
+<a {% if page is defined and page.slug == "shapes" %}aria-current="page" {% endif %}href="{{ root_path }}shapes/{{ index_file }}">Shapes and types</a>
+<a {% if page is defined and page.slug == "protocols" %}aria-current="page" {% endif %}href="{{ root_path }}protocols/{{ index_file }}">Protocols and roles</a>
+<a {% if page is defined and page.slug == "examples" %}aria-current="page" {% endif %}href="{{ root_path }}examples/{{ index_file }}">Annotated dialects</a>
+<a {% if page is defined and page.slug == "state-language" %}aria-current="page" {% endif %}href="{{ root_path }}state-language/{{ index_file }}">State language</a>
+<a href="{{ root_path }}canonical-encoding/{{ index_file }}">Canonical encoding</a>
+<h2>Project</h2>
+<a href="{{ root_path }}licence/{{ index_file }}">Apache 2.0 licence</a>
+<a href="https://github.com/anuna-research/cbcl-rs">Git repository</a>
+</nav>
+</div>
+<main id="content">
+<p class="release-notice"><strong>Before v1.0.</strong> The CBCL language and SDK APIs may change between releases.</p>
+{% block content %}{% endblock %}
+<footer><p>Made by <a href="https://anuna.io/">Anuna Research Cooperative</a></p></footer>
+</main>
+</div>
+</body>
+</html>

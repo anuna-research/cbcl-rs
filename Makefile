@@ -4,7 +4,7 @@ CARGO ?= cargo
 # Respect custom Cargo build directories when installing or staging artifacts.
 TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),target)
 
-.PHONY: all build test check lint clippy nostd fmt fmt-fix run install uninstall dist clean doc doc-open proof release help
+.PHONY: all build test check lint clippy nostd fmt fmt-fix run install uninstall dist clean user-docs doc doc-open proof release help
 all: build
 
 build:
@@ -60,6 +60,9 @@ proof:
 	cd lean-cbcl && lake exe runLinter LeanCbcl
 	./scripts/check-axioms.sh
 
+user-docs:
+	python3 scripts/build-user-docs.py "$(TARGET_DIR)/cbcl-docs"
+
 doc:
 	$(CARGO) doc --workspace --no-deps --locked
 
@@ -82,5 +85,6 @@ help:
 	@echo '  proof                   Build Lean, run linter and axiom audit'
 	@echo '  install / uninstall     Install/remove cbcl under PREFIX (default ~/.local)'
 	@echo '  dist                    Stage host CLI binary and checksum locally'
+	@echo '  user-docs               Build the themed CBCL user guide with zetl'
 	@echo '  doc / doc-open / clean  Documentation / build cleanup'
 	@echo '  release VERSION=X.Y.Z   Publish from main (rehearse with RELEASE_FLAGS=--dry-run)'

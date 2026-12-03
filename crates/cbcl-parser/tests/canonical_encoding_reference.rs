@@ -15,15 +15,12 @@ use cbcl_parser::{dialect_parser::parse_dialect, parser::parse};
 #[test]
 fn reference_examples_match_the_wire_values() {
     let guide = include_str!("../../../docs/reference/canonical-encoding.md");
-    let source = guide
-        .split_once("```cbcl\n")
-        .unwrap()
-        .1
-        .lines()
-        .next()
-        .unwrap();
-    cbcl_parser::parse_and_install_dialect(&parse(source).unwrap()).unwrap();
-    let mut dialect = parse_dialect(&parse(source).unwrap()).unwrap();
+    let marker = "<!-- runnable: canonical-dialect -->\n```cbcl\n";
+    let (_, example) = guide.split_once(marker).expect("marked canonical dialect");
+    let (source, _) = example.split_once("\n```").expect("closing dialect fence");
+    let expr = parse(source).expect("parse the worked dialect");
+    cbcl_parser::parse_and_install_dialect(&expr).unwrap();
+    let mut dialect = parse_dialect(&expr).unwrap();
     let name = dialect_name(&dialect);
     dialect.name.clear();
     let empty_name_bytes = dialect_canonical_bytes(&dialect);

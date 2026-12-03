@@ -26,13 +26,13 @@ Let `E(x)` return bytes. For a list, emit ASCII `(`, then each child's encoding 
 | Exact decimal | `D` + normalized fixed-point decimal, omitting the source suffix | `001.2500m` → `5:D1.25` |
 | Boolean | `Bt` or `Bf` | `#t` → `2:Bt` |
 
-For binary64, collapse both signed zeroes to `0.0`. Choose the closest shortest decimal that rounds to the value under round-to-nearest, ties-to-even. When two shortest decimals are equally close, the current formatter chooses the greater magnitude. Expand powers of ten and append `.0` when the result is integral. For exact decimals, strip leading integer zeroes and trailing fractional zeroes, keeping one integer digit and dropping an empty fractional part. Decimal zero is `0`. Treat integer, float and decimal as distinct throughout. [Numeric interoperability tests](../../crates/cbcl-core/tests/longevity.rs)
+For binary64, collapse both signed zeroes to `0.0`. Choose the closest shortest decimal that rounds to the value under round-to-nearest, ties-to-even. When two shortest decimals are equally close, the current formatter chooses the greater magnitude. Expand powers of ten and append `.0` when the result is integral. For exact decimals, strip leading integer zeroes and trailing fractional zeroes, keeping one integer digit and dropping an empty fractional part. Decimal zero is `0`. Treat integer, float and decimal as distinct throughout.
 
 ## Build the dialect signing form
 
 The following layout describes an **internal typed S-expression**. Literal heads are symbols, quoted fields are strings, and an ellipsis stands for zero or more children. Build the seven required segments in this order after the head and name (the profile through examples):
 
-```text
+```cbcl
 (dialect "name"
   (type-profile "cbcl-flat-v1-unicode16")
   (types (local-name type-expression) ...)
@@ -56,7 +56,7 @@ Append optional segments after `examples` in the following order. Compare names 
 
 ### State entry projections
 
-For an ordinary field emit `(field "name" (rule-head arg ...))`. The head is a symbol. For ordinary register, set, map, event, counter, progress, histogram, sum and context rules, emit their declared arguments in grammar order as strings, removing the keyword colon from field keys. Include optional delete verbs only when present. The specialized entries have the following layouts. [State rule arguments](state-language.md)
+For an ordinary field emit `(field "name" (rule-head arg ...))`. The head is a symbol. For ordinary register, set, map, event, counter, progress, histogram, sum and context rules, emit their declared arguments in grammar order as strings, removing the keyword colon from field keys. Include optional delete verbs only when present. The specialized entries have the following layouts. See the state language reference for the rule arguments.
 
 | Entry | Signed projection |
 |---|---|
@@ -73,6 +73,7 @@ Bounded-counter option order is floor, ceiling if present, certification if emit
 
 Start with the following authored dialect. To issue it under its self-address, first project it with the name set to the empty string. The empty name still occupies a string atom.
 
+<!-- runnable: canonical-dialect -->
 ```cbcl
 (define demo (cbcl) @alice (extend ping (x) (tell x)))
 ```
@@ -89,7 +90,7 @@ Applying `addr(SHA256(bytes))` gives `f122056ba1fad556a3749faffdc4a478c78038320d
 (8:Sdialect70:Qf122056ba1fad556a3749faffdc4a478c78038320d65ef0fdaabaafcda29c8904c95f(13:Stype-profile23:Qcbcl-flat-v1-unicode16)(6:Stypes)(8:Sextends5:Qcbcl)(7:Sauthor7:Q@alice)(14:Sperformatives(5:Sperf5:Qping(7:Sparams2:Sx)(5:Stell2:Sx)))(10:Sresources3:N165:N1024)(9:Sexamples))
 ```
 
-Applying `addr(SHA256(signature_input))` gives the named integrity hash `f1220f02a24f8c54394348e94ee844d21b0ee93d5ec13bf5004b3f02ae02a3c9c2821`. Pass the displayed signature input directly to the selected signing algorithm. To issue a dialect under the alias `demo`, retain `demo` in the name slot for signing and integrity hashing. The empty-name calculation still gives the same self-address. [Signing-form migration vector](../../test-vectors/contracts/signing-v8.json)
+Applying `addr(SHA256(signature_input))` gives the named integrity hash `f1220f02a24f8c54394348e94ee844d21b0ee93d5ec13bf5004b3f02ae02a3c9c2821`. Pass the displayed signature input directly to the selected signing algorithm. To issue a dialect under the alias `demo`, retain `demo` in the name slot for signing and integrity hashing. The empty-name calculation still gives the same self-address. [Signing-form migration vector](../signing-v8.json)
 
 ## Compute a message address
 
@@ -125,8 +126,8 @@ A v3 attestation signs `E((cbcl-attest-v3 suite message-address))`, with **all t
 (15:Scbcl-attest-v38:Sed2551970:Sf1220512d1642481f51ea096d3b2e07d5717523e044415ba33fd10cd77290de39bd47)
 ```
 
-Verify using the declared discipline. The v1 full-bytes discipline takes the supplied full message bytes. The v2 header discipline encodes `(cbcl-attest-v2 suite content-hash performative from (to ...) "thread" [caused-by])`, with suite-explicit canonical key symbols, recipient keys in set order, and causal references encoded as above. These message attestations and R4 dialect signatures use distinct preimages. [Attestation definitions](../../crates/cbcl-core/src/attest.rs)
+Verify using the declared discipline. The v1 full-bytes discipline takes the supplied full message bytes. The v2 header discipline encodes `(cbcl-attest-v2 suite content-hash performative from (to ...) "thread" [caused-by])`, with suite-explicit canonical key symbols, recipient keys in set order, and causal references encoded as above. These message attestations and R4 dialect signatures use distinct preimages.
 
 ### Address used by a state act
 
-For a state predecessor reference, first select the identity subtree, then compute its message address. Inspect the innermost simple message. An act with a predecessor address uses that simple message. For a root (absent causal reference, `begin`, or an internally constructed empty predecessor list), walk inward from the outer message through dialect and wrapper nodes. Use the first `with-roles` subtree encountered, including its cast and inner message. If there is no such wrapper, use the simple message. Consequently, a cast-bearing root and its unwrapped simple message can have different addresses even when they carry the same content. [State corpus and expected addresses](../../test-vectors/state/)
+For a state predecessor reference, first select the identity subtree, then compute its message address. Inspect the innermost simple message. An act with a predecessor address uses that simple message. For a root (absent causal reference, `begin`, or an internally constructed empty predecessor list), walk inward from the outer message through dialect and wrapper nodes. Use the first `with-roles` subtree encountered, including its cast and inner message. If there is no such wrapper, use the simple message. Consequently, a cast-bearing root and its unwrapped simple message can have different addresses even when they carry the same content.

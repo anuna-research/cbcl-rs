@@ -205,17 +205,15 @@ dialect-name    = symbol
 ; -- Wrapped message -----------------------------------------------
 ; (wrapper-type <params...> <inner-message>)
 ; The inner message is the LAST list-valued element; everything
-; before it is a wrapper parameter. Atoms after it are ignored.
+; before it is a wrapper parameter. The inner message must be last.
 
 wrapped-message = list-open wrapper-type
                        *( ws wrapper-param )
-                       ws message
-                       *( ws atom ) list-close
+                       ws message list-close
 
 scoped-wrapped-message = list-open wrapper-type
                        *( ws wrapper-param )
-                       ws scoped-message
-                       *( ws atom ) list-close
+                       ws scoped-message list-close
 
 wrapper-type    = %s"envelope" / %s"signed" / %s"with-limits" / %s"with-roles"
 
