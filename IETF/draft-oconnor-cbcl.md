@@ -1,5 +1,5 @@
 ---
-title: "Common Business Communication Language (CBCL): Safe Self-Extending Agent Communication"
+title: "Common Business Communication Language (CBCL): A Language for Composing Multi-Agent Protocols"
 abbrev: "CBCL"
 category: info
 docname: draft-oconnor-cbcl-02
@@ -108,15 +108,17 @@ informative:
 
 --- abstract
 
-The Common Business Communication Language (CBCL) lets agents exchange
-messages and define new message types, called performatives, using the same
-S-expression syntax. A dialect defines how its performatives expand into
-existing ones. Before installing a dialect, a receiver checks its definitions
-for recursion, checks its resource bounds, and checks that it preserves the
-core vocabulary. Optional declarations constrain message order, content, and
-participant roles, and specify how to derive thread state from accepted
-messages. This document specifies these mechanisms, content addressing, and
-attestation, and requests registration of the application/cbcl media type.
+The Common Business Communication Language (CBCL) lets agents define and
+exchange protocols that specify which messages participants can send, how
+those messages depend on earlier ones, and how accepted messages determine
+shared state. Messages and dialect definitions use the same S-expression
+syntax. A dialect defines new message types, called performatives, by
+specifying how they expand into existing ones. Before installing a dialect,
+a receiver checks its definitions for recursion, checks its resource bounds,
+and checks that it preserves the core vocabulary. Optional declarations
+specify message contracts, participant roles, and rules for deriving thread
+state. This document also specifies content addressing and attestation and
+requests registration of the application/cbcl media type.
 
 --- middle
 
