@@ -1,4 +1,5 @@
 import LeanCbcl.StateNonnegativeAdmission
+import LeanCbcl.InstalledSyntax
 
 /-! Numeric extraction from recognized keyword/value rows. Shape's first-match
 scan and the native state's last-value map are deliberately distinct. R7's
@@ -83,11 +84,12 @@ def Unique (rows : Rows) : Prop := ((dataRows rows).map Prod.fst).Nodup
 
 instance (rows : Rows) : Decidable (Unique rows) := inferInstanceAs (Decidable (((dataRows rows).map Prod.fst).Nodup))
 
-/-- Scalar conversion used by native legacy state values. Symbol/keyword cases
-are total fallbacks; admitted state-bearing field types constrain their use. -/
+/-- State extraction preserves the distinction between agent symbols and
+quoted names. Other symbols and keywords have a total text fallback. -/
 def scalar : SExpr → Option Scalar
   | .atom (.num n) => some (.int n)
-  | .atom (.str s) | .atom (.symbol s) => some (.str s)
+  | .atom (.str s) => some (.str s)
+  | .atom (.symbol s) => some (if InstalledSyntax.addressSymbol s then .agentKey s else .str s)
   | .atom (.keyword s) => some (.str (":" ++ s))
   | .atom (.bool b) => some (.bool b)
   | .list _ => none

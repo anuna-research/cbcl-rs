@@ -362,7 +362,7 @@ impl<'a> BoundThreads<'a> {
         name: &str,
         field: &str,
         pin: &str,
-    ) -> Result<&'a BTreeSet<Atom>, Verdict> {
+    ) -> Result<&'a witness::StateSnapshot, Verdict> {
         if crate::multihash::decode(pin).is_none() {
             return Err(Invalid);
         }
@@ -375,6 +375,6 @@ impl<'a> BoundThreads<'a> {
         {
             return Err(Invalid);
         }
-        Ok(&snapshot.members)
+        Ok(snapshot)
     }
 }

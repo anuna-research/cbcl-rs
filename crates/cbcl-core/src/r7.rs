@@ -206,6 +206,7 @@ fn is_scalar(tc: &TypeConstraint) -> bool {
     matches!(
         tc,
         TypeConstraint::String
+            | TypeConstraint::AgentKey
             | TypeConstraint::Hlc
             | TypeConstraint::Integer
             | TypeConstraint::Number
@@ -377,7 +378,7 @@ pub fn r7_violations(d: &Dialect) -> Vec<R7Violation> {
             Some(TypeConstraint::Symbol) if crate::escrow::recipient_field(d, verb, key) => {}
             Some(TypeConstraint::Symbol) | Some(TypeConstraint::Keyword) => {
                 out.push(R7Violation::Typing(format!(
-                    "field :{key} of '{verb}' is a symbol or keyword; state-bearing fields are string, number, bool, or list"
+                    "field :{key} of '{verb}' is a symbol or keyword; state-bearing fields are string, agent-key, number, bool, or list"
                 )));
             }
             Some(TypeConstraint::Contract(c)) if c.representations() & (32 | 64) != 0 => {
@@ -706,6 +707,11 @@ fn check_thresholds<'a>(
                 for (field, element) in leaves {
                     fn bounded(expr: &SExpr, bounds: &StateBounds) -> bool {
                         match expr {
+                            SExpr::Atom(Atom::Symbol(s))
+                                if crate::role::AgentKey::is_identifier(s) =>
+                            {
+                                s.len() <= bounds.max_string as usize
+                            }
                             SExpr::Atom(Atom::Str(s)) => s.len() <= bounds.max_string as usize,
                             SExpr::Atom(Atom::Num(n)) => {
                                 n.unsigned_abs() <= bounds.max_number as u64
@@ -907,12 +913,13 @@ fn violation(rule: &str, field: Option<&str>, detail: String) -> ShapeViolation 
 }
 
 fn is_scalar_value(v: &SExpr) -> bool {
-    matches!(
-        v,
-        SExpr::Atom(
-            Atom::Str(_) | Atom::Num(_) | Atom::Float(_) | Atom::Decimal(_) | Atom::Bool(_)
+    TypeConstraint::AgentKey.matches_builtin(v)
+        || matches!(
+            v,
+            SExpr::Atom(
+                Atom::Str(_) | Atom::Num(_) | Atom::Float(_) | Atom::Decimal(_) | Atom::Bool(_)
+            )
         )
-    )
 }
 
 /// R7 state-shape check (SPEC-019 R.4, REQ-1911–1914): closed field sets,
@@ -1022,6 +1029,15 @@ pub fn verify_state_shape(d: &Dialect, msg: &Message) -> Result<(), ShapeViolati
                     "allocation bounds exceeded".into(),
                 ));
             }
+        } else if field_type(&d.shapes, &verb, key) == Some(TypeConstraint::AgentKey) {
+            if !TypeConstraint::AgentKey.matches_builtin(value) {
+                return Err(violation(
+                    "agent-key",
+                    Some(key),
+                    "expected an agent key symbol".into(),
+                ));
+            }
+            check_bounds(&verb, key, value, &bounds)?;
         } else if crate::escrow::recipient_field(d, &verb, key) {
             match value {
                 SExpr::Atom(Atom::Symbol(s)) | SExpr::Atom(Atom::Str(s))
@@ -1159,8 +1175,8 @@ fn check_bounds(
     bounds: &StateBounds,
 ) -> Result<(), ShapeViolation> {
     match value {
-        SExpr::Atom(Atom::Str(s)) => {
-            if s.len() as u32 > bounds.max_string {
+        SExpr::Atom(Atom::Str(s) | Atom::Symbol(s)) => {
+            if s.len() > bounds.max_string as usize {
                 return Err(violation(
                     "size",
                     Some(key),

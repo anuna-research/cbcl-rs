@@ -777,6 +777,7 @@ fn type_constraint_to_sexpr(tc: &Option<TypeConstraint>) -> SExpr {
     if let Some(t) = tc {
         let name = match t {
             TypeConstraint::String => "string",
+            TypeConstraint::AgentKey => "agent-key",
             TypeConstraint::Hlc => "hlc",
             TypeConstraint::Float => "float",
             TypeConstraint::Decimal => "decimal",

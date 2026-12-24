@@ -290,6 +290,66 @@ fn frozen_governance_set_is_replayable() {
 }
 
 #[test]
+fn snapshot_membership_and_language_inputs_preserve_the_source_type() {
+    use cbcl_core::state::{ScalarType, Value};
+    use cbcl_core::witness::{LanguageCheck, SetInput};
+
+    // A second language can implement its own text semantics with the same
+    // snapshot API. This fixture accepts only a single literal string.
+    struct Text;
+    impl Profiles for Text {
+        fn verify_language(&self, request: &LanguageCheck<'_>) -> Verdict {
+            match request.set("entries") {
+                Err(v) => v,
+                Ok(SetInput::Literal(_)) => Invalid,
+                Ok(SetInput::Snapshot(s)) => Verdict::check(
+                    s.element_type() == ScalarType::Str
+                        && s.values().eq([&Value::Str("@a".into())]),
+                ),
+            }
+        }
+    }
+
+    for (ty, who) in [("agent-key", "@a"), ("string", "\"@a\"")] {
+        let source = install(&format!(
+            "(define registry (cbcl) @bank (extend issue (to who) (tell to :who who))
+             (shape issue (require :who {ty})) (protocol (then begin issue))
+             (state (entries (set-union issue :who))))"
+        ));
+        let row = Act::from_message(
+            msg(&format!(
+                "(lang registry (issue @room :who {who} :thread t :caused-by begin))"
+            )),
+            "@bank",
+        )
+        .unwrap();
+        for (policy, expected) in [
+            ("(witness cast (member @a entries))", ty == "agent-key"),
+            ("(witness cast (member \"@a\" entries))", ty == "string"),
+            (
+                "(lang text (read entries)) (witness cast (lang text (contains name)))",
+                ty == "string",
+            ),
+        ] {
+            let cut = witness::state_snapshot(&source, "t", std::slice::from_ref(&row), "entries")
+                .unwrap();
+            let pin = cut.pin().to_owned();
+            let d = dialect(&format!("(set entries (snapshot \"{pin}\")) {policy}"));
+            let r = root(&d, ":witness ()");
+            let mut m = AdmissionMonitor::with_profiles(d, endpoint(), r, Gate, Text).unwrap();
+            assert_eq!(m.step().unwrap().state, AdmissionState::Pending);
+            m.provide_snapshot(&pin, cut).unwrap();
+            let state = m.step().unwrap().state;
+            if expected {
+                assert_eq!(state, AdmissionState::Accepted);
+            } else {
+                assert!(matches!(state, AdmissionState::Rejected(_)));
+            }
+        }
+    }
+}
+
+#[test]
 fn contextual_pipelines_do_not_skip_witnesses() {
     use cbcl_core::{
         agent::{Agent, AgentOutcome},

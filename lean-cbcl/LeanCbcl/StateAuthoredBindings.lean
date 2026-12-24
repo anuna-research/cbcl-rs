@@ -250,7 +250,7 @@ def freezes (environment : Environment) (resolvedDomains : List StateInstalledDo
 def conditionElementBound (bounds : StateInstalledContext.Bounds) : Value → Bool
   | .element element =>
     let scalar : Val → Bool := fun value => match value with
-      | .str text => decide (text.toUTF8.size ≤ bounds.maxString)
+      | .str text | .agentKey text => decide (text.toUTF8.size ≤ bounds.maxString)
       | .int number => decide (-bounds.maxNumber ≤ number ∧ number ≤ bounds.maxNumber)
       | .bool _ => true
       | .list _ => false

@@ -216,7 +216,7 @@ theorem decode_reaches (field : StateInstalledFinite.Field) (query : Val)
           simp [displayed] at kind <;>
           simp [StateFiniteRead.reaches,projection,parts.1,displayed,succeeds,project,numericValue]
         split <;> simp_all
-  | list _ => simp [StateFiniteRead.admitted,StateFiniteProjection.scalarCheck] at admitted
+  | agentKey _ | list _ => simp [StateFiniteRead.admitted,StateFiniteProjection.scalarCheck] at admitted
 
 /-- Native cached compatibility after scalar name/threshold decoding. -/
 def cachedCompatible (field : StateInstalledFinite.Field) (left right : Val) : Bool :=

@@ -827,6 +827,7 @@ pub enum Value {
         by: String,
         value: alloc::boxed::Box<Value>,
     },
+    AgentKey(crate::role::AgentKey),
 }
 
 impl Value {
@@ -876,8 +877,8 @@ impl Value {
             .collect()
     }
 
-    /// Convert a field value. Symbols and keywords, which typing forbids on
-    /// state-bearing fields, render as their text so the fold stays total.
+    /// Preserve unquoted agent identifiers. Other symbols and keywords
+    /// fall back to text so the fold stays total on unvalidated inputs.
     pub fn from_sexpr(s: &SExpr) -> Value {
         match s {
             SExpr::Atom(Atom::Str(x)) => Value::Str(x.clone()),
@@ -885,6 +886,9 @@ impl Value {
             SExpr::Atom(Atom::Decimal(n)) => Value::Decimal(n.clone()),
             SExpr::Atom(Atom::Num(n)) => Value::Int(*n as i128),
             SExpr::Atom(Atom::Bool(b)) => Value::Bool(*b),
+            SExpr::Atom(Atom::Symbol(x)) if crate::role::AgentKey::is_identifier(x) => {
+                Value::AgentKey(crate::role::AgentKey(x.clone()))
+            }
             SExpr::Atom(Atom::Symbol(x)) => Value::Str(x.clone()),
             SExpr::Atom(Atom::Keyword(x)) => Value::Str(format!(":{x}")),
             SExpr::List(items) => Value::List(items.iter().map(Value::from_sexpr).collect()),
@@ -902,6 +906,11 @@ impl Value {
         match self {
             Value::Absent => out.push_str("null"),
             Value::Str(s) => json_string(s, out),
+            Value::AgentKey(key) => {
+                out.push_str("{\"agent-key\":");
+                json_string(&key.0, out);
+                out.push('}');
+            }
             Value::Float(n) => out.push_str(&n.to_string()),
             Value::Decimal(n) => {
                 out.push_str("{\"decimal\":");
@@ -967,6 +976,7 @@ impl Value {
 fn map_key_text(k: &Value) -> String {
     match k {
         Value::Str(s) => s.clone(),
+        Value::AgentKey(key) => key.0.clone(),
         other => other.render(),
     }
 }
@@ -1750,6 +1760,7 @@ pub(crate) fn threshold_read(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScalarType {
     Str,
+    AgentKey,
     Hlc,
     Int,
     Float,
@@ -1767,6 +1778,7 @@ impl ScalarType {
             TypeConstraint::Float => Some(ScalarType::Float),
             TypeConstraint::Decimal => Some(ScalarType::Decimal),
             TypeConstraint::String => Some(ScalarType::Str),
+            TypeConstraint::AgentKey => Some(ScalarType::AgentKey),
             TypeConstraint::Hlc => Some(ScalarType::Hlc),
             TypeConstraint::Integer | TypeConstraint::Nonnegative => Some(ScalarType::Int),
             TypeConstraint::Number => Some(ScalarType::Number),
@@ -1784,6 +1796,7 @@ impl ScalarType {
     pub fn as_str(&self) -> &'static str {
         match self {
             ScalarType::Str => "string",
+            ScalarType::AgentKey => "agent-key",
             ScalarType::Hlc => "hlc",
             ScalarType::Float => "float",
             ScalarType::Decimal => "decimal",

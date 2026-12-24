@@ -50,6 +50,8 @@ Use quotation marks for strings. Use signed 64-bit literals for integers. Use `#
 
 A data field can contain a finite binary64 literal such as `1.25` or `1e-3`. Its shape type is `float`. An exact decimal such as `12.34m` has the shape type `decimal`. Use a lowercase `m` suffix. Decimal literals cannot have an exponent.
 
+Use `(shape accredit (require :who agent-key))` to store agent identifiers. With `(issuers (set-union accredit :who))`, a contribution of `:who @alice` produces a set whose element type is `agent-key`. Its JSON representation is `[{"agent-key":"@alice"}]`. The quoted text `"@alice"` fails that shape. A key must fit `max-string` in bytes, including the leading `@`. The shape checks spelling. Authentication of the signer remains a separate step.
+
 The types `integer` and `nonnegative` accept only integers. The type `number` accepts all three numeric representations. A counter or sum must have a contract that accepts only integers. A named refinement can supply this contract. JSON preserves decimal precision with an object such as `{"decimal":"12.34"}`. See [[syntax|Text and values]].
 
 
@@ -119,7 +121,7 @@ Specify one or more alternatives. Each alternative must have the correct type. E
 | `"element-name"` | A finite `lift`: its carrier has reached that named non-top element or something above it. |
 | Integer or `#t` on a finite projection | A checked `stable` projection of uniform integer or boolean type: projected integer at or above the limit, or Boolean true. |
 
-In a threshold or finite lattice, a `scalar` is a string, integer, or Boolean. These forms exclude float and decimal literals. A bare `fault` cannot be an alternative.
+Thresholds accept strings, integers, Booleans and agent keys. For example, `(member @alice)` checks for the key, while `(member "@alice")` checks for text. Finite lattice tables accept strings, integers and Booleans. These forms exclude float and decimal literals. A bare `fault` cannot be an alternative.
 
 For example, a count of three satisfies the bounds `(count 2)` and `(count 3)`. These bounds cannot be alternatives in one read. Signed counters, balances, removable sets, and displayed LWW winners do not generally supply stable threshold inputs.
 

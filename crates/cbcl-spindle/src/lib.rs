@@ -33,7 +33,7 @@ impl<P: Profiles> Profiles for Spindle<P> {
             return self.0.validate_language(language, has_set);
         }
         let policy = Policy::parse(language)?;
-        for (_, set, _) in &policy.imports {
+        for (_, set) in &policy.imports {
             let policy::Source::Set(set) = set else {
                 continue;
             };

@@ -438,7 +438,7 @@ type-expr       = builtin-type / local-type-name
                 / list-open %s"list" ws length-rule *( ws length-rule ) list-close
                 / list-open numeric-base ws numeric-bound *( ws numeric-bound ) list-close
                 / list-open ( %s"and" / %s"or" ) ws type-expr ws type-expr *( ws type-expr ) list-close
-builtin-type    = %s"string" / %s"hlc" / %s"number" / %s"integer" / %s"float" / %s"decimal"
+builtin-type    = %s"string" / %s"agent-key" / %s"hlc" / %s"number" / %s"integer" / %s"float" / %s"decimal"
                 / %s"nonnegative" / %s"bool" / %s"symbol" / %s"keyword" / %s"list"
 local-type-name = symbol ; [a-z][a-z0-9-]{0,47}, excluding reserved names
 scalar-literal  = string / boolean / keyword / numeric / symbol ; list values are excluded; symbols are literal here
@@ -486,9 +486,11 @@ threshold-entry = list-open %s"threshold" ws state-name ws state-name
 threshold-condition = list-open %s"read" ws state-name ws threshold-element list-close
     / list-open %s"and" ws threshold-condition ws threshold-condition
         *( ws threshold-condition ) list-close
-threshold-element = scalar
+threshold-element = threshold-scalar
     / list-open ( %s"count" / %s"sum" / %s"progress" ) ws number list-close
-    / list-open %s"member" ws scalar list-close
+    / list-open %s"member" ws threshold-scalar list-close
+threshold-scalar = scalar / agent-key
+agent-key = %s"@" 1*symbol-char
 scalar = string / number / boolean
 ; `fault` is a terminal outcome, never a threshold alternative.
 freeze-entry = list-open %s"freeze" ws state-name ws perf-name

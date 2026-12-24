@@ -18,6 +18,7 @@ def value : Nat → Json → Except String Value
     match parts.toList with
     | [.str "absent"] => return .absent
     | [.str "str",.str text] => return .str text
+    | [.str "agent-key",.str key] => return .agentKey key
     | [.str "int",.str text] =>
       let some n := text.toInt? | throw "expected signed integer text"
       if toString n != text then throw "integer text must be canonical signed decimal"

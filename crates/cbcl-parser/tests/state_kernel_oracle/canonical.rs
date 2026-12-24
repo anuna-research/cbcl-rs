@@ -205,6 +205,7 @@ fn rules() -> BoxedStrategy<ShapeRule> {
         Just(None),
         Just(Some(TypeConstraint::Integer)),
         Just(Some(TypeConstraint::String)),
+        Just(Some(TypeConstraint::AgentKey)),
         Just(Some(TypeConstraint::Decimal)),
         Just(Some(TypeConstraint::Float)),
         Just(Some(TypeConstraint::List)),

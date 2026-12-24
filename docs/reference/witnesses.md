@@ -100,11 +100,13 @@ Use `cbcl_spindle::Spindle::new()` with `AdmissionMonitor::with_profiles` or `Sp
 
 * Use `(given fact)` for a ground fact. Use `(always label body head)` for a strict rule, `normally` for a default and `except` for a defeater. A body can be a literal, `(and ...)` or `()`. Every head variable must occur in the body. `(prefer stronger weaker)` refers to named rules. Priorities must be acyclic.
 * Literals support `not`, `may`, `must` and `forbidden`. Use `(predicate pay ((from symbol) (to symbol) (amount integer)))` to constrain arguments. The inferred sort `any` permits symbols and integers. Arity must agree across uses. The adapter excludes arithmetic, nested terms, live time and external calls.
-* `(import eligible accredited)` creates a unary fact per member of a declared set. `(import-keys eligible registry)` also converts stored key strings such as `"@alice"` to key symbols. A set may pin a [state snapshot](#sets-from-another-thread). A missing snapshot leaves the query undecided, even when it only supplies exceptions. Later source changes cannot alter an earlier pinned snapshot.
+* `(import eligible accredited)` creates a unary fact per member of a declared set. The Spindle adapter maps state `agent-key` values to symbols and `integer` values to integers. It rejects unsupported element types and incompatible predicate sorts, even for an empty set. A set may pin a [state snapshot](#sets-from-another-thread). A missing snapshot leaves the query undecided, even when it only supplies exceptions. Later source changes cannot alter an earlier pinned snapshot.
 * Variables range over the matching values in rule constants, goal bindings and imported sets. Limits are eight arguments per literal, 16 premises per rule, 256 ground facts and rules combined, and 2,048 ground priority edges. Exceeding a limit fails the check. Use `:witness ()` when no other evidence is needed. The adapter rejects a presenter-supplied `:spindle` attachment.
 * After normalization the goal is `Invalid` if Spindle derives a defeasible refutation (`-d`) or proves an opposing literal. Otherwise a strict or defeasible proof (`+D` or `+d`) gives `Valid`. The remaining cases are `Unknown`. Absence of strict proof (`-D`) alone leaves room for a default.
 
 To implement another language, supply `Profiles::validate_language` and `Profiles::verify_language`. The first checks each referenced block and goal, including alternatives under `any`. The second receives a [LanguageCheck](../../crates/cbcl-core/src/witness/mod.rs) with the signed forms, typed bindings, subject, challenge, a resolver for the subject's language-specific evidence and access to complete pinned sets. An unsupported language returns `Unknown`. An invalid declaration for an installed language fails validation. Keep implementations deterministic and bounded. Core and parser still build without `std`.
+
+`LanguageCheck::set(name)` returns `SetInput::Literal` for literal atoms or `SetInput::Snapshot` for a pinned projection. A bound thread read returns the same [StateSnapshot](../../crates/cbcl-core/src/witness/snapshot.rs) through `threads.snapshot(alias, field, pin)`. Use `element_type()` for the declared scalar type and `values()` for the original `state::Value` members. Each adapter owns the conversion to its language. For example, a language with a text sort could accept a string column directly.
 
 ### Checking Spindle against Lean
 
@@ -310,20 +312,29 @@ A monitor folds its accepted messages only. Use the state convention for address
 
 ### Spindle across threads
 
+The [registry](../../crates/cbcl-spindle/examples/accreditation.cbcl) declares the type once. A registrar supplies `:who @alice`.
+
+```lisp
+(shape accredit (require :who agent-key))
+(state (issuers (set-union accredit :who)))
+```
+
 The [treasury example](../../crates/cbcl-spindle/examples/thread-treasury.cbcl) checks an issuer against the set of accreditations in the bound registry. The local name `registry`, source field `issuers` and choice of selector are all part of the signed policy.
 
 ```lisp
 (threads (registry accreditation))
 (lang spindle
-  (import-keys accredited (thread registry issuers (content :cut)))
+  (import accredited (thread registry issuers (content :cut)))
   (normally permit (accredited ?holder) (may (mint ?holder))))
 (witness (act mint)
   (lang spindle (may (mint ?sender))))
 ```
 
-The mint specifies `:cut "f1220…snapshot" :witness ()`. The verifier checks the projection's root, source dialect, field and pin. `import-keys` translates key strings to symbols. `import` preserves the original scalar types supported by Spindle. An unavailable projection keeps the query pending. A supplied projection from another field or thread fails even if it has the same members.
+The mint specifies `:cut "f1220…snapshot" :witness ()`. The verifier checks the projection's root, source dialect, field and pin. The Spindle adapter maps the `Value::AgentKey` for `@alice` to the fact `(accredited @alice)`. A registry storing `"@alice"` as text cannot supply this fact. An unavailable projection keeps the query pending. A supplied projection from another field or thread fails even if it has the same members.
 
 **A sender-selected cut is historical.** In this example, membership in a grow-only set establishes that accreditation occurred. It cannot establish current eligibility. For a specific decision point the policy can require an exact digest, for example `(thread registry issuers "f1220…snapshot")`. Neither form establishes freshness, quorum finality or the absence of later revocations. No live registry is consulted during replay.
+
+[WitnessState.lean](../../lean-cbcl/LeanCbcl/WitnessState.lean) proves key extraction, typed conversion and exact membership for the source `set-union`. It assumes a faithful enumeration of the admitted state and checks provenance before applying the language judgement. [The Rust comparison](../../crates/cbcl-spindle/tests/language.rs) runs the real adapter and engine against [a Lean oracle](../../lean-cbcl/WitnessStateOracle.lean) on 384 cases. These cover four element types, eight selections including empty sets and repeated keys, three predicate sorts, a direct fact or a rule, and a missing or supplied cut. The comparison tests the implementation over these cases. It does not verify compiled machine code.
 
 ### Well-founded verification
 
@@ -340,13 +351,14 @@ make proof
 cargo test --locked -p cbcl-core --lib threads::graph -- --include-ignored
 cargo test --locked -p cbcl-parser --test threads
 cargo test --locked -p cbcl-spindle --test threads
+cargo test --locked -p cbcl-spindle --test language typed_state -- --include-ignored
 ```
 
 ## Sets from another thread
 
 A governing dialect can define `(state (universities (values accredit :org)))`. For this register, include `:replaces ()` on an accreditation that supersedes no prior act. A reader authenticates and admits the source history under its own pinned dialect. Call `witness::state_snapshot(&source, "season", &accepted, "universities")` on the resulting acts. This helper takes the same trusted accepted-history input as `state::fold`. It checks identities, thread, duplicates and causal closure. The host remains responsible for authentication, source admission and any completeness or freshness policy.
 
-The receiving dialect declares `(set universities (snapshot "f1220…"))` with the returned snapshot pin. The projection commits to the source dialect hash, thread, field, sorted act addresses with authenticated signers and the resulting scalar members. Snapshots support strings, booleans and signed 64-bit integers. Replay the source acts to provide a typed snapshot. An unverified list of names cannot be inserted as a snapshot. Later source changes require a new pin. This mechanism makes no claim about the latest registry state.
+The receiving dialect declares `(set universities (snapshot "f1220…"))` with the returned snapshot pin. The projection commits to the source dialect hash, thread, field, sorted act addresses with authenticated signers and the resulting scalar members. The source dialect binds the element type even when the set is empty. Scalar projections preserve agent keys, strings, booleans, signed 64-bit integers, floats and decimals. Replay the source acts to provide a typed snapshot. An unverified list of names cannot be inserted as a snapshot. Later source changes require a new pin. This mechanism makes no claim about the latest registry state.
 
 For example, suppose an independent registry records suspended keys in the set-valued field `suspensions` of thread `season`. The treasury can give the suspension rule priority over an otherwise valid permission. The pin below is abbreviated.
 
@@ -354,7 +366,7 @@ For example, suppose an independent registry records suspended keys in the set-v
 (set frozen (snapshot "f1220…"))
 (lang spindle
   (given (accredited @alice))
-  (import-keys suspended frozen)
+  (import suspended frozen)
   (normally permit (accredited ?h) (may (mint ?h)))
   (normally freeze (suspended ?h) (forbidden (mint ?h)))
   (prefer freeze permit))

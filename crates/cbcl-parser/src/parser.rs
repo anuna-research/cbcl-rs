@@ -7,7 +7,7 @@
 
 use alloc::string::String;
 use alloc::vec::Vec;
-use cbcl_core::sexpr::{Atom, SExpr};
+use cbcl_core::sexpr::{is_symbol_char, Atom, SExpr};
 use core::fmt;
 
 /// Parser errors with source location (ADR-002).
@@ -332,22 +332,6 @@ impl<'a> ParserState<'a> {
             &self.input[start..self.pos],
         ))))
     }
-}
-
-fn is_symbol_char(ch: char) -> bool {
-    ch.is_ascii_alphanumeric()
-        || ch == '_'
-        || ch == '-'
-        || ch == '.'
-        || ch == '/'
-        || ch == '!'
-        || ch == '?'
-        || ch == '+'
-        || ch == '*'
-        || ch == '<'
-        || ch == '>'
-        || ch == '='
-        || ch == '@'
 }
 
 #[cfg(test)]

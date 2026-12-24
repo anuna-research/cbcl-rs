@@ -116,6 +116,8 @@ fn typed_slots_are_values_and_cannot_add_rules() {
 
 #[test]
 fn invalid_programs_are_rejected_even_in_unused_branches() {
+    let obsolete = install(&TREASURY.replace("(import suspended", "(import-keys suspended"));
+    assert!(witness::validate_with_profiles(&obsolete, &Spindle::new()).is_err());
     for bad in [
         "(given (accredited ?unbound))",
         "(predicate accredited ((x key)))",
@@ -192,7 +194,7 @@ fn pinned_suspensions_must_arrive_before_a_decision() {
     let source = install(
         "(define registry (cbcl) @council
         (extend start (to) (tell to)) (extend freeze (to who) (tell to :who who))
-        (shape freeze (require :who string))
+        (shape freeze (require :who agent-key))
         (protocol (then begin start freeze))
         (state (suspensions (values freeze :who))))",
     );
@@ -203,7 +205,7 @@ fn pinned_suspensions_must_arrive_before_a_decision() {
     let freeze = act(
         &format!(
             "(lang registry (freeze @room :thread season :caused-by {}
-             :replaces () :who \"@alice\"))",
+             :replaces () :who @alice))",
             start.address
         ),
         "@council",
@@ -218,14 +220,10 @@ fn pinned_suspensions_must_arrive_before_a_decision() {
     let snapshot =
         |n| witness::state_snapshot(&source, "season", &acts[..n], "suspensions").unwrap();
     let pinned = |pin: &str| {
-        install(
-            &TREASURY
-                .replace(
-                    "(set frozen @bob)",
-                    &format!("(set frozen (snapshot \"{pin}\"))"),
-                )
-                .replace("(import suspended", "(import-keys suspended"),
-        )
+        install(&TREASURY.replace(
+            "(set frozen @bob)",
+            &format!("(set frozen (snapshot \"{pin}\"))"),
+        ))
     };
     let prior = snapshot(1);
     let later = snapshot(2);
@@ -234,11 +232,11 @@ fn pinned_suspensions_must_arrive_before_a_decision() {
     let mut db = Evidence::default();
     let a = mint("@alice", ":amount 9 :witness ()");
     let eval = |d: &Dialect, db: &Evidence| check(d, &a, db, &Spindle::new());
-    // Interpret even a malformed key only after all inputs resolve.
+    // Interpret an incompatible sort only after all inputs resolve.
     let mixed = install(&format!(
         "(define treasury (cbcl) @council (extend mint (to) (tell to))
          (protocol (then begin mint)) (set malformed 7) (set frozen (snapshot \"{first}\"))
-         (lang spindle (import-keys mint malformed) (import-keys suspended frozen))
+         (lang spindle (predicate mint ((who symbol))) (import mint malformed) (import suspended frozen))
          (witness (act mint) (lang spindle (mint ?sender))))"
     ));
     assert_eq!(eval(&mixed, &db), Pending);
@@ -396,4 +394,120 @@ fn finite_expansion_and_referenced_attachments() {
     assert_eq!(check(&d, &a, &db, &Spindle::new()), Pending);
     db.insert(&pin, rows).unwrap();
     assert_eq!(check(&d, &a, &db, &Spindle::new()), Accepted);
+}
+
+// Exercise the public parser, admission path, set fold, snapshot store, adapter
+// and real engine. Two distinct acts may contribute the same set member.
+fn typed_cases(mut compare: impl FnMut(&str, char)) {
+    let candidate = mint("@alice", ":amount 9 :witness ()");
+    for (column, members) in [
+        ("agent-key", ["@alice", "@bob", "@alice"]),
+        ("integer", ["7", "-1", "7"]),
+        ("string", ["\"@alice\"", "\"@bob\"", "\"@alice\""]),
+        ("bool", ["#t", "#f", "#t"]),
+    ] {
+        let source = install(&format!(
+            "(define registry (cbcl) @council
+            (extend start (to) (tell to)) (extend record (to v) (tell to :v v))
+            (shape record (require :v {column}))
+            (protocol (then begin start record))
+            (state (entries (set-union record :v))))"
+        ));
+        let start = act(
+            "(lang registry (start @room :thread season :caused-by begin))",
+            "@council",
+        );
+        for mask in 0..8 {
+            let mut acts = vec![start.clone()];
+            for (i, value) in members.iter().enumerate() {
+                if mask & (1 << i) != 0 {
+                    acts.push(act(&format!("(lang registry (record @room{i} :thread season :caused-by {} :v {value}))", start.address), "@council"));
+                }
+            }
+            for (i, a) in acts.iter().enumerate() {
+                assert_eq!(
+                    admit(&source, &ThreadId("season".into()), &acts[..i], a),
+                    Accepted
+                );
+            }
+            let snapshot = witness::state_snapshot(&source, "season", &acts, "entries").unwrap();
+            assert_eq!(snapshot.element_type().as_str(), column);
+            let pin = snapshot.pin().to_string();
+            let mut supplied = Evidence::default();
+            supplied.insert_snapshot(&pin, snapshot).unwrap();
+            for sort in ["symbol", "integer", "any"] {
+                let key = if sort == "integer" || (sort == "any" && column == "integer") {
+                    "7"
+                } else {
+                    "@alice"
+                };
+                for unconditional in [false, true] {
+                    let rule = if unconditional {
+                        "(given (approved @alice))".to_string()
+                    } else {
+                        format!("(always issue (eligible {key}) (approved @alice))")
+                    };
+                    let d = install(&format!(
+                        r#"(define treasury (cbcl) @council
+                        (extend mint (to amount) (tell to :amount amount))
+                        (protocol (then begin mint))
+                        (set data (snapshot "{pin}"))
+                        (lang spindle (predicate eligible ((who {sort}))) (import eligible data) {rule})
+                        (witness (act mint) (lang spindle (approved ?sender))))"#
+                    ));
+                    for (present, db) in [(false, &Evidence::default()), (true, &supplied)] {
+                        let result = match check(&d, &candidate, db, &Spindle::new()) {
+                            Pending => 'U',
+                            Accepted => 'V',
+                            Rejected(_) => 'I',
+                        };
+                        let label = format!("{column}/{mask}/{sort}/{unconditional}/{present}");
+                        let compatible = matches!(
+                            (column, sort),
+                            ("agent-key", "symbol" | "any") | ("integer", "integer" | "any")
+                        );
+                        let expected = if !present {
+                            'U'
+                        } else if compatible && (unconditional || mask & 5 != 0) {
+                            'V'
+                        } else {
+                            'I'
+                        };
+                        assert_eq!(result, expected, "{label}");
+                        compare(&label, result);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn typed_state_imports() {
+    typed_cases(|_, _| {});
+}
+
+#[test]
+#[ignore = "requires the Lean build, run in proof CI"]
+fn typed_state_matches_live_lean() {
+    let output = std::process::Command::new("lake")
+        .args(["env", "lean", "--run", "WitnessStateOracle.lean"])
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean-cbcl"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result = String::from_utf8(output.stdout).unwrap();
+    let mut expected = result.trim().chars();
+    let mut count = 0;
+    typed_cases(|label, actual| {
+        assert_eq!(Some(actual), expected.next(), "{label}");
+        count += 1;
+    });
+    assert_eq!(count, 384);
+    assert_eq!(expected.next(), None);
 }

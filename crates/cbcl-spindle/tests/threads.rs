@@ -9,7 +9,7 @@ use cbcl_core::{
     dialect::Dialect,
     message::Message,
     role::Endpoint,
-    state::Act,
+    state::{Act, ScalarType, Value},
     store::ContentHash,
     witness::{self, StateSnapshot},
 };
@@ -42,6 +42,9 @@ fn endpoint(role: &str) -> Endpoint {
 const SOURCE: &str = include_str!("../examples/accreditation.cbcl");
 const CONSUMER: &str = include_str!("../examples/thread-treasury.cbcl");
 fn registry(d: &Dialect, id: &str) -> AdmissionMonitor<Gate> {
+    registry_with(d, id, "@alice")
+}
+fn registry_with(d: &Dialect, id: &str, who: &str) -> AdmissionMonitor<Gate> {
     let r = msg(&format!(
         r#"(with-roles ((registrar @bank) (reader @alice))
        :dialect "{}" :witness () (signed @bank (hello :thread "{id}" :caused-by begin)))"#,
@@ -52,7 +55,7 @@ fn registry(d: &Dialect, id: &str) -> AdmissionMonitor<Gate> {
     assert_eq!(monitor.step().unwrap().state, Accepted);
     let issue = msg(&format!(
         r#"(signed @bank (lang accreditation
-      (accredit @alice :who "@alice" :thread "{id}" :caused-by {})))"#,
+      (accredit @alice :who {who} :thread "{id}" :caused-by {})))"#,
         monitor.root().0
     ));
     monitor.receive(issue).unwrap();
@@ -118,7 +121,7 @@ fn spindle_requires_the_bound_source_field_and_admission_provenance() {
     let root = r.received_message(r.root()).unwrap().clone();
     let a = msg(&format!(
         r#"(signed @bank (lang accreditation
-      (accredit @alice :who "@alice" :thread "season" :caused-by {})))"#,
+      (accredit @alice :who @alice :thread "season" :caused-by {})))"#,
         r.root().0
     ));
     let acts = [root, a].map(|m| Act::from_message(m, "@bank").unwrap());
@@ -156,4 +159,38 @@ fn signed_literal_cut_and_static_language_checks() {
             "{bad}"
         );
     }
+}
+
+#[test]
+fn matching_text_cannot_authorise_a_mint() {
+    let keys = install(SOURCE);
+    let text = install(&SOURCE.replace(":who agent-key", ":who string"));
+    assert_ne!(dialect_hash(&keys), dialect_hash(&text));
+    let mut pins = Vec::new();
+    for (d, who, ty, accepted) in [
+        (&keys, "@alice", ScalarType::AgentKey, true),
+        (&text, "\"@alice\"", ScalarType::Str, false),
+    ] {
+        let r = registry_with(d, "season", who);
+        let cut = r.thread_snapshot("issuers").unwrap();
+        assert_eq!(cut.element_type(), ty);
+        match cut.values().next().unwrap() {
+            Value::AgentKey(k) if accepted => assert_eq!(k.0, "@alice"),
+            Value::Str(s) if !accepted => assert_eq!(s, "@alice"),
+            v => panic!("lost state type {v:?}"),
+        }
+        let pin = cut.pin().to_string();
+        let mut t = treasury(d, &r, CONSUMER);
+        t.receive(mint(t.root(), &pin)).unwrap();
+        assert_eq!(t.step().unwrap().state, Pending);
+        t.provide_snapshot(&pin, cut).unwrap();
+        let state = t.step().unwrap().state;
+        if accepted {
+            assert_eq!(state, Accepted);
+        } else {
+            assert!(matches!(state, Rejected(_)));
+        }
+        pins.push(pin);
+    }
+    assert_ne!(pins[0], pins[1]);
 }

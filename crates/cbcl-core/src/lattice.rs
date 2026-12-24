@@ -1117,6 +1117,7 @@ impl Element {
         fn scalar(v: &Value) -> SExpr {
             match v {
                 Value::Str(s) => SExpr::Atom(Atom::Str(s.clone())),
+                Value::AgentKey(key) => SExpr::Atom(Atom::Symbol(key.0.clone())),
                 Value::Float(n) => SExpr::Atom(Atom::Float(*n)),
                 Value::Decimal(n) => SExpr::Atom(Atom::Decimal(n.clone())),
                 Value::Int(n) => SExpr::Atom(Atom::Num(*n as i64)),
@@ -1165,6 +1166,7 @@ impl Element {
                 matches!(
                     v,
                     Value::Str(_)
+                        | Value::AgentKey(_)
                         | Value::Int(_)
                         | Value::Float(_)
                         | Value::Decimal(_)

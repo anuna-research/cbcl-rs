@@ -5,6 +5,7 @@ use cbcl_core::state::Value as Native;
 fn value(tag: &Value) -> Native {
     match tag[0].as_str().unwrap() {
         "absent" => Native::Absent,
+        "agent-key" => Native::AgentKey(cbcl_core::role::AgentKey(tag[1].as_str().unwrap().into())),
         "str" => Native::Str(tag[1].as_str().unwrap().into()),
         "int" => Native::Int(tag[1].as_str().unwrap().parse().unwrap()),
         "bool" => Native::Bool(tag[1].as_bool().unwrap()),
@@ -46,6 +47,7 @@ fn text() -> BoxedStrategy<String> {
 fn tree() -> BoxedStrategy<Value> {
     let leaf = prop_oneof![
         Just(json!(["absent"])),
+        Just(json!(["agent-key", "@alice"])),
         text().prop_map(|s| json!(["str", s])),
         any::<i128>().prop_map(|n| json!(["int", n.to_string()])),
         any::<bool>().prop_map(|b| json!(["bool", b])),
@@ -69,6 +71,8 @@ fn native_json_bytes_match_lean() {
     for value in [
         json!(["absent"]),
         json!(["str", controls]),
+        json!(["list", [["agent-key", "@alice"], ["str", "@alice"]]]),
+        json!(["map", [[["agent-key", "@bob"], ["agent-key", "@alice"]]]]),
         json!(["str", "é𝄞🌍é"]),
         json!(["int", i128::MIN.to_string()]),
         json!(["int", i128::MAX.to_string()]),

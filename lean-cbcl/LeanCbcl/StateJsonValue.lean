@@ -11,6 +11,7 @@ namespace CBCL.StateJsonValue
 inductive Value where
   | absent
   | str (text : String)
+  | agentKey (key : String)
   | int (number : Int)
   | bool (flag : Bool)
   | list (items : List Value)
@@ -23,6 +24,7 @@ mutual
 def render : Value → String
   | .absent => "null"
   | .str text => StateJsonString.quote text
+  | .agentKey key => "{\"agent-key\":" ++ StateJsonString.quote key ++ "}"
   | .int number => toString number
   | .bool flag => if flag then "true" else "false"
   | .list items | .set items => "[" ++ sequence true items ++ "]"
@@ -39,6 +41,7 @@ termination_by items => sizeOf items
 /-- String keys contribute their text; other keys contribute their rendered text. -/
 def keyText : Value → String
   | .str text => text
+  | .agentKey key => key
   | value => render value
 termination_by value => sizeOf value + 1
 
@@ -54,6 +57,7 @@ mutual
 def emit : Value → String → String
   | .absent, buffer => buffer ++ "null"
   | .str text, buffer => StateJsonString.emit buffer text
+  | .agentKey key, buffer => StateJsonString.emit (buffer ++ "{\"agent-key\":") key ++ "}"
   | .int number, buffer => buffer ++ toString number
   | .bool flag, buffer => buffer ++ if flag then "true" else "false"
   | .list items, buffer | .set items, buffer => emitSequence true items (buffer ++ "[") ++ "]"
@@ -71,6 +75,7 @@ termination_by items => sizeOf items
 /-- Native non-string key text is rendered into a fresh buffer. -/
 def emitKey : Value → String
   | .str text => text
+  | .agentKey key => key
   | value => emit value ""
 termination_by value => sizeOf value + 1
 
@@ -87,7 +92,7 @@ mutual
 /-- Every native value appends exactly its declarative JSON to any buffer. -/
 theorem emit_refinement (value : Value) (buffer : String) : emit value buffer = buffer ++ render value := by
   cases value with
-  | absent | str _ | int _ | bool _ => simp [emit,render,StateJsonString.emit_refinement]
+  | absent | str _ | agentKey _ | int _ | bool _ => simp [emit,render,StateJsonString.emit_refinement,String.append_assoc]
   | list items | set items => simp [emit,render,sequence_refinement true items (buffer ++ "["),String.append_assoc]
   | map entries => simp [emit,render,members_refinement true entries (buffer ++ "{"),String.append_assoc]
   | event signer value => simp [emit,render,StateJsonString.emit_refinement,emit_refinement value,String.append_assoc]
@@ -105,7 +110,7 @@ termination_by sizeOf items
 /-- Textual-key conversion is identical in operational and declarative emitters. -/
 theorem key_refinement (value : Value) : emitKey value = keyText value := by
   cases value with
-  | absent | str _ | int _ | bool _ => simp [emitKey,keyText,emit,render]
+  | absent | str _ | agentKey _ | int _ | bool _ => simp [emitKey,keyText,emit,render]
   | list items => simpa [emitKey,keyText] using emit_refinement (.list items) ""
   | set items => simpa [emitKey,keyText] using emit_refinement (.set items) ""
   | map entries => simpa [emitKey,keyText] using emit_refinement (.map entries) ""

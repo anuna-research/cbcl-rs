@@ -55,6 +55,7 @@ namespace State
 /-- A scalar: the element type of a scalar list (SPEC-019 R.3). -/
 inductive Scalar where
   | str (s : String)
+  | agentKey (key : String)
   | int (n : Int)
   | bool (b : Bool)
   deriving DecidableEq, Repr
@@ -63,6 +64,7 @@ inductive Scalar where
 such as the opener's `:options`, over which a `domain` entry filters. -/
 inductive Val where
   | str (s : String)
+  | agentKey (key : String)
   | int (n : Int)
   | bool (b : Bool)
   | list (xs : List Scalar)
@@ -71,6 +73,7 @@ inductive Val where
 /-- A scalar as a field value, for membership of a key in a scalar list. -/
 def Scalar.toVal : Scalar → Val
   | .str s => .str s
+  | .agentKey k => .agentKey k
   | .int n => .int n
   | .bool b => .bool b
 

@@ -59,6 +59,13 @@ pub struct RoleAnnotation {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AgentKey(pub String);
 
+impl AgentKey {
+    /// Lexical check only. The signature layer authenticates the identifier.
+    pub fn is_identifier(s: &str) -> bool {
+        s.starts_with('@') && s.len() > 1 && s.chars().all(crate::sexpr::is_symbol_char)
+    }
+}
+
 /// The assignment of agents to roles for one thread (CON-601, REQ-611).
 ///
 /// Nominated by the initiator at the causal root; tamper-evident because the

@@ -28,7 +28,7 @@ mod program;
 mod snapshot;
 mod syntax;
 use program::{bounded, list, sym, Program, Set};
-pub use snapshot::{state_snapshot, StateSnapshot};
+pub use snapshot::{state_snapshot, SetInput, StateSnapshot};
 
 /// Truth order. With fixed inputs conjunction takes the minimum and
 /// disjunction the maximum. Only Valid discharges an obligation.
@@ -215,7 +215,8 @@ impl Evidence {
                 v.insert(snapshot);
             }
             alloc::collections::btree_map::Entry::Occupied(mut o) => {
-                if o.get().members != snapshot.members
+                if o.get().element_type != snapshot.element_type
+                    || o.get().members != snapshot.members
                     || (o.get().source.is_some()
                         && snapshot.source.is_some()
                         && o.get().source != snapshot.source)
@@ -309,19 +310,11 @@ impl LanguageCheck<'_> {
 
     /// A complete literal or pinned snapshot set. A missing snapshot must
     /// never be interpreted as an empty set.
-    pub fn set(
-        &self,
-        name: &str,
-    ) -> Result<alloc::boxed::Box<dyn ExactSizeIterator<Item = &Atom> + '_>, Verdict> {
+    pub fn set(&self, name: &str) -> Result<SetInput<'_>, Verdict> {
         match self.sets.get(name) {
-            Some(Set::Literal(values)) => Ok(alloc::boxed::Box::new(values.iter().copied())),
-            Some(Set::Snapshot(pin)) => Ok(alloc::boxed::Box::new(
-                self.objects
-                    .snapshots
-                    .get(*pin)
-                    .ok_or(Unknown)?
-                    .members
-                    .iter(),
+            Some(Set::Literal(values)) => Ok(SetInput::Literal(values)),
+            Some(Set::Snapshot(pin)) => Ok(SetInput::Snapshot(
+                self.objects.snapshots.get(*pin).ok_or(Unknown)?,
             )),
             None => Err(Invalid),
         }

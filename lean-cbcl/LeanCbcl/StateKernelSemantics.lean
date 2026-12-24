@@ -362,7 +362,7 @@ theorem allowed_correct {A : List Act}
         | none => simp [fieldEq] at value
         | some v => cases v with
           | list xs => exact ⟨o, member, verb, uniform, xs, fieldEq, by simpa [fieldEq] using value⟩
-          | str _ => simp [fieldEq] at value
+          | str _ | agentKey _ => simp [fieldEq] at value
           | int _ => simp [fieldEq] at value
           | bool _ => simp [fieldEq] at value
       · rintro ⟨b, hb, hv, _, xs, fieldEq, value⟩

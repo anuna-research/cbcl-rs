@@ -3,7 +3,8 @@
 //! reach Spindle's interner, so keys cannot inject terms, rules or modes.
 use cbcl_core::{
     sexpr::{Atom, SExpr},
-    witness::{Language, LanguageCheck, Verdict},
+    state::{ScalarType, Value},
+    witness::{Language, LanguageCheck, SetInput, Verdict},
 };
 use spindle_core::{
     literal::Literal,
@@ -89,7 +90,6 @@ fn predicate_name(x: &SExpr) -> Result<&str> {
             | "except"
             | "prefer"
             | "import"
-            | "import-keys"
             | "claims"
             | "bind"
             | "agg"
@@ -265,7 +265,7 @@ impl<'a> Source<'a> {
     fn resolve<'r>(
         self,
         request: &'r LanguageCheck<'_>,
-    ) -> std::result::Result<Box<dyn ExactSizeIterator<Item = &'r Atom> + 'r>, Verdict> {
+    ) -> std::result::Result<SetInput<'r>, Verdict> {
         match self {
             Self::Set(s) => request.set(s),
             Self::Thread { alias, field, at } => {
@@ -283,8 +283,8 @@ impl<'a> Source<'a> {
                         pin
                     }
                 };
-                Ok(Box::new(
-                    request.threads.snapshot(alias, field, pin)?.iter(),
+                Ok(SetInput::Snapshot(
+                    request.threads.snapshot(alias, field, pin)?,
                 ))
             }
         }
@@ -294,7 +294,7 @@ impl<'a> Source<'a> {
 pub(super) struct Policy<'a> {
     rules: Vec<Clause<'a>>,
     prefer: Vec<(&'a str, &'a str)>,
-    pub imports: Vec<(&'a str, Source<'a>, bool)>,
+    pub imports: Vec<(&'a str, Source<'a>)>,
     goal: Pattern<'a>,
     inputs: Vars<'a>,
     sig: Signature<'a>,
@@ -320,13 +320,13 @@ impl<'a> Policy<'a> {
                     prefer.push((name(a)?, name(b)?));
                     continue;
                 }
-                (op @ ("import" | "import-keys"), [p, s]) => {
+                ("import", [p, s]) => {
                     let p = predicate_name(p)?;
                     let sorts = sig.entry(p).or_insert_with(|| vec![Sort::Any]);
-                    if sorts.len() != 1 || (op == "import-keys" && sorts[0] == Sort::Integer) {
+                    if sorts.len() != 1 {
                         return Err("set imports require a compatible unary predicate".into());
                     }
-                    imports.push((p, Source::parse(s, lang)?, op == "import-keys"));
+                    imports.push((p, Source::parse(s, lang)?));
                     continue;
                 }
                 ("given", [fact]) => (None, RuleType::Fact, vec![], fact),
@@ -412,7 +412,7 @@ impl<'a> Policy<'a> {
         let imports = self
             .imports
             .iter()
-            .map(|&(pred, set, keys)| Ok((pred, keys, set.resolve(request)?)))
+            .map(|&(pred, set)| Ok((pred, set.resolve(request)?)))
             .collect::<std::result::Result<Vec<_>, Verdict>>()?;
         let mut bindings = BTreeMap::new();
         for (&slot, sort) in &self.inputs {
@@ -428,26 +428,39 @@ impl<'a> Policy<'a> {
         let goal = ground.literal(&self.goal, &bindings);
         let mut domain: BTreeSet<Atom> = bindings.into_values().collect();
         let mut theory = Theory::new();
-        for (pred, keys, rows) in imports {
-            if rows.len() > MAX_RULES - theory.rule_count() {
-                return Err(Invalid);
-            }
-            for item in rows {
-                let value = match (keys, item) {
-                    (true, Atom::Str(key) | Atom::Symbol(key))
-                        if key.starts_with('@') && key.len() > 1 && key.len() <= 4096 =>
-                    {
-                        Atom::Symbol(key.clone())
-                    }
-                    (true, _) => return Err(Invalid),
-                    (false, x) => x.clone(),
-                };
-                if !self.sig[pred][0].accepts(&value) {
+        for (pred, rows) in imports {
+            let sort = self.sig[pred][0];
+            let mut add = |value: Atom| {
+                if theory.rule_count() >= MAX_RULES || !sort.accepts(&value) {
                     return Err(Invalid);
                 }
                 domain.insert(value.clone());
                 let fact = ground.atom(pred, vec![value]);
                 theory.add_rule(Rule::fact(format!("f{}", theory.rule_count()), fact));
+                Ok(())
+            };
+            match rows {
+                SetInput::Literal(atoms) => {
+                    for &atom in atoms {
+                        add(atom.clone())?;
+                    }
+                }
+                SetInput::Snapshot(set) => {
+                    // Check the schema even when there are no facts. In
+                    // particular, a text column cannot supply key exceptions.
+                    match set.element_type() {
+                        ScalarType::AgentKey if sort != Sort::Integer => {}
+                        ScalarType::Int if sort != Sort::Symbol => {}
+                        _ => return Err(Invalid),
+                    }
+                    for value in set.values() {
+                        add(match value {
+                            Value::AgentKey(key) => Atom::Symbol(key.0.clone()),
+                            Value::Int(n) => Atom::Num((*n).try_into().map_err(|_| Invalid)?),
+                            _ => return Err(Invalid),
+                        })?;
+                    }
+                }
             }
         }
         for c in &self.rules {

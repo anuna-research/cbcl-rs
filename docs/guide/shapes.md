@@ -32,6 +32,7 @@ The type is optional in a field rule. Child rules can follow the type and any de
 | `float`, `decimal` | Finite binary64 and exact decimal values, respectively. |
 | `number` | Integer, float, or decimal values. |
 | `string`, `symbol`, `keyword`, `bool`, `list` | The corresponding CBCL value. |
+| `agent-key` | An unquoted identifier such as `@alice`. The leading `@` must be followed by at least one symbol character. A quoted name is a string. |
 | `hlc` | A string with the canonical hybrid logical clock format, such as `"hlc-0000000000000001-00000000"`. |
 
 See [[syntax|Text and values]] for the literal forms.

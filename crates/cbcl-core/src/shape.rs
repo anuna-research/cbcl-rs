@@ -32,6 +32,8 @@ pub enum TypeConstraint {
     Symbol,
     Keyword,
     List,
+    /// A whole, unquoted agent identifier such as @alice.
+    AgentKey,
 }
 
 impl TypeConstraint {
@@ -40,6 +42,7 @@ impl TypeConstraint {
     pub fn from_str(s: &str) -> Option<TypeConstraint> {
         match s {
             "string" => Some(TypeConstraint::String),
+            "agent-key" => Some(TypeConstraint::AgentKey),
             "hlc" => Some(TypeConstraint::Hlc),
             "float" => Some(TypeConstraint::Float),
             "decimal" => Some(TypeConstraint::Decimal),
@@ -102,6 +105,9 @@ impl TypeConstraint {
 
     /// Check whether an S-expression satisfies this type constraint.
     pub(crate) fn matches_builtin(&self, sexpr: &SExpr) -> bool {
+        if *self == TypeConstraint::AgentKey {
+            return matches!(sexpr, SExpr::Atom(Atom::Symbol(s)) if crate::role::AgentKey::is_identifier(s));
+        }
         if *self == TypeConstraint::Hlc {
             return matches!(sexpr, SExpr::Atom(Atom::Str(text)) if crate::hlc::Hlc::parse(text).is_some());
         }
@@ -153,6 +159,7 @@ impl fmt::Display for TypeConstraint {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s = match self {
             TypeConstraint::String => "string",
+            TypeConstraint::AgentKey => "agent-key",
             TypeConstraint::Hlc => "hlc",
             TypeConstraint::Float => "float",
             TypeConstraint::Decimal => "decimal",

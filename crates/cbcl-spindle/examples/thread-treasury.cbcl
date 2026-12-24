@@ -8,7 +8,7 @@
   (shape mint (require :amount integer) (require :cut string))
   (protocol (then begin mint))
   (lang spindle
-    (import-keys accredited (thread registry issuers (content :cut)))
+    (import accredited (thread registry issuers (content :cut)))
     (normally permit (accredited ?holder) (may (mint ?holder))))
   (witness (act mint)
     (lang spindle (may (mint ?sender)))))

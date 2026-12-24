@@ -166,6 +166,20 @@ fn authored_conditions_match_live_lean_oracle() {
         ],
         [4, "seal", [3], []]
     ]);
+    // Two distinct votes delivered twice must still miss a quorum of three.
+    let mut twice = history.as_array().unwrap().clone();
+    twice.extend_from_slice(history.as_array().unwrap());
+    let replay = request(
+        &base,
+        json!(["read","votes",{"count":3}]),
+        Value::Null,
+        Value::Null,
+        json!(twice),
+    );
+    let expected = native_condition(&replay);
+    assert_eq!(expected["condition"]["status"], "pending");
+    assert_eq!(oracle.borrow_mut().request(&replay), expected);
+
     let conditions = [
         json!(["and",["read","votes",{"count":2}],["read","seen",true],["read","members",{"member":"p0"}],["read","value","e1"]]),
         json!(["read", "value", "e1"]),

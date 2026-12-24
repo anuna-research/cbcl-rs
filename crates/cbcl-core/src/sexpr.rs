@@ -34,6 +34,23 @@ pub enum SExpr {
     List(Vec<SExpr>),
 }
 
+/// Characters permitted in a CBCL symbol on the wire.
+pub fn is_symbol_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric()
+        || ch == '_'
+        || ch == '-'
+        || ch == '.'
+        || ch == '/'
+        || ch == '!'
+        || ch == '?'
+        || ch == '+'
+        || ch == '*'
+        || ch == '<'
+        || ch == '>'
+        || ch == '='
+        || ch == '@'
+}
+
 impl SExpr {
     /// Number of nodes in the S-expression tree (REQ-004).
     pub fn size(&self) -> usize {

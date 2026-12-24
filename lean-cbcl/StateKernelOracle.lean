@@ -56,10 +56,12 @@ def finiteLiteral (j : Json) : Check Val := do
   | _ => scalar j
 
 def scalarJson : Val → Json
+  | .agentKey k => Json.mkObj [("agent-key",.str k)]
   | .str s => .str s
   | .int n => toJson n
   | .bool b => .bool b
   | .list values => toJson (values.map fun value => match value with
+      | .agentKey k => Json.mkObj [("agent-key",.str k)]
       | .str s => Json.str s | .int n => toJson n | .bool b => .bool b)
 
 def table (j : Json) : Check Definition := do
@@ -251,7 +253,9 @@ def conditionRun (j : Json) : Check Json := do
       match parts with
       | [.str "read",.str field,query] =>
         if ["votes","seen","members"].contains field then
-          let input : CBCL.StateKernel.Input := ⟨base.history,"open",fun _ _ => none,fun _ => 0,fun _ => none,0,fun _ => 0,fun _ => .pending []⟩
+          -- validateHistory has already rejected conflicting payloads for
+          -- one address. Count each accepted act once on redelivery.
+          let input : CBCL.StateKernel.Input := ⟨base.history.eraseDups,"open",fun _ _ => none,fun _ => 0,fun _ => none,0,fun _ => 0,fun _ => .pending []⟩
           let element : Option CBCL.StateInstalledLegacy.Element :=
             if field == "votes" then (query.getObjVal? "count" >>= Json.getNat?).toOption.bind (fun n => if n ≤ 1000000000000 then some (.count n) else none)
             else if field == "seen" then if query == .bool true then some (.scalar (.bool true)) else none

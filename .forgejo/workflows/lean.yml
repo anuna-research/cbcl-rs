@@ -145,7 +145,7 @@ jobs:
       - name: Compare the pinned Spindle Lean closure with CBCL witness admission
         run: |
           scripts/check-spindle-bridge.sh
-          cargo test -p cbcl-spindle --locked
+          cargo test -p cbcl-spindle --locked -- --include-ignored
 
       - name: Compare quorum votes, certificates and balances with the Lean composition
         run: cargo test -p cbcl-parser --test quorum_runtime --locked witness_quorum -- --include-ignored

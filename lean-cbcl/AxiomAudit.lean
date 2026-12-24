@@ -2,6 +2,7 @@ import LeanCbcl.WitnessSyntaxTests
 import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessLanguage
 import LeanCbcl.Threads
+import LeanCbcl.WitnessState
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.StateAuthoredConditionConvergence
@@ -3708,3 +3709,16 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Threads.reachable_cycle
 #print axioms CBCL.Threads.read_iff
 #print axioms CBCL.Threads.read_stable
+#print axioms CBCL.Witness.StateInput.extract_key
+#print axioms CBCL.Witness.StateInput.text_ne_key
+#print axioms CBCL.Witness.StateInput.symbol_iff
+#print axioms CBCL.Witness.StateInput.integer_iff
+#print axioms CBCL.Witness.StateInput.incompatible
+#print axioms CBCL.Witness.StateInput.empty_iff
+#print axioms CBCL.Witness.StateInput.adapt_iff
+#print axioms CBCL.Witness.StateInput.key_column
+#print axioms CBCL.Witness.StateInput.enumerate
+#print axioms CBCL.Witness.StateInput.set_union_iff
+#print axioms CBCL.Witness.StateInput.text_rejected
+#print axioms CBCL.Witness.StateInput.valid_iff
+#print axioms CBCL.Witness.StateInput.missing

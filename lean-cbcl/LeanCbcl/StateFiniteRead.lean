@@ -124,7 +124,7 @@ theorem reaches_upward (field : Field) (query : Val) (a b : Fin field.table.tabl
         have order := StateFiniteProjection.stable_value_order p stable a b below
         cases left : StateFiniteProjection.value p a <;> cases right : StateFiniteProjection.value p b <;>
           simp_all [reaches,StateFiniteProjection.ordered]
-  | list _ => simp [reaches] at reached
+  | agentKey _ | list _ => simp [reaches] at reached
 
 /-- Distinct successful installed finite reads force their combined source to
 conflict, including domain-selected contributions enabled by the union. -/

@@ -453,6 +453,9 @@ fn parse_element(sexpr: &SExpr) -> Result<Element, String> {
             SExpr::Atom(Atom::Str(_)) | SExpr::Atom(Atom::Num(_)) | SExpr::Atom(Atom::Bool(_)) => {
                 Ok(Value::from_sexpr(s))
             }
+            SExpr::Atom(Atom::Symbol(k)) if cbcl_core::role::AgentKey::is_identifier(k) => {
+                Ok(Value::from_sexpr(s))
+            }
             other => Err(alloc::format!(
                 "threshold element must be a scalar, got {other}"
             )),

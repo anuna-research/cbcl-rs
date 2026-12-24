@@ -159,7 +159,7 @@ fn mask(t: &TypeConstraint) -> u16 {
         TypeConstraint::Number => 7,
         TypeConstraint::String | TypeConstraint::Hlc => 8,
         TypeConstraint::Bool => 16,
-        TypeConstraint::Symbol => 32,
+        TypeConstraint::Symbol | TypeConstraint::AgentKey => 32,
         TypeConstraint::Keyword => 64,
         TypeConstraint::List => 128,
         TypeConstraint::Contract(c) => c.compiled.as_ref().map_or(0, |n| n.mask),
