@@ -24,24 +24,11 @@ impl<P: Profiles> Profiles for Spindle<P> {
         self.0.verify(request)
     }
 
-    fn validate_language(
-        &self,
-        language: &Language<'_>,
-        has_set: &dyn Fn(&str) -> bool,
-    ) -> Result<(), String> {
+    fn validate_language(&self, language: &Language<'_>) -> Result<(), String> {
         if language.name != "spindle" {
-            return self.0.validate_language(language, has_set);
+            return self.0.validate_language(language);
         }
-        let policy = Policy::parse(language)?;
-        for (_, set) in &policy.imports {
-            let policy::Source::Set(set) = set else {
-                continue;
-            };
-            if !has_set(set) {
-                return Err(format!("undeclared Spindle input set {set}"));
-            }
-        }
-        Ok(())
+        Policy::parse(language).map(|_| ())
     }
 
     fn verify_language(&self, request: &LanguageCheck<'_>) -> Verdict {

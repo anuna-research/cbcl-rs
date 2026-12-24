@@ -75,7 +75,10 @@ struct Pattern<'a> {
 }
 
 fn predicate_name(x: &SExpr) -> Result<&str> {
-    let n = name(x)?;
+    check_predicate(name(x)?)
+}
+
+fn check_predicate(n: &str) -> Result<&str> {
     if matches!(
         n,
         "and"
@@ -89,7 +92,7 @@ fn predicate_name(x: &SExpr) -> Result<&str> {
             | "normally"
             | "except"
             | "prefer"
-            | "import"
+            | "from"
             | "claims"
             | "bind"
             | "agg"
@@ -228,82 +231,18 @@ struct Clause<'a> {
     vars: Vars<'a>,
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum Source<'a> {
-    Set(&'a str),
-    Thread {
-        alias: &'a str,
-        field: &'a str,
-        at: &'a SExpr,
-    },
-}
-
-impl<'a> Source<'a> {
-    fn parse(s: &'a SExpr, lang: &Language<'_>) -> Result<Self> {
-        if let SExpr::List(_) = s {
-            let ("thread", [t, f, at]) = form(s)? else {
-                return Err("expected (thread name field snapshot-pin)".into());
-            };
-            let alias = name(t)?;
-            let field = name(f)?;
-            if !lang.threads.iter().any(|t| t.name == alias) {
-                return Err(format!("undeclared thread {alias}"));
-            }
-            match at {
-                SExpr::Atom(Atom::Str(pin)) if cbcl_core::multihash::decode(pin).is_some() => {}
-                _ if lang.scope == cbcl_core::witness::Scope::Act
-                    && matches!(unary(at,"content"),Some(SExpr::Atom(Atom::Keyword(k)))
-                        if k!="witness" && !cbcl_core::state::ROUTING_KEYWORDS.contains(&k.as_str())) =>
-                    {}
-                _ => return Err("expected pinned snapshot digest or application field".into()),
-            }
-            return Ok(Self::Thread { alias, field, at });
-        }
-        Ok(Self::Set(name(s)?))
-    }
-
-    fn resolve<'r>(
-        self,
-        request: &'r LanguageCheck<'_>,
-    ) -> std::result::Result<SetInput<'r>, Verdict> {
-        match self {
-            Self::Set(s) => request.set(s),
-            Self::Thread { alias, field, at } => {
-                let selected;
-                let pin = match at {
-                    SExpr::Atom(Atom::Str(pin)) => pin,
-                    _ => {
-                        let Some(SExpr::Atom(Atom::Keyword(k))) = unary(at, "content") else {
-                            return Err(Verdict::Invalid);
-                        };
-                        selected = request.application_field(k);
-                        let Some(SExpr::Atom(Atom::Str(pin))) = &selected else {
-                            return Err(Verdict::Invalid);
-                        };
-                        pin
-                    }
-                };
-                Ok(SetInput::Snapshot(
-                    request.threads.snapshot(alias, field, pin)?,
-                ))
-            }
-        }
-    }
-}
-
 pub(super) struct Policy<'a> {
     rules: Vec<Clause<'a>>,
     prefer: Vec<(&'a str, &'a str)>,
-    pub imports: Vec<(&'a str, Source<'a>)>,
     goal: Pattern<'a>,
-    inputs: Vars<'a>,
+    slots: Vars<'a>,
     sig: Signature<'a>,
 }
 
 impl<'a> Policy<'a> {
     pub fn parse(lang: &Language<'a>) -> Result<Self> {
         let mut sig = Signature::new();
-        for x in lang.declarations {
+        for &x in lang.declarations {
             if let ("predicate", args) = form(x)? {
                 signature(args, &mut sig)?;
             }
@@ -311,22 +250,20 @@ impl<'a> Policy<'a> {
         let mut rules = Vec::new();
         let mut labels = BTreeSet::new();
         let mut prefer = Vec::new();
-        let mut imports = Vec::new();
-        for x in lang.declarations {
+        // Every CBCL input becomes a unary Spindle predicate. No source
+        // names, selectors or evidence lookups are exposed to this adapter.
+        for local in lang.input_names() {
+            let pred = check_predicate(local)?;
+            if sig.entry(pred).or_insert_with(|| vec![Sort::Any]).len() != 1 {
+                return Err("from requires a unary predicate".into());
+            }
+        }
+        for &x in lang.declarations {
             let mut vars = Vars::new();
             let (label, kind, body, head) = match form(x)? {
                 ("predicate", _) => continue,
                 ("prefer", [a, b]) => {
                     prefer.push((name(a)?, name(b)?));
-                    continue;
-                }
-                ("import", [p, s]) => {
-                    let p = predicate_name(p)?;
-                    let sorts = sig.entry(p).or_insert_with(|| vec![Sort::Any]);
-                    if sorts.len() != 1 {
-                        return Err("set imports require a compatible unary predicate".into());
-                    }
-                    imports.push((p, Source::parse(s, lang)?));
                     continue;
                 }
                 ("given", [fact]) => (None, RuleType::Fact, vec![], fact),
@@ -386,18 +323,17 @@ impl<'a> Policy<'a> {
                 return Err("cyclic SPL priority".into());
             }
         }
-        let mut inputs = Vars::new();
+        let mut slots = Vars::new();
         let count = sig.len();
-        let goal = pattern(lang.goal, &mut sig, &mut inputs)?;
+        let goal = pattern(lang.goal, &mut sig, &mut slots)?;
         if sig.len() != count {
             return Err("undeclared Spindle goal".into());
         }
         Ok(Self {
             rules,
             prefer,
-            imports,
             goal,
-            inputs,
+            slots,
             sig,
         })
     }
@@ -407,15 +343,8 @@ impl<'a> Policy<'a> {
         request: &LanguageCheck<'_>,
     ) -> std::result::Result<(Theory, Literal), Verdict> {
         use Verdict::Invalid;
-        // Resolve the entire pinned input list before interpreting a single
-        // imported fact. This is the atomic assembly step in WitnessLanguage.
-        let imports = self
-            .imports
-            .iter()
-            .map(|&(pred, set)| Ok((pred, set.resolve(request)?)))
-            .collect::<std::result::Result<Vec<_>, Verdict>>()?;
         let mut bindings = BTreeMap::new();
-        for (&slot, sort) in &self.inputs {
+        for (&slot, sort) in &self.slots {
             let Some(SExpr::Atom(a)) = request.bindings.get(slot) else {
                 return Err(Invalid);
             };
@@ -428,7 +357,7 @@ impl<'a> Policy<'a> {
         let goal = ground.literal(&self.goal, &bindings);
         let mut domain: BTreeSet<Atom> = bindings.into_values().collect();
         let mut theory = Theory::new();
-        for (pred, rows) in imports {
+        for (&pred, rows) in &request.inputs {
             let sort = self.sig[pred][0];
             let mut add = |value: Atom| {
                 if theory.rule_count() >= MAX_RULES || !sort.accepts(&value) {
@@ -441,7 +370,7 @@ impl<'a> Policy<'a> {
             };
             match rows {
                 SetInput::Literal(atoms) => {
-                    for &atom in atoms {
+                    for &atom in *atoms {
                         add(atom.clone())?;
                     }
                 }

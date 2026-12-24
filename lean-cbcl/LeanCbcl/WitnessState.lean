@@ -1,6 +1,6 @@
 import LeanCbcl.StateKeywordExtraction
 import LeanCbcl.WitnessLanguage
-import LeanCbcl.Threads
+import LeanCbcl.WitnessFrom
 
 /-!
 # Typed state as witness input
@@ -165,5 +165,35 @@ theorem missing (p : Threads.Projection) (lookup : String → Option Threads.Pro
     (c : Column) (s : Parameter) (rows : List Val) (run : List Atom → VerificationResult)
     (absent : lookup p.pin = none) : verify p lookup c s rows run = unknown := by
   simp [verify,Threads.read,absent]
+
+/-- One Spindle predicate consumes the typed column under its local name.
+The language receives no thread lookup function. -/
+def predicate (name : String) (sort : Parameter) (run : List Atom → VerificationResult)
+    (inputs : From.Inputs (Column × List Val)) : VerificationResult :=
+  match inputs.lookup name with
+  | none => violation
+  | some (c,vs) => match adapt c sort vs with
+    | none => violation
+    | some facts => run facts
+
+/-- Refactoring a single typed thread read through shared binding preserves
+all three verdicts for any local name, payload, sort and engine. -/
+theorem bound_eq_verify (name : String) (p : Threads.Projection)
+    (cuts : From.Cuts (Column × List Val)) (c : Column) (vs : List Val)
+    (payload : ∀ v origin, cuts p.pin = some (v,origin) → v = (c,vs))
+    (s : Parameter) (run : List Atom → VerificationResult) :
+    From.dispatch (From.rows cuts [(name,.thread p)]) (predicate name s run) =
+      verify p (fun k => (cuts k).bind Prod.snd) c s vs run := by
+  cases h : cuts p.pin with
+  | none => simp [From.dispatch,From.rows,From.resolve,From.native,verify,Threads.read,h]
+  | some pair =>
+    obtain ⟨v,o⟩ := pair
+    have eq := payload v o h
+    subst v
+    cases o with
+    | none => simp [From.dispatch,From.rows,From.resolve,From.native,verify,Threads.read,h]
+    | some q =>
+      by_cases same : q = p <;>
+        simp [From.dispatch,From.rows,From.resolve,From.native,verify,Threads.read,h,same,predicate]
 
 end CBCL.Witness.StateInput

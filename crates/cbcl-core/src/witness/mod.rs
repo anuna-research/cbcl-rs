@@ -24,9 +24,11 @@ use sha2::{Digest, Sha256};
 const MAX_SCALAR_BYTES: usize = 4096;
 
 mod eval;
+mod language;
 mod program;
 mod snapshot;
 mod syntax;
+pub use language::Language;
 use program::{bounded, list, sym, Program, Set};
 pub use snapshot::{state_snapshot, SetInput, StateSnapshot};
 
@@ -68,7 +70,7 @@ pub fn validate_with_profiles(d: &Dialect, profiles: &dyn Profiles) -> Result<()
     program
         .rules
         .values()
-        .try_for_each(|r| r.validate_languages(profiles, &program.sets))
+        .try_for_each(|r| r.validate_languages(profiles, &program))
 }
 
 pub(crate) fn requires_attachment(d: &Dialect, verb: &str) -> Result<bool, String> {
@@ -254,11 +256,7 @@ pub trait Profiles {
     }
 
     /// Check the signed declaration block and goal before admitting any act.
-    fn validate_language(
-        &self,
-        _language: &Language<'_>,
-        _has_set: &dyn Fn(&str) -> bool,
-    ) -> Result<(), String> {
+    fn validate_language(&self, _language: &Language<'_>) -> Result<(), String> {
         Ok(())
     }
 
@@ -272,54 +270,21 @@ pub trait Profiles {
 pub struct NoProfiles;
 impl Profiles for NoProfiles {}
 
-/// Signed `lang` block paired with a single witness judgement.
-#[derive(Clone, Copy)]
-pub struct Language<'a> {
-    pub name: &'a str,
-    pub declarations: &'a [SExpr],
-    pub goal: &'a SExpr,
-    pub scope: Scope,
-    pub threads: &'a [crate::threads::ThreadDecl],
-}
-
-/// The only dynamic inputs to a language verifier. Bindings are typed data
-/// selected from the authenticated proposal. Declarations come from the dialect.
+/// A language receives only its declared inputs. CBCL resolves the whole
+/// block before dispatch, keeping goal slots separate from local names.
 pub struct LanguageCheck<'a> {
     pub language: Language<'a>,
+    /// The goal's authenticated ?slots.
     pub bindings: BTreeMap<&'a str, SExpr>,
+    /// Complete typed sets under the local names declared by `from`.
+    pub inputs: BTreeMap<&'a str, SetInput<'a>>,
     pub statement: &'a str,
     pub subject: &'a str,
-    pub threads: crate::threads::BoundThreads<'a>,
-    content: &'a eval::Content<'a>,
     attachment: Option<&'a SExpr>,
-    sets: &'a BTreeMap<&'a str, Set<'a>>,
     objects: &'a Evidence,
 }
 
 impl LanguageCheck<'_> {
-    /// A top-level application parameter, using the same checks as named slots.
-    pub fn application_field(&self, name: &str) -> Option<SExpr> {
-        if self.language.scope != Scope::Act
-            || name == "witness"
-            || crate::state::ROUTING_KEYWORDS.contains(&name)
-        {
-            return None;
-        }
-        self.content.select(Some(name))
-    }
-
-    /// A complete literal or pinned snapshot set. A missing snapshot must
-    /// never be interpreted as an empty set.
-    pub fn set(&self, name: &str) -> Result<SetInput<'_>, Verdict> {
-        match self.sets.get(name) {
-            Some(Set::Literal(values)) => Ok(SetInput::Literal(values)),
-            Some(Set::Snapshot(pin)) => Ok(SetInput::Snapshot(
-                self.objects.snapshots.get(*pin).ok_or(Unknown)?,
-            )),
-            None => Err(Invalid),
-        }
-    }
-
     /// Optional subject evidence under the language's own keyword. The
     /// verifier must establish its meaning before trusting any of these bytes.
     pub fn evidence(&self) -> Result<Option<&SExpr>, Verdict> {
@@ -498,7 +463,7 @@ pub(crate) fn verify_local(
     if program
         .rules
         .values()
-        .any(|r| r.validate_languages(profiles, &program.sets).is_err())
+        .any(|r| r.validate_languages(profiles, &program).is_err())
     {
         return Invalid;
     }

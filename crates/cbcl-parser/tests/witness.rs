@@ -290,6 +290,46 @@ fn frozen_governance_set_is_replayable() {
 }
 
 #[test]
+fn from_is_checked_by_cbcl_before_language_dispatch() {
+    for invalid in [
+        "(from)",
+        "(from names)",
+        "(from names x y)",
+        "(from names :bad)",
+        "(from names ?sender)",
+        "(from missing x)",
+        "(from names x) (from names x)",
+        "(from (snapshot names) x)",
+        "(from (thread registry names (content :cut)) x)",
+        "(from (thread registry names (content :thread)) x)",
+        "(from (thread missing names (content :cut)) x)",
+    ] {
+        let src = format!(
+            "{PREFIX} (threads (registry accreditation)) (lang custom {invalid})
+            (set names @a) (witness cast (any (= 1 1) (lang custom (ok)))))"
+        );
+        assert!(
+            parse_and_install_dialect(&parse(&src).unwrap()).is_err(),
+            "{invalid}"
+        );
+    }
+    // Even a completely unused language cannot hide an unbound source.
+    let bad = format!("{PREFIX} (lang custom (from missing x)) (witness cast (= 1 1)))");
+    assert!(parse_and_install_dialect(&parse(&bad).unwrap()).is_err());
+    // Forward references are legal and each block has its own local names.
+    let d = dialect(
+        "(lang a (from names x)) (lang b (from people x))
+        (set names @a) (set people @b) (witness cast (any (lang a (ok)) (lang b (ok))))",
+    );
+    assert_eq!(result(&d, ":witness ()"), AdmissionState::Pending);
+    let changed = dialect(
+        "(lang a (from people x)) (lang b (from people x))
+        (set names @a) (set people @b) (witness cast (any (lang a (ok)) (lang b (ok))))",
+    );
+    assert_ne!(dialect_hash(&d), dialect_hash(&changed));
+}
+
+#[test]
 fn snapshot_membership_and_language_inputs_preserve_the_source_type() {
     use cbcl_core::state::{ScalarType, Value};
     use cbcl_core::witness::{LanguageCheck, SetInput};
@@ -299,10 +339,15 @@ fn snapshot_membership_and_language_inputs_preserve_the_source_type() {
     struct Text;
     impl Profiles for Text {
         fn verify_language(&self, request: &LanguageCheck<'_>) -> Verdict {
-            match request.set("entries") {
-                Err(v) => v,
-                Ok(SetInput::Literal(_)) => Invalid,
-                Ok(SetInput::Snapshot(s)) => Verdict::check(
+            assert_eq!(
+                request.language.input_names().collect::<Vec<_>>(),
+                ["names"]
+            );
+            assert!(request.language.declarations.is_empty());
+            assert_eq!(request.inputs.len(), 1);
+            match request.inputs.get("names") {
+                None | Some(SetInput::Literal(_)) => Invalid,
+                Some(SetInput::Snapshot(s)) => Verdict::check(
                     s.element_type() == ScalarType::Str
                         && s.values().eq([&Value::Str("@a".into())]),
                 ),
@@ -327,7 +372,7 @@ fn snapshot_membership_and_language_inputs_preserve_the_source_type() {
             ("(witness cast (member @a entries))", ty == "agent-key"),
             ("(witness cast (member \"@a\" entries))", ty == "string"),
             (
-                "(lang text (read entries)) (witness cast (lang text (contains name)))",
+                "(lang text (from entries names)) (witness cast (lang text (contains name)))",
                 ty == "string",
             ),
         ] {

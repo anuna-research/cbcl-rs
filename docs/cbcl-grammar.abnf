@@ -352,7 +352,15 @@ role-decl       = role-name ; singleton role
 witness-set = list-open %s"set" ws symbol
             ( *( ws atom ) / ( ws list-open %s"snapshot" ws string list-close ) )
             list-close
-witness-lang = list-open %s"lang" ws symbol 1*( ws language-form ) list-close
+witness-lang = list-open %s"lang" ws symbol 1*( ws language-decl ) list-close
+language-decl = from-binding / language-form
+; The head "from" is reserved at this level. Local names are unique per block.
+from-binding = list-open %s"from" ws input-source ws input-name list-close
+input-source = input-name / ( list-open %s"thread" ws input-name ws input-name ws cut-selector list-close )
+input-name = symbol ; 1 to 256 bytes, excluding names beginning with "?"
+cut-selector = string / ( list-open %s"content" ws keyword list-close )
+; A string is a canonical snapshot digest. A field is act-only and excludes
+; routing keys and :witness. A bare source names a declared witness set.
 language-form = list-open symbol *( ws expression ) list-close
 witness-predicate = list-open %s"predicate" ws symbol ws
                     list-open [ symbol *( ws symbol ) ] list-close ws

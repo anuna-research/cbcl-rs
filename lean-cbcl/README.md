@@ -1,5 +1,11 @@
 # Lean proof status
 
+[WitnessFrom](LeanCbcl/WitnessFrom.lean) proves how shared `from` bindings
+resolve, supply exactly the declared local names and preserve settled results
+under delivery. [WitnessState](LeanCbcl/WitnessState.lean) connects these
+bindings to typed adapter conversion. See the [Rust comparisons](../docs/reference/witnesses.md#checking-shared-bindings-against-lean)
+for the executable oracles and proof boundaries.
+
 [Threads](LeanCbcl/Threads.lean) proves that the Rust graph algorithm's
 three verdicts agree with the accessibility specification for every finite
 graph. It covers chains of local predecessors and cross-thread evidence.

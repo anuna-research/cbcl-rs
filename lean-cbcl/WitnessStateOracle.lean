@@ -25,9 +25,11 @@ def main : IO Unit := do
           then Atom.num 7 else Atom.symbol "@alice"
         for unconditional in [false,true] do
           for present in [false,true] do
-            let lookup := fun (_ : String) => if present then some p else none
-            let result := verify p lookup col sort rows.eraseDups fun facts =>
-              if unconditional || facts.contains target then .valid else .violation
+            let cuts : Witness.From.Cuts (Column × List State.Val) :=
+              fun k => if present && k == p.pin then some ((col,rows.eraseDups),some p) else none
+            let inputs := Witness.From.rows cuts [("eligible",.pinned p.pin)]
+            let result := Witness.From.dispatch inputs (predicate "eligible" sort fun facts =>
+              if unconditional || facts.contains target then .valid else .violation)
             line := line.push (match result with
               | .valid => 'V'
               | .unknown => 'U'

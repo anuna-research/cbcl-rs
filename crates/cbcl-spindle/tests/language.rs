@@ -116,8 +116,13 @@ fn typed_slots_are_values_and_cannot_add_rules() {
 
 #[test]
 fn invalid_programs_are_rejected_even_in_unused_branches() {
-    let obsolete = install(&TREASURY.replace("(import suspended", "(import-keys suspended"));
-    assert!(witness::validate_with_profiles(&obsolete, &Spindle::new()).is_err());
+    for old in [
+        "(import suspended frozen)",
+        "(import-keys suspended frozen)",
+    ] {
+        let obsolete = install(&TREASURY.replace("(from frozen suspended)", old));
+        assert!(witness::validate_with_profiles(&obsolete, &Spindle::new()).is_err());
+    }
     for bad in [
         "(given (accredited ?unbound))",
         "(predicate accredited ((x key)))",
@@ -127,12 +132,13 @@ fn invalid_programs_are_rejected_even_in_unused_branches() {
         "(normally a () (accredited @alice)) (normally b () y) (normally c () z) (prefer a b) (prefer b c) (prefer c a)",
         "(always cmp (> 2 1) (accredited @alice))",
         "(normally a () (accredited @alice)) (normally a () x)",
-        "(import accredited missing)",
+        "(predicate accredited ((a symbol) (b integer))) (from data accredited)",
+        "(from data normally)",
         "(claims remote (given (accredited @alice)))",
     ] {
         let d = install(&format!(
             "(define treasury (cbcl) @council (extend mint (to) (tell to))
-           (protocol (then begin mint)) (lang spindle {bad})
+           (protocol (then begin mint)) (set data @alice) (lang spindle {bad})
            (witness (act mint) (any (= 1 1) (lang spindle (accredited ?sender)))))"
         ));
         assert!(
@@ -236,7 +242,7 @@ fn pinned_suspensions_must_arrive_before_a_decision() {
     let mixed = install(&format!(
         "(define treasury (cbcl) @council (extend mint (to) (tell to))
          (protocol (then begin mint)) (set malformed 7) (set frozen (snapshot \"{first}\"))
-         (lang spindle (predicate mint ((who symbol))) (import mint malformed) (import suspended frozen))
+         (lang spindle (predicate mint ((who symbol))) (from malformed mint) (from frozen suspended))
          (witness (act mint) (lang spindle (mint ?sender))))"
     ));
     assert_eq!(eval(&mixed, &db), Pending);
@@ -452,7 +458,7 @@ fn typed_cases(mut compare: impl FnMut(&str, char)) {
                         (extend mint (to amount) (tell to :amount amount))
                         (protocol (then begin mint))
                         (set data (snapshot "{pin}"))
-                        (lang spindle (predicate eligible ((who {sort}))) (import eligible data) {rule})
+                        (lang spindle (predicate eligible ((who {sort}))) (from data eligible) {rule})
                         (witness (act mint) (lang spindle (approved ?sender))))"#
                     ));
                     for (present, db) in [(false, &Evidence::default()), (true, &supplied)] {
@@ -483,7 +489,7 @@ fn typed_cases(mut compare: impl FnMut(&str, char)) {
 }
 
 #[test]
-fn typed_state_imports() {
+fn typed_state_bindings() {
     typed_cases(|_, _| {});
 }
 

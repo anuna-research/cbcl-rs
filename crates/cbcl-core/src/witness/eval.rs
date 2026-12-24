@@ -45,14 +45,14 @@ impl<'a> Content<'a> {
         }
     }
 
-    pub(super) fn select(&self, key: Option<&str>) -> Option<SExpr> {
+    pub(super) fn select(&self, key: Option<&str>) -> Option<&SExpr> {
         let value = match key {
             Some(k) => self.fields.get(k).copied().flatten()?,
             None => self.payload,
         };
         // Repeated selection inside a quantifier must not amplify an
         // arbitrarily large payload or an unbounded tree of empty lists.
-        bounded(core::slice::from_ref(value), 256, MAX_SCALAR_BYTES).then(|| value.clone())
+        bounded(core::slice::from_ref(value), 256, MAX_SCALAR_BYTES).then_some(value)
     }
 }
 
@@ -134,7 +134,7 @@ impl Run<'_> {
     fn term(&self, term: &Term<'_>) -> Option<SExpr> {
         match term {
             Term::Literal(a) => Some(SExpr::Atom((*a).clone())),
-            Term::Content(key) => self.ctx.content.select(*key),
+            Term::Content(key) => self.ctx.content.select(*key).cloned(),
             Term::Key(i) => Some(symbol(self.vars[*i])),
             Term::Field(i, k) => match self.rows.get(self.vars[*i])?.get(k)? {
                 value @ SExpr::Atom(_) if value.byte_size() <= MAX_SCALAR_BYTES => {
@@ -193,8 +193,9 @@ impl Run<'_> {
                 }
                 _ => Invalid,
             },
-            Rule::Language(language, slots) => {
-                self.spend(256 + slots.len())?;
+            Rule::Language(goal, slots) => {
+                let language = goal.language(self.ctx.program);
+                self.spend(256 + slots.len() + language.input_names().len())?;
                 let Some(bindings) = slots
                     .iter()
                     .map(|(name, t)| Some((*name, self.term(t)?)))
@@ -202,20 +203,24 @@ impl Run<'_> {
                 else {
                     return Ok(Invalid);
                 };
+                // Missing or invalid inputs affect only this leaf. A sibling
+                // of an `any` may still independently satisfy the witness.
+                let inputs = match language.resolve(self.ctx) {
+                    Ok(inputs) => inputs,
+                    Err(verdict) => return Ok(verdict),
+                };
                 let subject = self.vars.last().expect("sender always bound");
                 self.ctx.profiles.verify_language(&LanguageCheck {
-                    language: *language,
-                    content: &self.ctx.content,
+                    language,
+                    inputs,
                     bindings,
                     subject,
                     statement: self.ctx.challenge,
-                    threads: crate::threads::BoundThreads::new(self.ctx.cast, self.ctx.objects),
                     attachment: self
                         .rows
                         .get(subject)
                         .and_then(|row| row.get(language.name))
                         .copied(),
-                    sets: &self.ctx.program.sets,
                     objects: self.ctx.objects,
                 })
             }

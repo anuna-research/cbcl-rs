@@ -11,7 +11,7 @@ use cbcl_core::{
     role::Endpoint,
     state::{Act, ScalarType, Value},
     store::ContentHash,
-    witness::{self, StateSnapshot},
+    witness::{self, Language, LanguageCheck, Profiles, SetInput, StateSnapshot, Verdict},
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
 use cbcl_spindle::Spindle;
@@ -67,6 +67,14 @@ fn treasury(
     source: &AdmissionMonitor<Gate>,
     policy: &str,
 ) -> AdmissionMonitor<Gate, Spindle> {
+    treasury_with(d, source, policy, Spindle::new())
+}
+fn treasury_with<P: Profiles>(
+    d: &Dialect,
+    source: &AdmissionMonitor<Gate>,
+    policy: &str,
+    profiles: P,
+) -> AdmissionMonitor<Gate, P> {
     let t = install(policy);
     let root = msg(&format!(
         r#"(with-threads ((registry "{}"))
@@ -76,7 +84,7 @@ fn treasury(
         dialect_hash(&t)
     ));
     let mut monitor =
-        AdmissionMonitor::with_profiles(t, endpoint("issuer"), root, Gate, Spindle::new()).unwrap();
+        AdmissionMonitor::with_profiles(t, endpoint("issuer"), root, Gate, profiles).unwrap();
     monitor.trust_thread_dialect(d).unwrap();
     monitor
         .provide_thread(source.thread_root().unwrap())
@@ -153,11 +161,9 @@ fn signed_literal_cut_and_static_language_checks() {
         "(thread registry issuers \"bad\")",
         "(thread registry issuers)",
     ] {
-        let invalid = install(&CONSUMER.replace("(thread registry issuers (content :cut))", bad));
-        assert!(
-            witness::validate_with_profiles(&invalid, &Spindle::new()).is_err(),
-            "{bad}"
-        );
+        let invalid =
+            parse(&CONSUMER.replace("(thread registry issuers (content :cut))", bad)).unwrap();
+        assert!(parse_and_install_dialect(&invalid).is_err(), "{bad}");
     }
 }
 
@@ -193,4 +199,128 @@ fn matching_text_cannot_authorise_a_mint() {
         pins.push(pin);
     }
     assert_ne!(pins[0], pins[1]);
+}
+
+// A second language runs directly through CBCL with no Spindle machinery.
+// The provider sees two local names, a typed goal slot and one private form.
+struct Difference<'a>(&'a std::cell::Cell<usize>);
+
+impl Profiles for Difference<'_> {
+    fn validate_language(&self, lang: &Language<'_>) -> Result<(), String> {
+        assert_eq!(lang.name, "difference");
+        assert_eq!(lang.input_names().collect::<Vec<_>>(), ["left", "right"]);
+        assert_eq!(lang.declarations, [&parse("(exclude right)").unwrap()]);
+        Ok(())
+    }
+
+    fn verify_language(&self, request: &LanguageCheck<'_>) -> Verdict {
+        self.0.set(self.0.get() + 1);
+        assert_eq!(request.inputs.len(), 2);
+        assert_eq!(request.bindings["?sender"], parse("@alice").unwrap());
+        let contains = |name: &str| match &request.inputs[name] {
+            SetInput::Literal(atoms) => atoms
+                .iter()
+                .any(|a| matches!(a,cbcl_core::sexpr::Atom::Symbol(k) if k == "@alice")),
+            SetInput::Snapshot(s) => {
+                assert_eq!(s.element_type(), ScalarType::AgentKey);
+                s.values()
+                    .any(|v| matches!(v,Value::AgentKey(k) if k.0 == "@alice"))
+            }
+        };
+        Verdict::check(contains("left") && !contains("right"))
+    }
+}
+
+fn binding_cases(mut compare: impl FnMut(&str, char, usize)) {
+    let d = install(SOURCE);
+    let r = registry(&d, "season");
+    let pin = r.thread_snapshot("issuers").unwrap().pin().to_string();
+    let absent = cbcl_core::multihash::encode(&[0; 32]);
+    let fixed = format!("(thread registry issuers \"{pin}\")");
+    let sources = [
+        "people",
+        "empty",
+        "historical",
+        &fixed,
+        "(thread registry issuers (content :cut))",
+        "(thread registry other (content :cut))",
+        "unavailable",
+        "(thread registry issuers (content :amount))",
+    ];
+    let (header, _) = CONSUMER.split_once("(lang spindle").unwrap();
+    for left in sources {
+        for right in sources {
+            for reverse in [false, true] {
+                let mut forms = [
+                    format!("(from {left} left)"),
+                    format!("(from {right} right)"),
+                ];
+                if reverse {
+                    forms.reverse();
+                }
+                for deliver in [false, true] {
+                    for goal in ["GOAL", "(any (= 1 1) GOAL)", "(all (= 1 2) GOAL)"] {
+                        let obligation = goal.replace("GOAL", "(lang difference (allows ?sender))");
+                        let policy = format!(
+                            r#"{header}
+                            (lang difference {} (exclude right) {})
+                            (set people @alice) (set empty)
+                            (set historical (snapshot "{pin}"))
+                            (set unavailable (snapshot "{absent}"))
+                            (witness (act mint) {obligation}))"#,
+                            forms[0], forms[1]
+                        );
+                        let calls = std::cell::Cell::new(0);
+                        let mut t = treasury_with(&d, &r, &policy, Difference(&calls));
+                        if deliver {
+                            t.provide_snapshot(&pin, r.thread_snapshot("issuers").unwrap())
+                                .unwrap();
+                        }
+                        t.receive(mint(t.root(), &pin)).unwrap();
+                        let verdict = match t.step().unwrap().state {
+                            Accepted => 'V',
+                            Pending => 'U',
+                            Rejected(_) => 'I',
+                        };
+                        compare(
+                            &format!(
+                                "{left} / {right}, reverse={reverse}, delivered={deliver}, {goal}"
+                            ),
+                            verdict,
+                            calls.get(),
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires the Lean build, run in proof CI"]
+fn shared_from_matches_live_lean() {
+    let output = std::process::Command::new("lake")
+        .args(["env", "lean", "--run", "WitnessFromOracle.lean"])
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean-cbcl"))
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        output.status.success(),
+        "{stdout}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut expected = stdout.trim().chars();
+    let mut count = 0;
+    binding_cases(|label, verdict, calls| {
+        assert_eq!(expected.next(), Some(verdict), "{label}");
+        assert_eq!(
+            expected.next(),
+            char::from_digit(calls as u32, 10),
+            "dispatch {label}"
+        );
+        count += 1;
+    });
+    assert_eq!(count, 768);
+    assert_eq!(expected.next(), None);
 }

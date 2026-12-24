@@ -408,5 +408,6 @@ import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessLanguage
 import LeanCbcl.Threads
 import LeanCbcl.WitnessState
+import LeanCbcl.WitnessFrom
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessSyntaxTests

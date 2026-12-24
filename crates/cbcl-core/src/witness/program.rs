@@ -2,6 +2,7 @@
 use super::*;
 use crate::shape::ShapeRule;
 use alloc::{boxed::Box, format};
+use language::{Block, Goal};
 
 type Result<T> = core::result::Result<T, String>;
 
@@ -19,7 +20,7 @@ pub(super) fn list(x: &SExpr) -> Result<&[SExpr]> {
     }
 }
 
-fn form(x: &SExpr) -> Result<(&str, &[SExpr])> {
+pub(super) fn form(x: &SExpr) -> Result<(&str, &[SExpr])> {
     let (head, tail) = list(x)?.split_first().ok_or("empty witness form")?;
     Ok((sym(head)?, tail))
 }
@@ -32,7 +33,7 @@ pub(super) enum Set<'a> {
 #[derive(Default)]
 pub(super) struct Program<'a> {
     pub sets: BTreeMap<&'a str, Set<'a>>,
-    languages: BTreeMap<&'a str, &'a [SExpr]>,
+    pub languages: BTreeMap<&'a str, Block<'a>>,
     predicates: BTreeMap<&'a str, Predicate<'a>>,
     pub rules: BTreeMap<Option<&'a str>, Rule<'a>>,
 }
@@ -52,7 +53,7 @@ pub(super) enum Rule<'a> {
     Equal(Term<'a>, Term<'a>),
     Member(Term<'a>, &'a str),
     Verify(Predicate<'a>, Vec<Term<'a>>),
-    Language(Language<'a>, BTreeMap<&'a str, Term<'a>>),
+    Language(Goal<'a>, BTreeMap<&'a str, Term<'a>>),
 }
 
 #[derive(Clone, Copy)]
@@ -102,6 +103,7 @@ impl<'a> Program<'a> {
         }
         let mut program = Self::default();
         let mut scopes = BTreeMap::new();
+        let mut languages = BTreeMap::new();
         for declaration in &d.witnesses {
             if !syntax::declaration(declaration) {
                 return Err("invalid witness declaration syntax".into());
@@ -137,7 +139,7 @@ impl<'a> Program<'a> {
                 }
                 ("lang", [name, declarations @ ..]) => {
                     let name = sym(name)?;
-                    if program.languages.insert(name, declarations).is_some() {
+                    if languages.insert(name, declarations).is_some() {
                         return Err(format!("duplicate witness language {name}"));
                     }
                 }
@@ -185,6 +187,12 @@ impl<'a> Program<'a> {
         }
         if !d.witnesses.is_empty() && scopes.is_empty() {
             return Err("witness declarations require an obligation".into());
+        }
+        // Set references can point forward. Check every shared binding,
+        // including those in an unselected or unsupported language.
+        for (name, declarations) in languages {
+            let block = Block::parse(declarations, d, &program.sets)?;
+            program.languages.insert(name, block);
         }
         for (scope, expr) in scopes {
             let target = if scope.is_some() {
@@ -240,22 +248,14 @@ impl<'a> Program<'a> {
             }
             ("lang", [name, goal]) => {
                 let name = sym(name)?;
-                let declarations = self
+                let block = self
                     .languages
                     .get(name)
                     .ok_or_else(|| format!("undeclared witness language {name}"))?;
-                let mut inputs = BTreeMap::new();
-                collect_inputs(goal, scope, bindings.len() - 1, &mut inputs)?;
-                Ok(Rule::Language(
-                    Language {
-                        name,
-                        declarations,
-                        scope,
-                        threads: &d.threads,
-                        goal,
-                    },
-                    inputs,
-                ))
+                block.check_scope(scope)?;
+                let mut slots = BTreeMap::new();
+                collect_inputs(goal, scope, bindings.len() - 1, &mut slots)?;
+                Ok(Rule::Language(Goal { name, goal, scope }, slots))
             }
             ("verify", [name, args @ ..]) => {
                 let name = sym(name)?;
@@ -279,22 +279,20 @@ impl<'a> Program<'a> {
 }
 
 impl Rule<'_> {
-    pub fn validate_languages(
-        &self,
-        profiles: &dyn Profiles,
-        sets: &BTreeMap<&str, Set<'_>>,
-    ) -> Result<()> {
+    pub fn validate_languages(&self, profiles: &dyn Profiles, program: &Program<'_>) -> Result<()> {
         match self {
             Self::Combine(_, rules) => rules
                 .iter()
-                .try_for_each(|r| r.validate_languages(profiles, sets)),
-            Self::Every(_, rule) => rule.validate_languages(profiles, sets),
-            Self::Language(language, _) => {
-                profiles.validate_language(language, &|s| sets.contains_key(s))
-            }
+                .try_for_each(|r| r.validate_languages(profiles, program)),
+            Self::Every(_, rule) => rule.validate_languages(profiles, program),
+            Self::Language(goal, _) => profiles.validate_language(&goal.language(program)),
             _ => Ok(()),
         }
     }
+}
+
+pub(super) fn application_field(key: &str) -> bool {
+    !key.is_empty() && key != "witness" && !crate::state::ROUTING_KEYWORDS.contains(&key)
 }
 
 // Only the judgement has CBCL input slots. Variables inside a signed theory
@@ -316,8 +314,8 @@ fn collect_inputs<'a>(
             let t = match key {
                 "sender" => Term::Key(0),
                 "subject" => Term::Key(subject),
-                "" | "witness" => return Err(format!("invalid witness slot {s}")),
-                _ if scope != Scope::Act || crate::state::ROUTING_KEYWORDS.contains(&key) => {
+                "" => return Err(format!("invalid witness slot {s}")),
+                _ if scope != Scope::Act || !application_field(key) => {
                     return Err(format!("{s} is not an application field in this scope"))
                 }
                 _ => Term::Content(Some(key)),
@@ -365,7 +363,7 @@ fn term<'a>(d: &Dialect, x: &'a SExpr, scope: Scope, vars: &[&str]) -> Result<Te
         ("content", _) if scope != Scope::Act => Err("content requires an act witness".into()),
         ("content", []) => Ok(Term::Content(None)),
         ("content", [SExpr::Atom(Atom::Keyword(k))]) => {
-            if k == "witness" || crate::state::ROUTING_KEYWORDS.contains(&k.as_str()) {
+            if !application_field(k) {
                 return Err(format!(":{k} is not an application field"));
             }
             Ok(Term::Content(Some(k)))

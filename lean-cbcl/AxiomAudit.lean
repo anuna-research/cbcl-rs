@@ -3,6 +3,7 @@ import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessLanguage
 import LeanCbcl.Threads
 import LeanCbcl.WitnessState
+import LeanCbcl.WitnessFrom
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.StateAuthoredConditionConvergence
@@ -3722,3 +3723,20 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.StateInput.text_rejected
 #print axioms CBCL.Witness.StateInput.valid_iff
 #print axioms CBCL.Witness.StateInput.missing
+#print axioms CBCL.Witness.StateInput.bound_eq_verify
+#print axioms CBCL.Witness.From.no_evidence_cut
+#print axioms CBCL.Witness.From.no_routing_cut
+#print axioms CBCL.Witness.From.thread_iff
+#print axioms CBCL.Witness.From.thread_read
+#print axioms CBCL.Witness.From.invalid_iff
+#print axioms CBCL.Witness.From.supplied_iff
+#print axioms CBCL.Witness.From.missing_iff
+#print axioms CBCL.Witness.From.names
+#print axioms CBCL.Witness.From.member_iff
+#print axioms CBCL.Witness.From.lookup_iff
+#print axioms CBCL.Witness.From.order_independent
+#print axioms CBCL.Witness.From.valid_iff
+#print axioms CBCL.Witness.From.engine_iff
+#print axioms CBCL.Witness.From.resolve_stable
+#print axioms CBCL.Witness.From.stable
+#print axioms CBCL.Witness.From.replay

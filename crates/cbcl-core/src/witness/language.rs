@@ -1,0 +1,198 @@
+//! Source-first bindings shared by all verification languages.
+use super::*;
+use crate::threads::BoundThreads;
+use alloc::format;
+use program::{application_field, form};
+
+enum Cut<'a> {
+    Pinned(&'a str),
+    Content(&'a str),
+}
+
+enum Source<'a> {
+    Set(&'a str),
+    Thread {
+        alias: &'a str,
+        field: &'a str,
+        cut: Cut<'a>,
+    },
+}
+
+/// Compile once per language, independently of the number of goals.
+#[derive(Default)]
+pub(super) struct Block<'a> {
+    declarations: Vec<&'a SExpr>,
+    sources: BTreeMap<&'a str, Source<'a>>,
+}
+
+fn name(x: &SExpr) -> Result<&str, String> {
+    let s = sym(x)?;
+    if s.is_empty() || s.starts_with('?') || s.len() > 256 {
+        return Err("expected a non-variable binding name of at most 256 bytes".into());
+    }
+    Ok(s)
+}
+
+impl<'a> Block<'a> {
+    pub fn parse(
+        forms: &'a [SExpr],
+        d: &Dialect,
+        sets: &BTreeMap<&str, Set<'_>>,
+    ) -> Result<Self, String> {
+        let mut block = Self::default();
+        for x in forms {
+            let (head, args) = form(x)?;
+            if head != "from" {
+                block.declarations.push(x);
+                continue;
+            }
+            let [source, local] = args else {
+                return Err("expected (from source local-name)".into());
+            };
+            let local = name(local)?;
+            let source = Source::parse(source, d, sets)?;
+            if block.sources.insert(local, source).is_some() {
+                return Err(format!("duplicate language input {local}"));
+            }
+        }
+        Ok(block)
+    }
+
+    pub fn check_scope(&self, scope: Scope) -> Result<(), String> {
+        if scope == Scope::Cast
+            && self.sources.values().any(|s| {
+                matches!(
+                    s,
+                    Source::Thread {
+                        cut: Cut::Content(_),
+                        ..
+                    }
+                )
+            })
+        {
+            return Err("content requires an act witness".into());
+        }
+        Ok(())
+    }
+}
+
+pub(super) struct Goal<'a> {
+    pub name: &'a str,
+    pub goal: &'a SExpr,
+    pub scope: Scope,
+}
+
+impl Goal<'_> {
+    pub fn language<'a>(&'a self, program: &'a Program<'_>) -> Language<'a> {
+        let block = &program.languages[self.name];
+        Language {
+            name: self.name,
+            declarations: &block.declarations,
+            sources: &block.sources,
+            scope: self.scope,
+            goal: self.goal,
+        }
+    }
+}
+
+/// Adapter view of a signed language block and one judgement. Source
+/// selectors remain private to CBCL. The adapter sees their local names.
+#[derive(Clone, Copy)]
+pub struct Language<'a> {
+    pub name: &'a str,
+    pub declarations: &'a [&'a SExpr],
+    pub goal: &'a SExpr,
+    pub scope: Scope,
+    sources: &'a BTreeMap<&'a str, Source<'a>>,
+}
+
+impl<'a> Language<'a> {
+    pub fn input_names(&self) -> impl ExactSizeIterator<Item = &'a str> {
+        self.sources.keys().copied()
+    }
+
+    pub(super) fn resolve(
+        &self,
+        ctx: &'a eval::Context<'a>,
+    ) -> Result<BTreeMap<&'a str, SetInput<'a>>, Verdict> {
+        let mut inputs = BTreeMap::new();
+        let mut missing = false;
+        for (&local, source) in self.sources {
+            match source.resolve(ctx) {
+                Ok(value) => {
+                    inputs.insert(local, value);
+                }
+                // Check later selectors too. A known mismatch takes precedence
+                // over missing evidence regardless of declaration order.
+                Err(Unknown) => missing = true,
+                Err(v) => return Err(v),
+            }
+        }
+        if missing {
+            Err(Unknown)
+        } else {
+            Ok(inputs)
+        }
+    }
+}
+
+impl<'s> Source<'s> {
+    fn parse(x: &'s SExpr, d: &Dialect, sets: &BTreeMap<&str, Set<'_>>) -> Result<Self, String> {
+        if let SExpr::Atom(_) = x {
+            let set = name(x)?;
+            if !sets.contains_key(set) {
+                return Err(format!("undeclared input set {set}"));
+            }
+            return Ok(Self::Set(set));
+        }
+        let ("thread", [alias, field, at]) = form(x)? else {
+            return Err("expected (thread alias field snapshot-pin)".into());
+        };
+        let alias = name(alias)?;
+        if !d.threads.iter().any(|t| t.name == alias) {
+            return Err(format!("undeclared thread {alias}"));
+        }
+        let cut = match at {
+            SExpr::Atom(Atom::Str(pin)) if multihash::decode(pin).is_some() => Cut::Pinned(pin),
+            _ => {
+                let ("content", [SExpr::Atom(Atom::Keyword(k))]) = form(at)? else {
+                    return Err("expected snapshot digest or (content :field)".into());
+                };
+                if !application_field(k) {
+                    return Err(format!(":{k} is not an application field"));
+                }
+                Cut::Content(k)
+            }
+        };
+        Ok(Self::Thread {
+            alias,
+            field: name(field)?,
+            cut,
+        })
+    }
+
+    fn resolve<'a>(&self, ctx: &'a eval::Context<'a>) -> Result<SetInput<'a>, Verdict> {
+        match self {
+            Self::Set(s) => match ctx.program.sets.get(*s).ok_or(Invalid)? {
+                Set::Literal(atoms) => Ok(SetInput::Literal(atoms)),
+                Set::Snapshot(pin) => Ok(SetInput::Snapshot(
+                    ctx.objects.snapshots.get(*pin).ok_or(Unknown)?,
+                )),
+            },
+            Self::Thread { alias, field, cut } => {
+                let pin = match cut {
+                    Cut::Pinned(pin) => *pin,
+                    Cut::Content(k) => {
+                        let Some(SExpr::Atom(Atom::Str(pin))) = ctx.content.select(Some(k)) else {
+                            return Err(Invalid);
+                        };
+                        pin.as_str()
+                    }
+                };
+                BoundThreads::new(ctx.cast, ctx.objects)
+                    .snapshot(alias, field, pin)
+                    .map(SetInput::Snapshot)
+            }
+        }
+    }
+}

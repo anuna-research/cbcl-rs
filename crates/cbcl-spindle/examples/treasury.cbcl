@@ -11,7 +11,7 @@
     (given (trusted @bank))
     (given (attests @bank @alice))
     (given (attests @bank @bob))
-    (import suspended frozen)
+    (from frozen suspended)
     (always recognise
       (and (trusted ?issuer) (attests ?issuer ?holder))
       (accredited ?holder))
