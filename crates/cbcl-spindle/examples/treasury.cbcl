@@ -1,0 +1,22 @@
+; The issuer signs the whole dialect, including these facts, rules and query.
+; A mint act signed by @alice supplies :witness ().
+(define treasury (cbcl) @council
+  (extend mint (to amount) (tell to :amount amount))
+  (shape mint (require :amount integer))
+  (protocol (then begin mint))
+  (set frozen @bob)
+  (lang spindle
+    (predicate accredited ((holder symbol)))
+    (predicate mint ((holder symbol)))
+    (given (trusted @bank))
+    (given (attests @bank @alice))
+    (given (attests @bank @bob))
+    (import suspended frozen)
+    (always recognise
+      (and (trusted ?issuer) (attests ?issuer ?holder))
+      (accredited ?holder))
+    (normally permit (accredited ?holder) (may (mint ?holder)))
+    (normally freeze (suspended ?holder) (forbidden (mint ?holder)))
+    (prefer freeze permit))
+  (witness (act mint)
+    (lang spindle (may (mint ?sender)))))

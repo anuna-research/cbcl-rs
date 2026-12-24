@@ -107,7 +107,7 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
         gate: G,
         profiles: P,
     ) -> Result<Self, AdmissionError> {
-        witness::validate(&dialect).map_err(AdmissionError::Context)?;
+        witness::validate_with_profiles(&dialect, &profiles).map_err(AdmissionError::Context)?;
         let context = |s: &str| AdmissionError::Context(String::from(s));
         if !matches!(dialect.causal_locality, CausalLocality::Reject) {
             return Err(context("admission requires full-message causal locality"));

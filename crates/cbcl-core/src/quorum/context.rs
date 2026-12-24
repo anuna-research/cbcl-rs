@@ -257,7 +257,10 @@ impl Context {
     }
 
     pub(crate) fn check_genesis_witnesses<A: Authentication>(&self, auth: &A) -> Result<()> {
-        witness::validate(&self.dialect)?;
+        let profiles = auth
+            .witness_inputs()
+            .map_or(&witness::NoProfiles as &dyn witness::Profiles, |(_, p)| p);
+        witness::validate_with_profiles(&self.dialect, profiles)?;
         for (i, act) in self.genesis.iter().enumerate() {
             match self.witness_verdict(act, i == 0, auth)? {
                 Verdict::Valid => {}

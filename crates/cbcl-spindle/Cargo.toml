@@ -1,0 +1,16 @@
+[package]
+name = "cbcl-spindle"
+description = "Spindle modal judgements for in-band CBCL witness languages"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.87"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+cbcl-core.workspace = true
+spindle-core = { git = "https://git.anuna.io/anuna-research/spindle-rust.git", rev = "76d1f6cb16e4fda94f7f5319173ab4735d819589" }
+
+[dev-dependencies]
+cbcl-parser.workspace = true

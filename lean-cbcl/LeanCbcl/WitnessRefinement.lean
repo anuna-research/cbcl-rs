@@ -68,7 +68,7 @@ theorem accepts_correct (e : Entry) (i : Index) :
 
 /-- Every classified atom column stays in range and simulates the grammar. -/
 theorem atom_correct (i : Index) (a : Atom) :
-    cell i (1 + tag a) < 67 ∧
+    cell i (1 + tag a) < 72 ∧
     decode (step i (1 + tag a)) = advance (decode i) (.atom (classify a)) := by
   have h := row_correct i
   simp only [good, Bool.and_eq_true, List.all_eq_true] at h
@@ -78,8 +78,8 @@ theorem atom_correct (i : Index) (a : Atom) :
 
 /-- All pairs of parent and completed child states simulate the list operation. -/
 theorem list_correct (i j : Index) :
-    cell i (25 + j.val) < 67 ∧
-    decode (step i (25 + j.val)) = advance (decode i) (.node (decode j)) := by
+    cell i (26 + j.val) < 72 ∧
+    decode (step i (26 + j.val)) = advance (decode i) (.node (decode j)) := by
   have h := row_correct i
   simp only [good, Bool.and_eq_true, List.all_eq_true] at h
   simpa only [agrees, Bool.and_eq_true, decide_eq_true_eq] using h.2 j (List.mem_finRange _)
@@ -88,7 +88,7 @@ mutual
  /-- State after consuming one expression from row i. -/
  def tree (i : Index) : SExpr → Index
    | .atom a => step i (1 + tag a)
-   | .list xs => step i (25 + (forest 0 xs).val)
+   | .list xs => step i (26 + (forest 0 xs).val)
  /-- State after traversing a Rust slice of siblings, left to right. -/
  def forest (i : Index) : List SExpr → Index
    | [] => i

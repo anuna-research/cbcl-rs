@@ -157,7 +157,7 @@ witness declarations beside it as a separate syntax component. -/
 structure Package where
   /-- The part that extends the name environment. -/
   dialect : Dialect
-  /-- All set, predicate and witness clauses in source order. -/
+  /-- All set, predicate, language and witness clauses in source order. -/
   clauses : List SExpr
 
 /-- An installation sequence with a pluggable structural recogniser.

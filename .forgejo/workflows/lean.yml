@@ -30,6 +30,8 @@ on:
       - 'lean-cbcl/**'
       - 'crates/cbcl-core/**'
       - 'crates/cbcl-parser/**'
+      - 'crates/cbcl-spindle/**'
+      - 'scripts/check-spindle-bridge.sh'
       - 'test-vectors/state/**'
       - 'test-vectors/state-pre-lvar-bytes.json'
       - 'test-vectors/state-role-root-migration.json'
@@ -59,6 +61,8 @@ on:
       - 'lean-cbcl/**'
       - 'crates/cbcl-core/**'
       - 'crates/cbcl-parser/**'
+      - 'crates/cbcl-spindle/**'
+      - 'scripts/check-spindle-bridge.sh'
       - 'test-vectors/state/**'
       - 'test-vectors/state-pre-lvar-bytes.json'
       - 'test-vectors/state-role-root-migration.json'
@@ -132,6 +136,11 @@ jobs:
         run: |
           cargo test -p cbcl-core --lib --locked witness::syntax::tests -- --include-ignored
           cargo test -p cbcl-parser --test witness --locked -- --include-ignored
+
+      - name: Compare the pinned Spindle Lean closure with CBCL witness admission
+        run: |
+          scripts/check-spindle-bridge.sh
+          cargo test -p cbcl-spindle --locked
 
       - name: Compare quorum votes, certificates and balances with the Lean composition
         run: cargo test -p cbcl-parser --test quorum_runtime --locked witness_quorum -- --include-ignored

@@ -32,6 +32,7 @@ pub(super) enum Set<'a> {
 #[derive(Default)]
 pub(super) struct Program<'a> {
     pub sets: BTreeMap<&'a str, Set<'a>>,
+    languages: BTreeMap<&'a str, &'a [SExpr]>,
     predicates: BTreeMap<&'a str, Predicate<'a>>,
     pub rules: BTreeMap<Option<&'a str>, Rule<'a>>,
 }
@@ -51,6 +52,7 @@ pub(super) enum Rule<'a> {
     Equal(Term<'a>, Term<'a>),
     Member(Term<'a>, &'a str),
     Verify(Predicate<'a>, Vec<Term<'a>>),
+    Language(Language<'a>, BTreeMap<&'a str, Term<'a>>),
 }
 
 #[derive(Clone, Copy)]
@@ -132,6 +134,12 @@ impl<'a> Program<'a> {
                         return Err(format!("duplicate set {name}"));
                     }
                 }
+                ("lang", [name, declarations @ ..]) => {
+                    let name = sym(name)?;
+                    if program.languages.insert(name, declarations).is_some() {
+                        return Err(format!("duplicate witness language {name}"));
+                    }
+                }
                 ("predicate", [name, params, body]) => {
                     let name = sym(name)?;
                     let parameters = list(params)?;
@@ -171,7 +179,7 @@ impl<'a> Program<'a> {
                         return Err("duplicate witness scope".into());
                     }
                 }
-                _ => return Err("invalid set, predicate or witness declaration".into()),
+                _ => return Err("invalid witness declaration".into()),
             }
         }
         if !d.witnesses.is_empty() && scopes.is_empty() {
@@ -229,6 +237,23 @@ impl<'a> Program<'a> {
                 }
                 Ok(Rule::Member(term(d, x, scope, bindings)?, set))
             }
+            ("lang", [name, goal]) => {
+                let name = sym(name)?;
+                let declarations = self
+                    .languages
+                    .get(name)
+                    .ok_or_else(|| format!("undeclared witness language {name}"))?;
+                let mut inputs = BTreeMap::new();
+                collect_inputs(goal, scope, bindings.len() - 1, &mut inputs)?;
+                Ok(Rule::Language(
+                    Language {
+                        name,
+                        declarations,
+                        goal,
+                    },
+                    inputs,
+                ))
+            }
             ("verify", [name, args @ ..]) => {
                 let name = sym(name)?;
                 let p = self
@@ -248,6 +273,60 @@ impl<'a> Program<'a> {
             _ => Err("invalid witness expression".into()),
         }
     }
+}
+
+impl Rule<'_> {
+    pub fn validate_languages(
+        &self,
+        profiles: &dyn Profiles,
+        sets: &BTreeMap<&str, Set<'_>>,
+    ) -> Result<()> {
+        match self {
+            Self::Combine(_, rules) => rules
+                .iter()
+                .try_for_each(|r| r.validate_languages(profiles, sets)),
+            Self::Every(_, rule) => rule.validate_languages(profiles, sets),
+            Self::Language(language, _) => {
+                profiles.validate_language(language, &|s| sets.contains_key(s))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+// Only the judgement has CBCL input slots. Variables inside a signed theory
+// belong to its own language. A value replacing a slot is never evaluated.
+fn collect_inputs<'a>(
+    expr: &'a SExpr,
+    scope: Scope,
+    subject: usize,
+    inputs: &mut BTreeMap<&'a str, Term<'a>>,
+) -> Result<()> {
+    match expr {
+        SExpr::List(xs) => {
+            for x in xs {
+                collect_inputs(x, scope, subject, inputs)?;
+            }
+        }
+        SExpr::Atom(Atom::Symbol(s)) if s.starts_with('?') => {
+            let key = &s[1..];
+            let t = match key {
+                "sender" => Term::Key(0),
+                "subject" => Term::Key(subject),
+                "" | "witness" => return Err(format!("invalid witness slot {s}")),
+                _ if scope != Scope::Act || crate::state::ROUTING_KEYWORDS.contains(&key) => {
+                    return Err(format!("{s} is not an application field in this scope"))
+                }
+                _ => Term::Content(Some(key)),
+            };
+            inputs.insert(s, t);
+            if inputs.len() > 32 {
+                return Err("resource-limit: too many language slots".into());
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 fn collection<'a>(d: &Dialect, x: &'a SExpr) -> Result<Option<&'a str>> {

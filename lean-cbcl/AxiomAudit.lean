@@ -1,5 +1,6 @@
 import LeanCbcl.WitnessSyntaxTests
 import LeanCbcl.WitnessQuorum
+import LeanCbcl.WitnessLanguage
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.StateAuthoredConditionConvergence
@@ -3676,3 +3677,16 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.Quorum.initial_balance
 #print axioms CBCL.Witness.Quorum.conservation
 #print axioms CBCL.Witness.Quorum.both_bounds
+
+-- In-band witness languages and pinned Spindle verdicts
+#print axioms CBCL.Witness.Language.verdict_iff
+#print axioms CBCL.Witness.Language.table_eq
+#print axioms CBCL.Witness.Language.rust_verdict_eq
+#print axioms CBCL.Witness.Language.order_independent
+#print axioms CBCL.Witness.Language.sender_bound
+#print axioms CBCL.Witness.Language.no_witness_slot
+#print axioms CBCL.Witness.Language.assemble_extends
+#print axioms CBCL.Witness.Language.obligation_iff
+#print axioms CBCL.Witness.Language.missing_imports
+#print axioms CBCL.Witness.Language.replay
+#print axioms CBCL.Witness.Language.final_language

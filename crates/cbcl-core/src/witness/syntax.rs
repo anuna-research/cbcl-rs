@@ -5,11 +5,11 @@
 use crate::sexpr::{Atom, SExpr};
 
 // The table has one row per reachable sibling state. Each row contains
-// the acceptance mask, 24 atom transitions, 67 list transitions and LF.
+// the acceptance mask, 25 atom transitions, 72 list transitions and LF.
 // State zero starts each list. Printable ASCII encodes a cell as 33 + n.
-const HEADS: [&str; 20] = include!("heads.in");
+const HEADS: [&str; 21] = include!("heads.in");
 const ATOMS: usize = HEADS.len() + 4;
-const STATES: usize = 67;
+const STATES: usize = 72;
 const WIDTH: usize = 1 + ATOMS + STATES + 1;
 const TABLE: &[u8; STATES * WIDTH] = include_bytes!("grammar.table");
 

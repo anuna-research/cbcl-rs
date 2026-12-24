@@ -30,6 +30,13 @@ def main : IO Unit := do
       "(predicate z (arg) ())", "(witness (act review) (= 1 1)",
       "(witness cast (= 1 1)) (witness cast (= 1 1))"] do
     declaration s
+  for src in ["(lang spindle (given x))", "(lang spindle (given x) (normally p x y))",
+      "(lang spindle)", "(lang 1 (given x))", "(lang spindle 1)", "(lang spindle ())",
+      "(witness cast (lang spindle (accredited ?subject)))",
+      "(witness (act review) (any (= 1 2) (lang spindle (may (pay ?sender ?amount)))))",
+      "(witness cast (lang spindle (a) (b)))", "(witness cast (lang spindle))",
+      "(witness cast (lang spindle 2))", "(witness cast (lang 1 (q)))"] do
+    declaration src
   for data in ["()", "((@a))", "((@a :x 1 :y \"a\"))", "((@a :x (1 2)) (@b :x 0))",
       "(inline ((@a)))", "(@a)", "((@a :x))", "((@a :x 1 :y))", "((1))", "((@a a 1))",
       "(ref 42)", "(ref)", "(inline () ())", "(() (@a))"] do

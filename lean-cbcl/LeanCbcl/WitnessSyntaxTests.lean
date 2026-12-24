@@ -39,4 +39,10 @@ private def env : List Dialect :=
 #guard !check env (some .declaration) "(predicate p (a) ())"
 #guard check env (some .declaration) "(witness (act ship) (verify delivery (content :id)))"
 
+#guard check env (some .declaration) "(lang spindle (predicate p ((arg symbol))) (given (p @a)))"
+#guard check env (some .obligation) "(lang spindle (may (mint ?sender)))"
+#guard !check env (some .obligation) "(lang spindle (q) (another))"
+#guard !check env (some .declaration) "(lang spindle ())"
+#guard check env (some .declaration) "(witness (act ship) (all (= 1 1) (lang spindle (q ?sender))))"
+
 end CBCL.WitnessSyntax.Tests

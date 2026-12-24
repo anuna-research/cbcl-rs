@@ -35,6 +35,7 @@ def states : Array Frame :=
     (.snapArg, .one),
     (.inlineArg, .one),
     (.refArg, .one),
+    (.langName, .one),
     (.soleData, .other),
     (.bad, .rows),
     (.bad, .profile),
@@ -61,6 +62,7 @@ def states : Array Frame :=
     (.object, .profile),
     (.object, .rowKey),
     (.object, .names),
+    (.langBody, .names),
     (.soleRule, .other),
     (.soleDecl, .other),
     (.oneArg, .profile),
@@ -79,8 +81,11 @@ def states : Array Frame :=
     (.literals, .profile),
     (.literals, .names),
     (.options, .profile),
+    (.langOne, .profile),
     (.soleRule, .rows),
-    (.many, .profile)]
+    (.soleLang, .other),
+    (.many, .profile),
+    (.langMany, .profile)]
 
 /-- Pack one byte per column for efficient kernel reduction. Input is
 the same file consumed by include_bytes! in the Rust recogniser. -/
@@ -88,11 +93,11 @@ elab "pack_witness% " arg:term : term => do
   let .lit (.strVal raw) ← Lean.Elab.Term.elabTerm arg none
     | throwError "expected a string literal"
   let rows := raw.splitOn "\n"
-  unless rows.length == 68 && rows.getLast? == some "" do
-    throwError "expected 67 rows with a final line feed"
+  unless rows.length == 73 && rows.getLast? == some "" do
+    throwError "expected 72 rows with a final line feed"
   let mut packed : Array Nat := #[]
-  for row in rows.take 67 do
-    unless row.length == 92 && row.toList.all (fun c => 33 ≤ c.toNat && c.toNat < 100) do
+  for row in rows.take 72 do
+    unless row.length == 98 && row.toList.all (fun c => 33 ≤ c.toNat && c.toNat < 105) do
       throwError "bad witness row width or transition byte"
     packed := packed.push (row.toList.foldr (fun c n => n * 256 + c.toNat) 0)
   return Lean.toExpr packed
@@ -102,7 +107,7 @@ def source : Array Nat :=
   pack_witness% (include_str "../../crates/cbcl-core/src/witness/grammar.table")
 
 /-- A checked table state. -/
-abbrev Index := Fin 67
+abbrev Index := Fin 72
 
 /-- Read a printable code from a fixed-width row. -/
 def cell (i : Index) (column : Nat) : Nat :=
@@ -113,7 +118,7 @@ def decode (i : Index) : Frame := states[i.val]?.getD start
 
 /-- The conditional fallback is unreachable by the range theorem. -/
 def step (i : Index) (column : Nat) : Index :=
-  if h : cell i column < 67 then ⟨cell i column, h⟩ else 0
+  if h : cell i column < 72 then ⟨cell i column, h⟩ else 0
 
 /-- Bit selection used by the production recogniser. -/
 def accepts (entry : Entry) (i : Index) : Bool :=
@@ -125,15 +130,15 @@ def accepts (entry : Entry) (i : Index) : Bool :=
 
 /-- Check the bounds in addition to the denotation of each decoded state. -/
 def agrees (i : Index) (col : Nat) (x : Child) : Bool :=
-  cell i col < 67 && decide (decode (step i col) = advance (decode i) x)
+  cell i col < 72 && decide (decode (step i col) = advance (decode i) x)
 
 /-- All three entry points and all atom and completed-list columns. -/
 def good (i : Index) : Bool :=
   (accepts .declaration i == accept .declaration (decode i)) &&
   (accepts .obligation i == accept .obligation (decode i)) &&
   (accepts .evidence i == accept .evidence (decode i)) &&
-  (List.finRange 24).all (fun a => agrees i (1+a.val) (.atom (Tag.codec.decode a))) &&
-  (List.finRange 67).all (fun j => agrees i (25+j.val) (.node (decode j)))
+  (List.finRange 25).all (fun a => agrees i (1+a.val) (.atom (Tag.codec.decode a))) &&
+  (List.finRange 72).all (fun j => agrees i (26+j.val) (.node (decode j)))
 
 -- Check small separate rows of the certificate to bound peak kernel memory.
 private theorem rows0 : ([0, 1, 2, 3, 4, 5] : List Index).all good = true := by decide +kernel
@@ -147,11 +152,11 @@ private theorem rows42 : ([42, 43, 44, 45, 46, 47] : List Index).all good = true
 private theorem rows48 : ([48, 49, 50, 51, 52, 53] : List Index).all good = true := by decide +kernel
 private theorem rows54 : ([54, 55, 56, 57, 58, 59] : List Index).all good = true := by decide +kernel
 private theorem rows60 : ([60, 61, 62, 63, 64, 65] : List Index).all good = true := by decide +kernel
-private theorem rows66 : ([66] : List Index).all good = true := by decide +kernel
+private theorem rows66 : ([66, 67, 68, 69, 70, 71] : List Index).all good = true := by decide +kernel
 
 /-- Exhaustive kernel evaluation of the production transition matrix. -/
-theorem table_correct : (List.finRange 67).all good = true := by
-  have partition : List.finRange 67 =
+theorem table_correct : (List.finRange 72).all good = true := by
+  have partition : List.finRange 72 =
       [0, 1, 2, 3, 4, 5] ++
       [6, 7, 8, 9, 10, 11] ++
       [12, 13, 14, 15, 16, 17] ++
@@ -163,7 +168,7 @@ theorem table_correct : (List.finRange 67).all good = true := by
       [48, 49, 50, 51, 52, 53] ++
       [54, 55, 56, 57, 58, 59] ++
       [60, 61, 62, 63, 64, 65] ++
-      [66] := by decide
+      [66, 67, 68, 69, 70, 71] := by decide
   rw [partition]
   simp only [List.all_append, rows0, rows6, rows12, rows18, rows24, rows30, rows36, rows42, rows48, rows54, rows60, rows66,
     Bool.and_self]

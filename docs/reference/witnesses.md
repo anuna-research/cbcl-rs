@@ -48,6 +48,75 @@ Content selectors are valid only in act obligations. The parser rejects `:witnes
 
 Profiles receive typed arguments in `Check::arguments` as `&[SExpr]`. Lists retain their order, nesting and atom types. For example, the integer `9` differs from the string `"9"`. Compare structured values with `=` or pass them to a profile. Set members remain scalar. Each selected value allows at most 256 nodes, 4 KiB of atoms and depth 32. Larger inputs can use signed content addresses with a profile that verifies the evidence against those addresses.
 
+## In-band witness languages
+
+The issuer can publish rules in the dialect and use them to decide who may perform an act. The first `lang` below defines a theory. The second asks one question about the signer. The dialect hash commits to both, including the priority of the rules.
+
+```lisp
+(set accredited @alice @bob)
+(set frozen @bob)
+(lang spindle
+  (import eligible accredited)
+  (import suspended frozen)
+  (normally permit (eligible ?h) (may (mint ?h)))
+  (normally freeze (suspended ?h) (forbidden (mint ?h)))
+  (prefer freeze permit))
+(witness (act mint)
+  (lang spindle (may (mint ?sender))))
+```
+
+Both signers are accredited. Alice can mint. Bob is suspended, and the dialect gives the prohibition priority. Run `cargo run --locked -p cbcl-spindle --example mint` to see both decisions. The [complete treasury dialect](../../crates/cbcl-spindle/examples/treasury.cbcl) derives accreditation from the issuer's explicit statements about a bank. These statements are assertions by the dialect issuer. To require a credential signed by the bank itself, add a credential predicate under `all` alongside the language goal.
+
+A dialect has at most one declaration block per language. Each goal must refer to a block and may appear under `all`, `any` or `every`. The existing message wrapper `(lang treasury (mint ...))` still selects the message dialect. It cannot add a rule or change the query.
+
+### What context can a witness use?
+
+| Source | Argument to `verify` | Slot in a `lang` goal |
+| --- | --- | --- |
+| Authenticated signer | `sender` | `?sender` |
+| Participant bound by `every p …` | `(key p)` | `?subject` for the innermost participant, otherwise the signer |
+| Signed application field on an act | `(content :amount)` | `?amount` |
+| Signed positional payload | `(content)` | No slot |
+| Scalar claimed in a participant's attachment | `(field p :organisation)` | No slot |
+| Number of role occupancies | `(count cast)` or `(count (role reviewer))` | No slot |
+| Constants in the dialect | Scalar literals | Constants supported by the language |
+
+For example, a predicate can receive the signer, reviewer key, claimed organisation and paper identifier together. The profile must authenticate the claim using that reviewer's evidence.
+
+```lisp
+(witness (act submit)
+  (every p (role reviewer)
+    (verify clearance sender (key p)
+      (field p :organisation) (content :paper))))
+```
+
+A profile also receives its name, signed options, predicate name, formal parameters, current subject, resolved evidence and the [proposal challenge](#construct-and-replay). It can check membership in declared sets with `Check::member`. The challenge binds the dialect, scope, signer, cast or root anchor and witness-free act, including thread and causal references. It is a hash. The verifier cannot extract the history, raw routing fields or role roster from it.
+
+In a language goal, CBCL reserves `?sender` and `?subject`. Every other slot selects one unambiguous, top-level application parameter in act scope. Routing keys and `:witness` are excluded. Bindings preserve CBCL types. The adapter receives data without textual substitution. Variables in the declaration block belong to its language and never capture these slots. A goal may reference at most 32 distinct slots and costs 256 additional work units plus one per slot.
+
+### Spindle semantics
+
+Use `cbcl_spindle::Spindle::new()` with `AdmissionMonitor::with_profiles` or `Spindle(existing_provider)` to retain other languages and ordinary predicates. The [adapter](../../crates/cbcl-spindle/src/policy.rs) implements a bounded, single-head fragment of SPL. The [manifest](../../crates/cbcl-spindle/Cargo.toml) pins the upstream reasoner. An incompatible interpretation needs a new language identifier.
+
+* Use `(given fact)` for a ground fact. Use `(always label body head)` for a strict rule, `normally` for a default and `except` for a defeater. A body can be a literal, `(and ...)` or `()`. Every head variable must occur in the body. `(prefer stronger weaker)` refers to named rules. Priorities must be acyclic.
+* Literals support `not`, `may`, `must` and `forbidden`. Use `(predicate pay ((from symbol) (to symbol) (amount integer)))` to constrain arguments. The inferred sort `any` permits symbols and integers. Arity must agree across uses. The adapter excludes arithmetic, nested terms, live time and external calls.
+* `(import eligible accredited)` creates a unary fact per member of a declared set. `(import-keys eligible registry)` also converts stored key strings such as `"@alice"` to key symbols. A set may pin a [state snapshot](#sets-from-another-thread). A missing snapshot leaves the query undecided, even when it only supplies exceptions. Later source changes cannot alter an earlier pinned snapshot.
+* Variables range over the matching values in rule constants, goal bindings and imported sets. Limits are eight arguments per literal, 16 premises per rule, 256 ground facts and rules combined, and 2,048 ground priority edges. Exceeding a limit fails the check. Use `:witness ()` when no other evidence is needed. The adapter rejects a presenter-supplied `:spindle` attachment.
+* After normalization the goal is `Invalid` if Spindle derives a defeasible refutation (`-d`) or proves an opposing literal. Otherwise a strict or defeasible proof (`+D` or `+d`) gives `Valid`. The remaining cases are `Unknown`. Absence of strict proof (`-D`) alone leaves room for a default.
+
+To implement another language, supply `Profiles::validate_language` and `Profiles::verify_language`. The first checks each referenced block and goal, including alternatives under `any`. The second receives a [LanguageCheck](../../crates/cbcl-core/src/witness/mod.rs) with the signed forms, typed bindings, subject, challenge, a resolver for the subject's language-specific evidence and access to complete pinned sets. An unsupported language returns `Unknown`. An invalid declaration for an installed language fails validation. Keep implementations deterministic and bounded. Core and parser still build without `std`.
+
+### Checking Spindle against Lean
+
+[WitnessLanguage](../../lean-cbcl/LeanCbcl/WitnessLanguage.lean) checks the [Rust decision table](../../crates/cbcl-spindle/src/decision.table) and proves its modeled fold agrees with the declarative verdict for every finite stream of classified conclusions. It also covers input binding, missing imports, replay under immutable evidence growth and the obligation required for quorum finality. [SpindleBridge](../../lean-cbcl/SpindleBridge.lean) imports the upstream Lean modal reasoner and proves that on its completed ground closure, acceptance is equivalent to positive support with no refutation or proved opponent.
+
+```sh
+scripts/check-spindle-bridge.sh
+cargo test --locked -p cbcl-spindle
+```
+
+The script uses the Cargo checkout by default. Set `SPINDLE_ROOT` to reuse a local build whose Lean sources match the pinned revision. The script compares the Lean output with 108 checked-in cases varying the grant and prohibition rule kinds, priority, accreditation and suspension. The [Rust tests](../../crates/cbcl-spindle/tests/language.rs) run those same cases through parsing, grounding, the upstream Rust solver and admission. A [payment test](../../crates/cbcl-spindle/tests/quorum.rs) checks the exact amount and durable restart. These comparisons exercise the compiler and solver on concrete inputs. Universal equivalence of those executables remains outside the proof.
+
 ## Peer review
 
 The [complete dialect](../../crates/cbcl-vc/examples/peer-review.cbcl) separates **which institutions qualify** from **who may attest to an affiliation**. This excerpt abbreviates the issuer identifier.
@@ -201,6 +270,30 @@ A governing dialect can define `(state (universities (values accredit :org)))`. 
 
 The receiving dialect declares `(set universities (snapshot "f1220…"))` with the returned snapshot pin. The projection commits to the source dialect hash, thread, field, sorted act addresses with authenticated signers and the resulting scalar members. Snapshots support strings, booleans and signed 64-bit integers. Replay the source acts to provide a typed snapshot. An unverified list of names cannot be inserted as a snapshot. Later source changes require a new pin. This mechanism makes no claim about the latest registry state.
 
+For example, suppose an independent registry records suspended keys in the set-valued field `suspensions` of thread `season`. The treasury can give the suspension rule priority over an otherwise valid permission. The pin below is abbreviated.
+
+```lisp
+(set frozen (snapshot "f1220…"))
+(lang spindle
+  (given (accredited @alice))
+  (import-keys suspended frozen)
+  (normally permit (accredited ?h) (may (mint ?h)))
+  (normally freeze (suspended ?h) (forbidden (mint ?h)))
+  (prefer freeze permit))
+(witness (act mint)
+  (lang spindle (may (mint ?sender))))
+```
+
+Each verifier needs the source history or an independently replayed snapshot. The consumer's signed dialect supplies `expected_pin`. The [suspension test](../../crates/cbcl-spindle/tests/language.rs) exercises both the original snapshot and a later suspension.
+
+```rust
+let frozen = witness::state_snapshot(&registry, "season", &accepted, "suspensions")?;
+monitor.provide_snapshot(expected_pin, frozen)?;
+let events = monitor.drain_ready();
+```
+
+Missing data yields `Unknown`. Supplying a later snapshot under the earlier pin fails. Once the correct snapshot arrives, the reader can decide whether Alice was suspended at the chosen point. A pin identifies a projection by its contents. Source discovery and transport belong to the host. This interface currently exposes set-valued fields only.
+
 ## W3C researcher profile
 
 The separate [cbcl-vc adapter](../../crates/cbcl-vc/src/lib.rs) implements the closed `w3c-researcher-jwt-v1` example using [W3C VC 2.0](https://www.w3.org/TR/vc-data-model-2.0/) and [VC JOSE](https://www.w3.org/TR/vc-jose-cose/). Run `cargo test -p cbcl-vc --test peer_review` for [working signatures and negative cases](../../crates/cbcl-vc/tests/peer_review.rs). The fixture keys are public test material.
@@ -252,9 +345,9 @@ The trace proof is over **abstract acts**, with one input letter per act, using 
 
 The [Rust recogniser](../../crates/cbcl-core/src/witness/syntax.rs) runs on bounded syntax trees before declaration binding and evidence evaluation. It reads the [same matrix](../../crates/cbcl-core/src/witness/grammar.table) and [symbol spellings](../../crates/cbcl-core/src/witness/heads.in) as Lean. Each row describes the state after a sequence of siblings. A nested list starts at row zero and returns a child state to its parent.
 
-1. [`table_correct`](../../lean-cbcl/LeanCbcl/WitnessTable.lean) checks all 67 rows with kernel reduction. Each row contains an acceptance mask, 24 atom transitions and 67 completed-list transitions. Every one of the 6,097 transitions stays in bounds and implements the specified update.
+1. [`table_correct`](../../lean-cbcl/LeanCbcl/WitnessTable.lean) checks all 72 rows with kernel reduction. Each row contains an acceptance mask, 25 atom transitions and 72 completed-list transitions. Every one of the 6,984 transitions stays in bounds and implements the specified update.
 2. [`rustGrammarEquivalence`](../../lean-cbcl/LeanCbcl/WitnessRefinement.lean) lifts those finite checks by induction to **every finite parsed forest**. The model of the table traversal and the pushdown recogniser agree for each entry point.
-3. `raw_table_equivalence` connects the scalar recogniser to the table whenever the front ends produce the same classified forest. Rust tests exercise each transition with concrete trees and compare 123 text fixtures through the parser and admission paths. These checks supplement the separate 540 computation cases.
+3. `raw_table_equivalence` connects the scalar recogniser to the table whenever the front ends produce the same classified forest. Rust tests exercise each transition with concrete trees and compare 135 text fixtures through the parser and admission paths. These checks supplement the separate 540 computation cases.
 
 The trusted boundary includes Rust execution of byte indexing, symbol comparison and tree traversal. Lexical agreement is an explicit premise. The SPEC-018 lexer covers signed integer syntax. The Rust structural classifier groups its additional floating-point and decimal atoms with other scalar literals. The proof does not establish general lexer, compiler, resource-limit, binding, verifier or cryptographic equivalence.
 

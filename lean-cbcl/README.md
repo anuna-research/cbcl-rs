@@ -4,6 +4,12 @@
 have machine-checked verdict, binding, admission and replay theorems in
 [`Witness`](LeanCbcl/Witness.lean) and [`WitnessAdmission`](LeanCbcl/WitnessAdmission.lean).
 [`RouteCertificate`](LeanCbcl/RouteCertificate.lean) proves shortest-path optimality.
+[Language-scoped witnesses](LeanCbcl/WitnessLanguage.lean) connect the Rust
+verdict table to replay and quorum finality. [SpindleBridge](SpindleBridge.lean)
+checks the upstream modal closure in a separate Lake environment.
+See [checking Spindle against Lean](../docs/reference/witnesses.md#checking-spindle-against-lean)
+for the commands and proof boundary.
+
 [Witness DCFL preservation and Rust equivalence](../docs/reference/witnesses.md#dcfl-preservation-and-rust-equivalence)
 covers the [installed grammar](LeanCbcl/WitnessInstalled.lean),
 [finite trace gates](LeanCbcl/WitnessTrace.lean) and [native table simulation](LeanCbcl/WitnessRefinement.lean).

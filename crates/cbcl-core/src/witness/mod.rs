@@ -60,6 +60,17 @@ impl Verdict {
     }
 }
 
+/// Validate every supported language, including branches under `any`.
+/// Languages without an installed verifier remain structurally admissible
+/// and return Unknown when evaluated.
+pub fn validate_with_profiles(d: &Dialect, profiles: &dyn Profiles) -> Result<(), String> {
+    let program = Program::parse(d)?;
+    program
+        .rules
+        .values()
+        .try_for_each(|r| r.validate_languages(profiles, &program.sets))
+}
+
 pub(crate) fn requires_attachment(d: &Dialect, verb: &str) -> Result<bool, String> {
     Ok(Program::parse(d)?.rules.contains_key(&Some(verb)))
 }
@@ -207,13 +218,74 @@ impl Evidence {
 /// must fail. Providers must be deterministic and return Unknown for unsupported
 /// profiles. No implicit time, network or registry inputs are available here.
 pub trait Profiles {
-    fn verify(&self, request: &Check<'_>) -> Verdict;
+    fn verify(&self, _request: &Check<'_>) -> Verdict {
+        Unknown
+    }
+
+    /// Check the signed declaration block and goal before admitting any act.
+    fn validate_language(
+        &self,
+        _language: &Language<'_>,
+        _has_set: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Interpret one goal under its pinned language semantics. Unsupported
+    /// languages never fall back to a profile or a CBCL message handler.
+    fn verify_language(&self, _request: &LanguageCheck<'_>) -> Verdict {
+        Unknown
+    }
 }
 
 pub struct NoProfiles;
-impl Profiles for NoProfiles {
-    fn verify(&self, _: &Check<'_>) -> Verdict {
-        Unknown
+impl Profiles for NoProfiles {}
+
+/// Signed `lang` block paired with a single witness judgement.
+#[derive(Clone, Copy)]
+pub struct Language<'a> {
+    pub name: &'a str,
+    pub declarations: &'a [SExpr],
+    pub goal: &'a SExpr,
+}
+
+/// The only dynamic inputs to a language verifier. Bindings are typed data
+/// selected from the authenticated proposal. Declarations come from the dialect.
+pub struct LanguageCheck<'a> {
+    pub language: Language<'a>,
+    pub bindings: BTreeMap<&'a str, SExpr>,
+    pub statement: &'a str,
+    pub subject: &'a str,
+    attachment: Option<&'a SExpr>,
+    sets: &'a BTreeMap<&'a str, Set<'a>>,
+    objects: &'a Evidence,
+}
+
+impl LanguageCheck<'_> {
+    /// A complete literal or pinned snapshot set. A missing snapshot must
+    /// never be interpreted as an empty set.
+    pub fn set(
+        &self,
+        name: &str,
+    ) -> Result<alloc::boxed::Box<dyn ExactSizeIterator<Item = &Atom> + '_>, Verdict> {
+        match self.sets.get(name) {
+            Some(Set::Literal(values)) => Ok(alloc::boxed::Box::new(values.iter().copied())),
+            Some(Set::Snapshot(pin)) => Ok(alloc::boxed::Box::new(
+                self.objects
+                    .snapshots
+                    .get(*pin)
+                    .ok_or(Unknown)?
+                    .members
+                    .iter(),
+            )),
+            None => Err(Invalid),
+        }
+    }
+
+    /// Optional subject evidence under the language's own keyword. The
+    /// verifier must establish its meaning before trusting any of these bytes.
+    pub fn evidence(&self) -> Result<Option<&SExpr>, Verdict> {
+        self.attachment.map(|x| self.objects.resolve(x)).transpose()
     }
 }
 
@@ -356,6 +428,13 @@ pub fn verify(
     let Ok(program) = Program::parse(d) else {
         return Invalid;
     };
+    if program
+        .rules
+        .values()
+        .any(|r| r.validate_languages(profiles, &program.sets).is_err())
+    {
+        return Invalid;
+    }
     if !d.roles.is_empty() && cast.dialect_pin.as_deref() != Some(dialect_hash(d).as_str()) {
         return Invalid;
     }

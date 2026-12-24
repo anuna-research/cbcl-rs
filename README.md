@@ -210,6 +210,10 @@ shortest-path certificate against the submitted graph and cost.
 The [peer review dialect](crates/cbcl-vc/examples/peer-review.cbcl) checks
 three affiliations against separate sets of institutions and trusted issuers.
 Run `cargo test -p cbcl-vc --test peer_review` to replay signed presentations.
+A dialect can also carry [Spindle rules](docs/reference/witnesses.md#in-band-witness-languages)
+and ask `(lang spindle (may (mint ?sender)))` inside a witness.
+Run `cargo run --locked -p cbcl-spindle --example mint` to compare an accredited
+signer with one whose permission is suspended.
 The [Lean proofs](docs/reference/witnesses.md#machine-checked-guarantees)
 cover all three verdicts, evidence replay, admission and route optimality.
 The [DCFL certificates](docs/reference/witnesses.md#dcfl-preservation-and-rust-equivalence)

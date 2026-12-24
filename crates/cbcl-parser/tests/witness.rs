@@ -518,8 +518,13 @@ fn raw_syntax_agrees_with_lean() {
                 } else {
                     "(witness cast (= 1 1))"
                 };
+                let language = if input.starts_with("(witness") && input.contains("(lang ") {
+                    "(lang spindle (given ok))"
+                } else {
+                    ""
+                };
                 let source = format!(
-                    "{PREFIX} (set accepted 9) (predicate valid (x) (test)) {input} {extra})"
+                    "{PREFIX} {language} (set accepted 9) (predicate valid (x) (test)) {input} {extra})"
                 );
                 parse(&source).is_ok_and(|tree| parse_dialect(&tree).is_ok())
             }
@@ -529,6 +534,6 @@ fn raw_syntax_agrees_with_lean() {
         assert_eq!(got, expected, "{line}");
         accepted += usize::from(got);
     }
-    assert_eq!(cases.lines().count(), 123);
+    assert_eq!(cases.lines().count(), 135);
     assert!(accepted > 0 && accepted < cases.lines().count());
 }

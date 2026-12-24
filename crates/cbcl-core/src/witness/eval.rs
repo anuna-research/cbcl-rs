@@ -193,6 +193,30 @@ impl Run<'_> {
                 }
                 _ => Invalid,
             },
+            Rule::Language(language, slots) => {
+                self.spend(256 + slots.len())?;
+                let Some(bindings) = slots
+                    .iter()
+                    .map(|(name, t)| Some((*name, self.term(t)?)))
+                    .collect::<Option<BTreeMap<_, _>>>()
+                else {
+                    return Ok(Invalid);
+                };
+                let subject = self.vars.last().expect("sender always bound");
+                self.ctx.profiles.verify_language(&LanguageCheck {
+                    language: *language,
+                    bindings,
+                    subject,
+                    statement: self.ctx.challenge,
+                    attachment: self
+                        .rows
+                        .get(subject)
+                        .and_then(|row| row.get(language.name))
+                        .copied(),
+                    sets: &self.ctx.program.sets,
+                    objects: self.ctx.objects,
+                })
+            }
             Rule::Verify(predicate, args) => {
                 self.spend(64 + args.len())?;
                 let Some(arguments) = args

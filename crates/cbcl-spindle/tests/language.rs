@@ -1,0 +1,399 @@
+//! Fixture signatures. Real transports authenticate the full message first.
+use cbcl_core::{
+    canonical::dialect_hash,
+    dialect::Dialect,
+    state::Act,
+    store::ThreadId,
+    witness::{self, Evidence, NoProfiles, Profiles, Verdict},
+};
+use cbcl_parser::{
+    parse, parse_and_install_dialect, parse_message,
+    state_exports::{admit, admit_with_evidence, Admission},
+};
+use cbcl_spindle::Spindle;
+use Admission::*;
+
+const TREASURY: &str = include_str!("../examples/treasury.cbcl");
+
+fn install(src: &str) -> Dialect {
+    parse_and_install_dialect(&parse(src).unwrap())
+        .unwrap()
+        .get(1)
+        .unwrap()
+        .clone()
+}
+fn theory(forms: &str, goal: &str) -> Dialect {
+    install(&format!(
+        "(define treasury (cbcl) @council
+        (extend mint (to amount) (tell to :amount amount))
+        (protocol (then begin mint))
+        (lang spindle {forms})
+        (witness (act mint) (lang spindle {goal})))"
+    ))
+}
+fn act(s: &str, key: &str) -> Act {
+    Act::from_message(parse_message(&parse(s).unwrap()).unwrap(), key).unwrap()
+}
+fn mint(key: &str, data: &str) -> Act {
+    act(
+        &format!("(signed {key} (lang treasury (mint @room :thread t :caused-by begin {data})))"),
+        key,
+    )
+}
+fn check(d: &Dialect, a: &Act, objects: &Evidence, profiles: &dyn Profiles) -> Admission {
+    admit_with_evidence(d, &ThreadId("t".into()), &[], a, objects, profiles)
+}
+fn result(d: &Dialect, key: &str) -> Admission {
+    check(
+        d,
+        &mint(key, ":amount 9 :witness ()"),
+        &Evidence::default(),
+        &Spindle::new(),
+    )
+}
+
+#[test]
+fn signed_priority_binds_theory_and_query() {
+    let d = install(TREASURY);
+    assert_eq!(result(&d, "@alice"), Accepted);
+    assert!(matches!(result(&d, "@bob"), Rejected(_)));
+    let allow = install(&TREASURY.replace("(prefer freeze permit)", "(prefer permit freeze)"));
+    assert_ne!(dialect_hash(&d), dialect_hash(&allow));
+    assert_eq!(result(&allow, "@bob"), Accepted);
+    let changed = install(&TREASURY.replace("(may (mint ?sender))", "(must (mint ?sender))"));
+    assert_ne!(dialect_hash(&d), dialect_hash(&changed));
+    assert_ne!(result(&changed, "@alice"), Accepted);
+    let a = mint("@alice", ":amount 9 :witness ()");
+    assert_eq!(check(&d, &a, &Evidence::default(), &NoProfiles), Pending);
+    let forged = Act::from_message(a.message, "@bob").unwrap();
+    assert!(matches!(
+        check(&d, &forged, &Evidence::default(), &Spindle::new()),
+        Rejected(_)
+    ));
+}
+
+#[test]
+fn typed_slots_are_values_and_cannot_add_rules() {
+    let d = theory(
+        "(predicate pay ((from symbol) (to symbol) (amount integer)))
+        (given (may (pay @alice @bob 9)))",
+        "(may (pay ?sender ?recipient ?amount))",
+    );
+    let trial = |fields: &str| {
+        check(
+            &d,
+            &mint("@alice", fields),
+            &Evidence::default(),
+            &Spindle::new(),
+        )
+    };
+    assert_eq!(trial(":recipient @bob :amount 9 :witness ()"), Accepted);
+    for fields in [
+        ":recipient @bob :amount 8 :witness ()",
+        ":recipient @mallory :amount 9 :witness ()",
+        ":recipient @bob :amount 9",
+        ":amount 9 :witness ()",
+        ":recipient @bob :amount \"9\" :witness ()",
+        ":recipient @bob :amount (given (may (pay @alice @bob 9))) :witness ()",
+        ":recipient @bob :amount 9 :witness ((@alice :spindle (inline (given yes))))",
+    ] {
+        assert_ne!(trial(fields), Accepted, "{fields}");
+    }
+    let forged = mint(
+        "@mallory",
+        ":amount 9 :witness ((@mallory :spindle (inline (given (accredited @mallory)))))",
+    );
+    assert!(matches!(
+        check(
+            &install(TREASURY),
+            &forged,
+            &Evidence::default(),
+            &Spindle::new()
+        ),
+        Rejected(_)
+    ));
+}
+
+#[test]
+fn invalid_programs_are_rejected_even_in_unused_branches() {
+    for bad in [
+        "(given (accredited ?unbound))",
+        "(predicate accredited ((x key)))",
+        "(predicate accredited ((x symbol))) (given (accredited 42))",
+        "(normally r foo (accredited ?unknown))",
+        "(prefer a b)",
+        "(normally a () (accredited @alice)) (normally b () y) (normally c () z) (prefer a b) (prefer b c) (prefer c a)",
+        "(always cmp (> 2 1) (accredited @alice))",
+        "(normally a () (accredited @alice)) (normally a () x)",
+        "(import accredited missing)",
+        "(claims remote (given (accredited @alice)))",
+    ] {
+        let d = install(&format!(
+            "(define treasury (cbcl) @council (extend mint (to) (tell to))
+           (protocol (then begin mint)) (lang spindle {bad})
+           (witness (act mint) (any (= 1 1) (lang spindle (accredited ?sender)))))"
+        ));
+        assert!(
+            witness::validate_with_profiles(&d, &Spindle::new()).is_err(),
+            "{bad}"
+        );
+        assert!(matches!(result(&d, "@alice"), Rejected(_)), "{bad}");
+    }
+    for bad in [
+        "(lang spindle)",
+        "(lang spindle (given x)) (lang spindle (given y))",
+        "(lang spindle 1)",
+        "(lang other (given y))",
+    ] {
+        let text = format!(
+            "(define treasury (cbcl) @council (extend mint (to) (tell to))
+             (protocol (then begin mint)) {bad}
+             (witness (act mint) (lang spindle (may (mint ?sender)))))"
+        );
+        assert!(
+            parse_and_install_dialect(&parse(&text).unwrap()).is_err(),
+            "{bad}"
+        );
+    }
+    for invalid in ["?thread", "?witness", "?caused-by", "?from", "?"] {
+        assert!(
+            parse_and_install_dialect(&parse(&TREASURY.replace("?sender", invalid)).unwrap())
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn language_composition_and_terminal_conflict() {
+    // A declared predicate without any facts or rules has no tagged result.
+    let empty = theory("(predicate mint ((h symbol)))", "(may (mint ?sender))");
+    assert_eq!(result(&empty, "@alice"), Pending);
+    let d = theory(
+        "(given (may (mint @alice))) (given (forbidden (mint @alice)))",
+        "(may (mint ?sender))",
+    );
+    assert!(matches!(result(&d, "@alice"), Rejected(_)));
+    for (op, expected) in [("all", Pending), ("any", Accepted)] {
+        let src = TREASURY
+            .replace(
+                "(witness (act mint)",
+                "(lang other (given ready)) (witness (act mint)",
+            )
+            .replace(
+                "(lang spindle (may (mint ?sender)))",
+                &format!("({op} (lang other (ready)) (lang spindle (may (mint ?sender))))"),
+            );
+        assert_eq!(result(&install(&src), "@alice"), expected);
+    }
+}
+
+#[test]
+fn pinned_suspensions_must_arrive_before_a_decision() {
+    let source = install(
+        "(define registry (cbcl) @council
+        (extend start (to) (tell to)) (extend freeze (to who) (tell to :who who))
+        (shape freeze (require :who string))
+        (protocol (then begin start freeze))
+        (state (suspensions (values freeze :who))))",
+    );
+    let start = act(
+        "(lang registry (start @room :thread season :caused-by begin))",
+        "@council",
+    );
+    let freeze = act(
+        &format!(
+            "(lang registry (freeze @room :thread season :caused-by {}
+             :replaces () :who \"@alice\"))",
+            start.address
+        ),
+        "@council",
+    );
+    let acts = [start, freeze];
+    for (i, a) in acts.iter().enumerate() {
+        assert_eq!(
+            admit(&source, &ThreadId("season".into()), &acts[..i], a),
+            Accepted
+        );
+    }
+    let snapshot =
+        |n| witness::state_snapshot(&source, "season", &acts[..n], "suspensions").unwrap();
+    let pinned = |pin: &str| {
+        install(
+            &TREASURY
+                .replace(
+                    "(set frozen @bob)",
+                    &format!("(set frozen (snapshot \"{pin}\"))"),
+                )
+                .replace("(import suspended", "(import-keys suspended"),
+        )
+    };
+    let prior = snapshot(1);
+    let later = snapshot(2);
+    let (first, second) = (prior.pin().to_string(), later.pin().to_string());
+    let (before, after) = (pinned(&first), pinned(&second));
+    let mut db = Evidence::default();
+    let a = mint("@alice", ":amount 9 :witness ()");
+    let eval = |d: &Dialect, db: &Evidence| check(d, &a, db, &Spindle::new());
+    // Interpret even a malformed key only after all inputs resolve.
+    let mixed = install(&format!(
+        "(define treasury (cbcl) @council (extend mint (to) (tell to))
+         (protocol (then begin mint)) (set malformed 7) (set frozen (snapshot \"{first}\"))
+         (lang spindle (import-keys mint malformed) (import-keys suspended frozen))
+         (witness (act mint) (lang spindle (mint ?sender))))"
+    ));
+    assert_eq!(eval(&mixed, &db), Pending);
+    assert_eq!(eval(&before, &db), Pending);
+    assert!(db.insert_snapshot(&first, snapshot(2)).is_err());
+    db.insert_snapshot(&first, prior).unwrap();
+    assert!(matches!(eval(&mixed, &db), Rejected(_)));
+    assert_eq!(eval(&before, &db), Accepted);
+    assert_eq!(eval(&after, &db), Pending);
+    db.insert_snapshot(&second, later).unwrap();
+    assert!(matches!(eval(&after, &db), Rejected(_)));
+    assert_eq!(eval(&before, &db), Accepted);
+}
+
+#[test]
+fn unknown_language_does_not_call_legacy_profiles() {
+    struct Legacy;
+    impl Profiles for Legacy {
+        fn verify(&self, _: &witness::Check<'_>) -> Verdict {
+            Verdict::Valid
+        }
+    }
+    let d = install(&TREASURY.replace("lang spindle", "lang arbitrary"));
+    let a = mint("@alice", ":amount 9 :witness ()");
+    assert_eq!(
+        check(&d, &a, &Evidence::default(), &Spindle(Legacy)),
+        Pending
+    );
+}
+
+#[test]
+fn spindle_modal_lean_equivalence() {
+    // Generated by SpindleBridge.lean from the actual upstream modal closure.
+    // Rust independently parses, binds and grounds each policy and admits the act.
+    let mut seen = std::collections::BTreeSet::new();
+    for line in include_str!("data/modal.txt").lines() {
+        let words: Vec<_> = line.split_whitespace().collect();
+        let [grant, ban, priority, issued, suspended, expected] = words.as_slice() else {
+            panic!("{line}")
+        };
+        assert!(seen.insert((*grant, *ban, *priority, *issued, *suspended)));
+        let order = match *priority {
+            "0" => "",
+            "1" => "(prefer grant ban)",
+            "2" => "(prefer ban grant)",
+            _ => panic!(),
+        };
+        let fact = if *issued == "true" {
+            "(given (document @alice))"
+        } else {
+            ""
+        };
+        let freeze = if *suspended == "true" {
+            "(given (suspended @alice))"
+        } else {
+            ""
+        };
+        let d = theory(
+            &format!(
+                "{fact} {freeze}
+            (always recognise (document ?h) (accredited ?h))
+            ({grant} grant (accredited ?h) (may (mint ?h)))
+            ({ban} ban (suspended ?h) (forbidden (mint ?h)))
+            {order}"
+            ),
+            "(may (mint ?sender))",
+        );
+        let got = match result(&d, "@alice") {
+            Accepted => "accepted",
+            Pending => "pending",
+            Rejected(_) => "rejected",
+        };
+        assert_eq!(got, *expected, "{line}");
+    }
+    assert_eq!(seen.len(), 108);
+}
+
+#[test]
+fn scoped_cast_and_two_language_dispatch() {
+    use cbcl_core::{
+        admission::{AdmissionGate, AdmissionMonitor, AdmissionState},
+        message::Message,
+        role::Endpoint,
+        state::wire_address,
+        store::ContentHash,
+        witness::LanguageCheck,
+    };
+    struct Auth;
+    impl AdmissionGate for Auth {
+        fn authenticate(&self, m: &Message) -> Result<ContentHash, String> {
+            Ok(ContentHash(wire_address(m)))
+        }
+    }
+    struct Council;
+    impl Profiles for Council {
+        fn verify_language(&self, req: &LanguageCheck<'_>) -> Verdict {
+            if req.language.name != "council" {
+                return Verdict::Unknown;
+            }
+            Verdict::check(
+                req.subject == "@a"
+                    && req.language.goal == &parse("(authorised ?sender)").unwrap()
+                    && req.bindings.get("?sender") == Some(&parse("@a").unwrap()),
+            )
+        }
+    }
+    let evaluate = |second: &str| {
+        let d = install(
+            "(define cast-test (cbcl) @council
+            (roles (author (* reviewer)))
+            (extend submit (to) :from author :to reviewer (tell to))
+            (protocol (then begin submit))
+            (lang spindle (given (eligible @b)) (given (eligible @c)))
+            (lang council (authority @a))
+            (witness cast (all (lang council (authorised ?sender))
+              (every r (role reviewer) (lang spindle (eligible ?subject))))))",
+        );
+        let root = parse_message(
+            &parse(&format!(
+                "(with-roles ((author @a) (reviewer @b {second}))
+            :dialect \"{}\" :witness () (signed @a (hello :thread t :caused-by begin)))",
+                dialect_hash(&d)
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        let endpoint = Endpoint {
+            role: "author".into(),
+            occupant: None,
+        };
+        let mut monitor =
+            AdmissionMonitor::with_profiles(d, endpoint, root, Auth, Spindle(Council)).unwrap();
+        monitor.step().unwrap().state
+    };
+    assert_eq!(evaluate("@c"), AdmissionState::Accepted);
+    assert_ne!(evaluate("@outsider"), AdmissionState::Accepted);
+}
+
+#[test]
+fn finite_expansion_and_referenced_attachments() {
+    let src = (0..17)
+        .map(|i| format!("(given (entry {i}))"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let d = theory(
+        &format!("{src} (always combine (and (entry ?x) (entry ?y)) (allowed ?x ?y))"),
+        "(allowed 1 2)",
+    );
+    assert!(matches!(result(&d, "@alice"), Rejected(_)));
+    let d = install(TREASURY);
+    let rows = parse("()").unwrap();
+    let pin = witness::address(&rows);
+    let a = mint("@alice", &format!(":amount 9 :witness (ref \"{pin}\")"));
+    let mut db = Evidence::default();
+    assert_eq!(check(&d, &a, &db, &Spindle::new()), Pending);
+    db.insert(&pin, rows).unwrap();
+    assert_eq!(check(&d, &a, &db, &Spindle::new()), Accepted);
+}

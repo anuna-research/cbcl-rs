@@ -6,7 +6,7 @@ use crate::state::{fold, Act, Value};
 #[derive(Debug, PartialEq, Eq)]
 pub struct StateSnapshot {
     pin: String,
-    members: BTreeSet<Atom>,
+    pub(super) members: BTreeSet<Atom>,
 }
 
 impl StateSnapshot {

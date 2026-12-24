@@ -236,7 +236,7 @@ pub struct Dialect {
     /// `(:state-bounds …)` (SPEC-019 REQ-1904); `None` = the defaults.
     #[cfg_attr(feature = "serde", serde(default))]
     pub state_bounds: Option<crate::state::StateBounds>,
-    /// Signed set, predicate and witness declarations, in source order.
+    /// Signed set, predicate, language and witness declarations, in source order.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Vec::is_empty")

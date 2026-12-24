@@ -53,7 +53,7 @@ Append optional segments after `examples` in the following order. Compare names 
 4. **Causal locality**, for derive mode. Emit `(causal-locality derive)`. Default reject mode contributes zero children.
 5. **State**, when present. Emit `(state entry ...)` in declaration order, using the projections below.
 6. **State bounds**, when present. Emit `(state-bounds max-string max-list max-number max-fields)` with all four resolved integer values.
-7. **Witnesses**, when present. Append `(witness-v1 clause ...)` containing each `set`, `predicate` and `witness` clause as a typed tree in their relative source order. The role declaration spellings `roles` and `:roles` both produce the same roles segment above. Dialects without witness declarations retain their form 8 bytes.
+7. **Witnesses**, when present. Append `(witness-v1 clause ...)` containing the `set`, `predicate`, `lang` and `witness` clauses as typed trees in relative source order. Both the language declarations and the goal template contribute to the hash. Runtime bindings are supplied by the authenticated proposal. The role declaration spellings `roles` and `:roles` both produce the same roles segment above. Dialects without witness declarations retain their form 8 bytes.
 
 See [witness statements and evidence](witnesses.md) for the separate proposal challenge.
 

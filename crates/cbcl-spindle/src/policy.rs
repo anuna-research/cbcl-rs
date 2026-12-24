@@ -1,0 +1,483 @@
+//! Ground a finite SPL fragment without serializing a user value as SPL.
+//! Predicate tuples are interned per evaluation. Only bounded local IDs
+//! reach Spindle's interner, so keys cannot inject terms, rules or modes.
+use cbcl_core::{
+    sexpr::{Atom, SExpr},
+    witness::{Language, LanguageCheck, Verdict},
+};
+use spindle_core::{
+    literal::Literal,
+    mode::Mode,
+    rule::{Rule, RuleType},
+    theory::Theory,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+type Result<T> = std::result::Result<T, String>;
+const MAX_RULES: usize = 256;
+const MAX_EDGES: usize = 2048;
+const MAX_ARITY: usize = 8;
+
+fn sym(x: &SExpr) -> Result<&str> {
+    match x {
+        SExpr::Atom(Atom::Symbol(s)) if !s.is_empty() && s.len() <= 256 => Ok(s),
+        _ => Err("expected SPL symbol of at most 256 bytes".into()),
+    }
+}
+fn name(x: &SExpr) -> Result<&str> {
+    let s = sym(x)?;
+    if s.starts_with('?') {
+        return Err("SPL name cannot be a variable".into());
+    }
+    Ok(s)
+}
+fn list(x: &SExpr) -> Result<&[SExpr]> {
+    match x {
+        SExpr::List(xs) => Ok(xs),
+        _ => Err("expected SPL list".into()),
+    }
+}
+fn form(x: &SExpr) -> Result<(&str, &[SExpr])> {
+    let (head, rest) = list(x)?.split_first().ok_or("empty SPL form")?;
+    Ok((name(head)?, rest))
+}
+
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum Sort {
+    Symbol,
+    Integer,
+    Any,
+}
+impl Sort {
+    fn accepts(self, a: &Atom) -> bool {
+        match a {
+            Atom::Symbol(s) => self != Self::Integer && !s.is_empty() && s.len() <= 4096,
+            Atom::Num(_) => self != Self::Symbol,
+            _ => false,
+        }
+    }
+}
+type Signature<'a> = BTreeMap<&'a str, Vec<Sort>>;
+type Vars<'a> = BTreeMap<&'a str, Sort>;
+
+#[derive(Clone)]
+enum Arg<'a> {
+    Constant(Atom),
+    Variable(&'a str),
+}
+
+struct Pattern<'a> {
+    functor: &'a str,
+    args: Vec<Arg<'a>>,
+    mode: Mode,
+    negative: bool,
+}
+
+fn predicate_name(x: &SExpr) -> Result<&str> {
+    let n = name(x)?;
+    if matches!(
+        n,
+        "and"
+            | "not"
+            | "may"
+            | "must"
+            | "forbidden"
+            | "predicate"
+            | "given"
+            | "always"
+            | "normally"
+            | "except"
+            | "prefer"
+            | "import"
+            | "import-keys"
+            | "claims"
+            | "bind"
+            | "agg"
+            | "during"
+            | "+"
+            | "-"
+            | "*"
+            | "/"
+            | "div"
+            | "rem"
+            | "abs"
+            | "min"
+            | "max"
+            | "**"
+            | "="
+            | "!="
+            | "<"
+            | ">"
+            | "<="
+            | ">="
+    ) {
+        return Err(format!("reserved SPL predicate {n}"));
+    }
+    Ok(n)
+}
+
+fn signature<'a>(args: &'a [SExpr], sig: &mut Signature<'a>) -> Result<()> {
+    let [pred, params] = args else {
+        return Err("expected (predicate name ((arg sort) ...))".into());
+    };
+    let pred = predicate_name(pred)?;
+    let mut names = BTreeSet::new();
+    let mut sorts = vec![];
+    for param in list(params)? {
+        let [id, ty] = list(param)? else {
+            return Err("expected (name sort)".into());
+        };
+        if !names.insert(name(id)?) {
+            return Err("duplicate SPL parameter".into());
+        }
+        sorts.push(match sym(ty)? {
+            "symbol" => Sort::Symbol,
+            "integer" => Sort::Integer,
+            "any" => Sort::Any,
+            s => return Err(format!("unsupported Spindle sort {s}")),
+        });
+    }
+    if sorts.len() > MAX_ARITY || sig.insert(pred, sorts).is_some() {
+        return Err(format!("invalid or duplicate predicate {pred}"));
+    }
+    Ok(())
+}
+
+fn unary<'a>(x: &'a SExpr, op: &str) -> Option<&'a SExpr> {
+    match x {
+        SExpr::List(xs) => match xs.as_slice() {
+            [h, v] if h.is_symbol(op) => Some(v),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn pattern<'a>(x: &'a SExpr, sig: &mut Signature<'a>, vars: &mut Vars<'a>) -> Result<Pattern<'a>> {
+    let outer = unary(x, "not");
+    let x = outer.unwrap_or(x);
+    let (mut mode, inner) = if let Some(lit) = unary(x, "may") {
+        (Mode::permission(), lit)
+    } else if let Some(lit) = unary(x, "must") {
+        (Mode::obligation(), lit)
+    } else if let Some(lit) = unary(x, "forbidden") {
+        (Mode::forbidden(), lit)
+    } else {
+        (Mode::empty(), x)
+    };
+    mode.negation = outer.is_some() && !mode.is_empty();
+    let neg = unary(inner, "not");
+    if mode.is_empty() && neg.is_some() {
+        return Err("nested SPL negation".into());
+    }
+    let negative = neg.is_some() || (mode.is_empty() && outer.is_some());
+    let atom = neg.unwrap_or(inner);
+    let (op, params) = match atom {
+        SExpr::List(xs) => xs.split_first().ok_or("empty SPL literal")?,
+        _ => (atom, &[][..]),
+    };
+    let functor = predicate_name(op)?;
+    if params.len() > MAX_ARITY {
+        return Err("SPL arity limit exceeded".into());
+    }
+    let types = sig
+        .entry(functor)
+        .or_insert_with(|| vec![Sort::Any; params.len()]);
+    if params.len() != types.len() {
+        return Err(format!("inconsistent arity of {functor}"));
+    }
+    let mut args = Vec::new();
+    for (value, sort) in params.iter().zip(types) {
+        let SExpr::Atom(a) = value else {
+            return Err("nested SPL term".into());
+        };
+        if let Atom::Symbol(v) = a {
+            if v.starts_with('?') {
+                if v.len() < 2 || v.len() > 256 {
+                    return Err("invalid SPL variable".into());
+                }
+                let old = vars.entry(v).or_insert(*sort);
+                if *old == Sort::Any {
+                    *old = *sort;
+                }
+                if *sort != Sort::Any && *sort != *old {
+                    return Err(format!("incompatible sorts for {v}"));
+                }
+                args.push(Arg::Variable(v));
+                continue;
+            }
+        }
+        if !sort.accepts(a) {
+            return Err(format!("wrong SPL sort for {functor}"));
+        }
+        args.push(Arg::Constant(a.clone()));
+    }
+    Ok(Pattern {
+        functor,
+        args,
+        mode,
+        negative,
+    })
+}
+
+struct Clause<'a> {
+    label: Option<&'a str>,
+    kind: RuleType,
+    body: Vec<Pattern<'a>>,
+    head: Pattern<'a>,
+    vars: Vars<'a>,
+}
+
+pub(super) struct Policy<'a> {
+    rules: Vec<Clause<'a>>,
+    prefer: Vec<(&'a str, &'a str)>,
+    pub imports: Vec<(&'a str, &'a str, bool)>,
+    goal: Pattern<'a>,
+    inputs: Vars<'a>,
+    sig: Signature<'a>,
+}
+
+impl<'a> Policy<'a> {
+    pub fn parse(lang: &Language<'a>) -> Result<Self> {
+        let mut sig = Signature::new();
+        for x in lang.declarations {
+            if let ("predicate", args) = form(x)? {
+                signature(args, &mut sig)?;
+            }
+        }
+        let mut rules = Vec::new();
+        let mut labels = BTreeSet::new();
+        let mut prefer = Vec::new();
+        let mut imports = Vec::new();
+        for x in lang.declarations {
+            let mut vars = Vars::new();
+            let (label, kind, body, head) = match form(x)? {
+                ("predicate", _) => continue,
+                ("prefer", [a, b]) => {
+                    prefer.push((name(a)?, name(b)?));
+                    continue;
+                }
+                (op @ ("import" | "import-keys"), [p, s]) => {
+                    let p = predicate_name(p)?;
+                    let sorts = sig.entry(p).or_insert_with(|| vec![Sort::Any]);
+                    if sorts.len() != 1 || (op == "import-keys" && sorts[0] == Sort::Integer) {
+                        return Err("set imports require a compatible unary predicate".into());
+                    }
+                    imports.push((p, name(s)?, op == "import-keys"));
+                    continue;
+                }
+                ("given", [fact]) => (None, RuleType::Fact, vec![], fact),
+                (op @ ("always" | "normally" | "except"), [id, body, head]) => {
+                    let id = name(id)?;
+                    if !labels.insert(id) {
+                        return Err(format!("duplicate rule label {id}"));
+                    }
+                    let terms = match body {
+                        SExpr::List(xs) if xs.is_empty() => &[][..],
+                        SExpr::List(xs) if xs[0].is_symbol("and") && xs.len() > 1 => &xs[1..],
+                        _ => std::slice::from_ref(body),
+                    };
+                    if terms.len() > 16 {
+                        return Err("too many SPL premises".into());
+                    }
+                    let body = terms
+                        .iter()
+                        .map(|x| pattern(x, &mut sig, &mut vars))
+                        .collect::<Result<_>>()?;
+                    let kind = match op {
+                        "always" => RuleType::Strict,
+                        "normally" => RuleType::Defeasible,
+                        _ => RuleType::Defeater,
+                    };
+                    (Some(id), kind, body, head)
+                }
+                _ => return Err("unsupported Spindle declaration".into()),
+            };
+            let bound = vars.len();
+            let head = pattern(head, &mut sig, &mut vars)?;
+            if vars.len() != bound {
+                return Err("SPL head variable has no premise".into());
+            }
+            rules.push(Clause {
+                label,
+                kind,
+                body,
+                head,
+                vars,
+            });
+        }
+        // Priority is acyclic. Only declared edges are passed to Spindle.
+        let mut pending = prefer.iter().copied().collect::<BTreeSet<_>>();
+        if pending.len() != prefer.len()
+            || pending
+                .iter()
+                .any(|(a, b)| !labels.contains(a) || !labels.contains(b))
+        {
+            return Err("duplicate or undeclared SPL priority".into());
+        }
+        while !pending.is_empty() {
+            let targets = pending.iter().map(|(_, b)| *b).collect::<BTreeSet<_>>();
+            let previous = pending.len();
+            pending.retain(|(a, _)| targets.contains(a));
+            if pending.len() == previous {
+                return Err("cyclic SPL priority".into());
+            }
+        }
+        let mut inputs = Vars::new();
+        let count = sig.len();
+        let goal = pattern(lang.goal, &mut sig, &mut inputs)?;
+        if sig.len() != count {
+            return Err("undeclared Spindle goal".into());
+        }
+        Ok(Self {
+            rules,
+            prefer,
+            imports,
+            goal,
+            inputs,
+            sig,
+        })
+    }
+
+    pub fn instantiate(
+        &self,
+        request: &LanguageCheck<'_>,
+    ) -> std::result::Result<(Theory, Literal), Verdict> {
+        use Verdict::Invalid;
+        // Resolve the entire pinned input list before interpreting a single
+        // imported fact. This is the atomic assembly step in WitnessLanguage.
+        let imports = self
+            .imports
+            .iter()
+            .map(|&(pred, set, keys)| Ok((pred, keys, request.set(set)?)))
+            .collect::<std::result::Result<Vec<_>, Verdict>>()?;
+        let mut bindings = BTreeMap::new();
+        for (&slot, sort) in &self.inputs {
+            let Some(SExpr::Atom(a)) = request.bindings.get(slot) else {
+                return Err(Invalid);
+            };
+            if !sort.accepts(a) {
+                return Err(Invalid);
+            }
+            bindings.insert(slot, a.clone());
+        }
+        let mut ground = Ground::default();
+        let goal = ground.literal(&self.goal, &bindings);
+        let mut domain: BTreeSet<Atom> = bindings.into_values().collect();
+        let mut theory = Theory::new();
+        for (pred, keys, rows) in imports {
+            if rows.len() > MAX_RULES - theory.rule_count() {
+                return Err(Invalid);
+            }
+            for item in rows {
+                let value = match (keys, item) {
+                    (true, Atom::Str(key) | Atom::Symbol(key))
+                        if key.starts_with('@') && key.len() > 1 && key.len() <= 4096 =>
+                    {
+                        Atom::Symbol(key.clone())
+                    }
+                    (true, _) => return Err(Invalid),
+                    (false, x) => x.clone(),
+                };
+                if !self.sig[pred][0].accepts(&value) {
+                    return Err(Invalid);
+                }
+                domain.insert(value.clone());
+                let fact = ground.atom(pred, vec![value]);
+                theory.add_rule(Rule::fact(format!("f{}", theory.rule_count()), fact));
+            }
+        }
+        for c in &self.rules {
+            for pat in c.body.iter().chain([&c.head]) {
+                for arg in &pat.args {
+                    if let Arg::Constant(a) = arg {
+                        domain.insert(a.clone());
+                    }
+                }
+            }
+        }
+        let mut instances: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for c in &self.rules {
+            // Bound the product before generating any substitution. Each
+            // variable ranges over the same finite typed active domain.
+            let mut choices = Vec::new();
+            let mut size = 1;
+            for (&id, sort) in &c.vars {
+                let values: Vec<_> = domain.iter().filter(|x| sort.accepts(x)).collect();
+                if values.is_empty() {
+                    size = 0;
+                    break;
+                }
+                size *= values.len();
+                if size > MAX_RULES {
+                    return Err(Invalid);
+                }
+                choices.push((id, values));
+            }
+            if size > MAX_RULES - theory.rule_count() {
+                return Err(Invalid);
+            }
+            for mut k in 0..size {
+                let mut substitution = BTreeMap::new();
+                for (var, values) in &choices {
+                    substitution.insert(*var, values[k % values.len()].clone());
+                    k /= values.len();
+                }
+                let id = format!("r{}", theory.rule_count());
+                if let Some(label) = c.label {
+                    instances.entry(label).or_default().push(id.clone())
+                }
+                let head = ground.literal(&c.head, &substitution);
+                let body: Vec<Literal> = c
+                    .body
+                    .iter()
+                    .map(|p| ground.literal(p, &substitution))
+                    .collect();
+                let rule = match c.kind {
+                    RuleType::Fact => Rule::fact(id, head),
+                    RuleType::Strict => Rule::strict(id, body, head),
+                    RuleType::Defeasible => Rule::defeasible(id, body, head),
+                    RuleType::Defeater => Rule::defeater(id, body, head),
+                };
+                theory.add_rule(rule);
+            }
+        }
+        for (a, b) in &self.prefer {
+            if let (Some(left), Some(right)) = (instances.get(a), instances.get(b)) {
+                if left.len() * right.len() > MAX_EDGES - theory.superiorities().len() {
+                    return Err(Invalid);
+                }
+                for l in left {
+                    for r in right {
+                        theory.add_superiority(l, r);
+                    }
+                }
+            }
+        }
+        Ok((theory, goal))
+    }
+}
+
+#[derive(Default)]
+struct Ground<'a>(BTreeMap<(&'a str, Vec<Atom>), usize>);
+impl<'a> Ground<'a> {
+    fn atom(&mut self, name: &'a str, values: Vec<Atom>) -> Literal {
+        let next = self.0.len();
+        let id = self.0.entry((name, values)).or_insert(next);
+        Literal::simple(format!("a{id}"))
+    }
+    fn literal(&mut self, pattern: &Pattern<'a>, values: &BTreeMap<&str, Atom>) -> Literal {
+        let args = pattern
+            .args
+            .iter()
+            .map(|arg| match arg {
+                Arg::Variable(v) => values[v].clone(),
+                Arg::Constant(a) => a.clone(),
+            })
+            .collect();
+        let mut l = self.atom(pattern.functor, args);
+        l.negation = pattern.negative;
+        l.mode = pattern.mode.clone();
+        l.deontic_normalized()
+    }
+}
