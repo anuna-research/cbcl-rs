@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/cbcl-core",
     "crates/cbcl-vc",
+    "crates/cbcl-vc/guest",
     "crates/cbcl-spindle",
     "crates/cbcl-spindle/guest",
     "crates/cbcl-checkpoint",

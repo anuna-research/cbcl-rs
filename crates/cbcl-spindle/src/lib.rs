@@ -1,6 +1,6 @@
 //! Content-addressed Spindle adapter. See guest/src for the metered code.
 #![forbid(unsafe_code)]
-use cbcl_core::witness::{Check, LanguageModule, NoProfiles, Phase, Profiles, Verdict};
+use cbcl_core::witness::{LanguageModule, NoProfiles, Phase, Profiles};
 use std::sync::OnceLock;
 
 /// Compiles once. Every invocation gets a fresh store.
@@ -20,10 +20,6 @@ impl Spindle {
 }
 
 impl<P: Profiles> Profiles for Spindle<P> {
-    fn verify(&self, request: &Check<'_>) -> Verdict {
-        self.0.verify(request)
-    }
-
     fn language(&self, name: &str, pin: &str, phase: Phase) -> Option<&LanguageModule> {
         if name == "spindle" && module().semantics() == pin {
             Some(module())

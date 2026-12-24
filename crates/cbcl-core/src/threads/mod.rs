@@ -335,7 +335,8 @@ pub struct BoundThreads<'a> {
 }
 
 impl<'a> BoundThreads<'a> {
-    pub(crate) fn new(cast: &'a Cast, objects: &'a Evidence) -> Self {
+    /// Inspect a sealed cast with its authenticated source records. This does not establish admission.
+    pub fn new(cast: &'a Cast, objects: &'a Evidence) -> Self {
         Self { cast, objects }
     }
 

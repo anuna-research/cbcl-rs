@@ -18,11 +18,16 @@ trap 'rm -rf "$guest"' EXIT
     export RUSTC_WRAPPER="$PWD/tools/witness-pack/guest-rustc.sh"
     sep=$(printf '\037')
     export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$PWD=/cbcl${sep}--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo${sep}-C${sep}link-arg=--max-memory=16777216"
-    cargo build --locked -p cbcl-spindle-guest --lib --example witness_fixture --release --target wasm32-unknown-unknown
+    cargo build --locked -p cbcl-spindle-guest --lib --example witness_fixture --example route --release --target wasm32-unknown-unknown
+    cargo build --locked -p cbcl-vc-guest --lib --release --target wasm32-unknown-unknown
 )
 release="$guest/wasm32-unknown-unknown/release"
 cargo build --locked --manifest-path tools/witness-pack/Cargo.toml
-for pair in "cbcl_spindle_guest:crates/cbcl-spindle/src/spindle" "examples/witness_fixture:crates/cbcl-parser/tests/witness_fixture"; do
+for pair in \
+    "cbcl_spindle_guest:crates/cbcl-spindle/src/spindle" \
+    "cbcl_vc_guest:crates/cbcl-vc/src/researcher" \
+    "examples/route:crates/cbcl-parser/examples/proof_carrying_act/route" \
+    "examples/witness_fixture:crates/cbcl-parser/tests/witness_fixture"; do
     module="$release/${pair%:*}.wasm"
     tracked="${pair#*:}.wasm"
     "$CARGO_TARGET_DIR/debug/witness-pack" "$module"

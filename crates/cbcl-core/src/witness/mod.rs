@@ -261,15 +261,9 @@ impl Evidence {
     }
 }
 
-/// The provider checks the named profile, its signed options, bound inputs
-/// and the statement. A credential presented for another subject or proposal
-/// must fail. Providers must be deterministic and return Unknown for unsupported
-/// profiles. No implicit time, network or registry inputs are available here.
+/// Lookup only. Both predicates and theories run through the pinned,
+/// metered adapter ABI. No host callback can provide a verdict.
 pub trait Profiles {
-    fn verify(&self, _request: &Check<'_>) -> Verdict {
-        Unknown
-    }
-
     /// Trusted local registry lookup only. CBCL checks the returned module's
     /// computed digest and executes its bytecode in a fresh metered instance.
     fn language(&self, _name: &str, _semantics: &str, _phase: Phase) -> Option<&LanguageModule> {
@@ -313,29 +307,6 @@ impl Language<'_> {
         }
         #[cfg(not(feature = "witness-runtime"))]
         match *module {}
-    }
-}
-
-pub struct Check<'a> {
-    pub profile: &'a str,
-    pub options: &'a [SExpr],
-    pub predicate: &'a str,
-    pub parameters: &'a [SExpr],
-    /// Evaluated terms in declared order. Structured inputs keep their
-    /// original CBCL types. The provider must check its expected schema.
-    pub arguments: &'a [SExpr],
-    pub subject: &'a str,
-    pub statement: &'a str,
-    pub evidence: &'a SExpr,
-    pub threads: crate::threads::BoundThreads<'a>,
-    sets: &'a BTreeMap<&'a str, Set<'a>>,
-    objects: &'a Evidence,
-}
-
-impl Check<'_> {
-    /// Resolve a static or historical set declared by the pinned dialect.
-    pub fn member(&self, name: &str, value: &Atom) -> Verdict {
-        snapshot::member(self.sets.get(name), value, self.objects)
     }
 }
 

@@ -149,7 +149,7 @@ fn replay(case: Case) -> AdmissionState {
             if id == 2 { case } else { Case::Good },
         );
         rows.push_str(&format!(
-            r#"({name} :organisation "{org}" :evidence (inline "{vp}"))"#
+            r#"({name} :organisation "{org}" :researcher (inline "{vp}"))"#
         ));
     }
     let msg = root(&format!(":witness ({rows})"));

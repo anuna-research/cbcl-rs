@@ -242,7 +242,7 @@ pub struct Dialect {
         serde(default, skip_serializing_if = "Vec::is_empty")
     )]
     pub threads: Vec<crate::threads::ThreadDecl>,
-    /// Signed set, predicate, language and witness declarations, in source order.
+    /// Signed set, predicate, theory and witness declarations, in source order.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Vec::is_empty")

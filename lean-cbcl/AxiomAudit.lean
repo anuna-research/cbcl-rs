@@ -5,6 +5,7 @@ import LeanCbcl.Threads
 import LeanCbcl.WitnessState
 import LeanCbcl.WitnessFrom
 import LeanCbcl.WitnessBudget
+import LeanCbcl.WitnessScope
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.StateAuthoredConditionConvergence
@@ -3756,3 +3757,8 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.Budget.admission_agreement
 #print axioms CBCL.Witness.Budget.validate_iff
 #print axioms CBCL.Witness.Budget.checked_iff
+#print axioms CBCL.Witness.Scoped.local_agreement
+#print axioms CBCL.Witness.Scoped.verify_iff
+#print axioms CBCL.Witness.Scoped.finishes_within
+#print axioms CBCL.Witness.Scoped.expansion_iff
+#print axioms CBCL.Witness.Scoped.plan_iff

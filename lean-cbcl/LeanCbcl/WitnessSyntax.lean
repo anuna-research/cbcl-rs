@@ -39,13 +39,14 @@ inductive Tag where
   | inlineObj
   | ref
   | lang
+  | theory
   deriving DecidableEq, Repr
 
 /-- All Tag constructors, in table order. -/
 def Tag.values : List Tag :=
   [.scalar, .text, .keyword, .symbol, .allOf, .anyOf, .every, .distinct, .verify, .member,
    .equal, .key, .field, .content, .count, .role, .cast, .act, .witness, .set, .predicate,
-   .snapshot, .inlineObj, .ref, .lang]
+   .snapshot, .inlineObj, .ref, .lang, .theory]
 
 /-- The decoder retracts the finite representation on every constructor. -/
 def Tag.codec : FiniteCodec Tag where
@@ -104,9 +105,9 @@ inductive Phase where
   | soleData
   | langName
   | langBody
-  | langOne
-  | langMany
-  | soleLang
+  | language
+  | theoryName
+  | goalOrArgs
   deriving DecidableEq, Repr
 
 /-- All Phase constructors, in table order. -/
@@ -116,7 +117,7 @@ def Phase.values : List Phase :=
    .left, .right, .keyArg, .fieldArg, .fieldKey, .contentKey, .collection, .roleArg, .actArg,
    .setArg, .setItems, .literals, .snapArg, .predName, .params, .options, .target, .condition,
    .inlineArg, .refArg, .domain, .scope, .term, .rule, .decl, .snap, .object, .soleRule,
-   .soleDecl, .soleData, .langName, .langBody, .langOne, .langMany, .soleLang]
+   .soleDecl, .soleData, .langName, .langBody, .language, .theoryName, .goalOrArgs]
 
 /-- The decoder retracts the finite representation on every constructor. -/
 def Phase.codec : FiniteCodec Phase where
@@ -172,7 +173,7 @@ def heads : List (String × Tag) :=
    ("snapshot", .snapshot),
    ("inline", .inlineObj),
    ("ref", .ref),
-   ("lang", .lang)]
+   ("lang", .lang), ("theory", .theory)]
 
 /-- Every remaining symbol, including a variable, has the same syntactic class. -/
 def classify : Atom → Tag
@@ -220,7 +221,7 @@ private def Child.term : Child → Bool
   | _ => false
 
 private def Child.rule : Child → Bool
-  | .node (.langOne, _) | .node (.rule, _) | .node (.many, _) | .node (.arguments, _) => true
+  | .node (.goalOrArgs, _) | .node (.rule, _) | .node (.many, _) | .node (.arguments, _) => true
   | _ => false
 
 private def Child.params : Child → Bool
@@ -266,8 +267,7 @@ private def first : Child → Phase
   | .atom .inlineObj => .inlineArg
   | .atom .ref => .refArg
   | .atom .lang => .langName
-  | .node (.langOne, _) => .soleLang
-  | .node (.langMany, _) => .soleDecl
+  | .atom .theory => .theoryName
   | .node (.decl, _) | .node (.setItems, _) | .node (.literals, _) => .soleDecl
   | .node (.object, _) | .node (_, .empty) | .node (_, .rows) => .soleData
   | x => if x.rule then .soleRule else .bad
@@ -283,7 +283,8 @@ private def next (s : Phase) (x : Child) : Phase :=
   | .distinctDomain => if x.domain then .distinctBody else .bad
   | .everyBody => if x.rule then .rule else .bad
   | .distinctBody | .right => if x.term then .rule else .bad
-  | .verifier => if x.symbol then .arguments else .bad
+  | .verifier => if x.symbol then .goalOrArgs else .bad
+  | .goalOrArgs => if x.term then .arguments else if x.profile then .rule else .bad
   | .arguments => if x.term then .arguments else .bad
   | .memberTerm => if x.term then .setName else .bad
   | .setName => if x.symbol then .rule else .bad
@@ -305,14 +306,16 @@ private def next (s : Phase) (x : Child) : Phase :=
   | .snapArg => if x.text then .snap else .bad
   | .predName => if x.symbol then .params else .bad
   | .params => if x.params then .options else .bad
-  | .options => if x.profile then .decl else .bad
+  | .theoryName => if x.symbol then .options else .bad
+  | .options => match x with
+    | .node (.language, _) => .decl
+    | _ => .bad
   | .target => if x.scope then .condition else .bad
   | .condition => if x.rule then .decl else .bad
   | .inlineArg => .object
   | .refArg => if x.text then .object else .bad
   | .langName => if x.symbol then .langBody else .bad
-  | .langBody => if x.profile then .langOne else .bad
-  | .langOne | .langMany => if x.profile then .langMany else .bad
+  | .langBody | .language => if x.profile then .language else .bad
   | _ => .bad
 
 /-- Consume one child with constant finite control. -/
@@ -328,8 +331,8 @@ inductive Entry where
 /-- End-of-input check. Multiple top-level expressions always fail. -/
 def accept (entry : Entry) (s : Frame) : Bool :=
   match entry with
-  | .declaration => s.1 == .soleDecl || s.1 == .soleLang
-  | .obligation => s.1 == .soleRule || s.1 == .soleLang
+  | .declaration => s.1 == .soleDecl
+  | .obligation => s.1 == .soleRule
   | .evidence => s.1 == .soleData
 
 /-- Finite bottom-up witness grammar. -/

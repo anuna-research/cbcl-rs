@@ -4,7 +4,7 @@ use super::*;
 use cbcl_core::{
     canonical::dialect_hash,
     message::Message,
-    witness::{self, Check, Evidence, Profiles, Verdict},
+    witness::{self, Evidence, Profiles, Verdict},
 };
 
 const OWNER: &str = "@treasury";
@@ -12,15 +12,13 @@ const THREAD: &str = "coin-1";
 
 struct Permit;
 impl Profiles for Permit {
-    fn verify(&self, c: &Check<'_>) -> Verdict {
-        let [SExpr::Atom(Atom::Num(amount))] = c.arguments else {
-            return Verdict::Invalid;
-        };
-        Verdict::check(
-            c.profile == "permit-v1"
-                && c.subject == OWNER
-                && c.evidence == &parse(&format!(r#"("{}" {amount})"#, c.statement)).unwrap(),
-        )
+    fn language(&self, name: &str, _: &str, _: witness::Phase) -> Option<&witness::LanguageModule> {
+        static MODULE: std::sync::OnceLock<witness::LanguageModule> = std::sync::OnceLock::new();
+        (name == "permit-v1").then(|| {
+            MODULE.get_or_init(|| {
+                witness::LanguageModule::new(include_bytes!("../witness_fixture.wasm")).unwrap()
+            })
+        })
     }
 }
 
@@ -52,7 +50,7 @@ fn coin() -> Dialect {
         .replace("(to name allocations)","(to name allocations capacity)")
         .replace(":allocations allocations))",":allocations allocations :capacity capacity))")
         .replace("(require :allocations list)","(require :allocations list) (require :capacity list)")
-        .replace("  (state", "  (predicate permit (amount) (permit-v1))
+        .replace("  (state", "  (predicate permit (amount) (lang permit-v1 (semantics \"f122086b5aec2f966fd0a3d233a46c69ef166e50b9f96bb901570bcbd7204af9b9e2f\" 5000000)))
           (witness cast (= (count (role holder)) 3))
           (witness (act open) (= (content :name) \"Example Coin\"))
           (witness (act pay) (verify permit (content :amount)))
@@ -160,7 +158,7 @@ impl Network {
                         profiles: &Permit,
                         present: &|challenge| {
                             Ok(parse(&format!(
-                                r#"((@treasury :evidence (inline ("{challenge}" {amount}))))"#
+                                r#"((@treasury :permit (inline ("{challenge}" {amount}))))"#
                             ))
                             .unwrap())
                         },

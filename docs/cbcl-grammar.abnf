@@ -261,7 +261,7 @@ dialect-clause  = extend-clause
                 / hash-clause
                 / sig-algorithm-clause
                 / roles-clause / threads-clause
-                / witness-set / witness-predicate / witness-lang / witness-clause
+                / witness-set / witness-predicate / witness-theory / witness-clause
                 / causal-locality-clause
                 / state-clause / state-bounds-clause
 
@@ -352,7 +352,8 @@ role-decl       = role-name ; singleton role
 witness-set = list-open %s"set" ws symbol
             ( *( ws atom ) / ( ws list-open %s"snapshot" ws string list-close ) )
             list-close
-witness-lang = list-open %s"lang" ws symbol ws semantics *( ws language-decl ) list-close
+witness-theory = list-open %s"theory" ws input-name ws witness-lang list-close
+witness-lang = list-open %s"lang" ws input-name ws semantics *( ws language-decl ) list-close
 semantics = list-open %s"semantics" ws string ws positive-number list-close
 ; Canonical SHA2-256 multihash of the runtime profile and guest. Fuel 1..20000000.
 language-decl = from-binding / language-form
@@ -360,23 +361,23 @@ language-decl = from-binding / language-form
 from-binding = list-open %s"from" ws input-source ws input-name list-close
 input-source = input-name / ( list-open %s"thread" ws input-name ws input-name ws cut-selector list-close )
 input-name = symbol ; 1 to 256 bytes, excluding names beginning with "?"
-cut-selector = string / ( list-open %s"content" ws keyword list-close )
+cut-selector = list-open %s"at" ws ( string / ( list-open %s"content" ws keyword list-close ) ) list-close
 ; A string is a canonical snapshot digest. A field is act-only and excludes
 ; routing keys and :witness. A bare source names a declared witness set.
 language-form = list-open symbol *( ws expression ) list-close
-witness-predicate = list-open %s"predicate" ws symbol ws
-                    list-open [ symbol *( ws symbol ) ] list-close ws
-                    list-open symbol *( ws expression ) list-close list-close
+witness-predicate = list-open %s"predicate" ws input-name ws
+                    list-open [ input-name *( ws input-name ) ] list-close ws
+                    witness-lang list-close
 witness-clause = list-open %s"witness" ws witness-scope ws obligation list-close
 witness-scope = %s"cast" / ( list-open %s"act" ws perf-name list-close )
 obligation = list-open witness-test list-close
 witness-test = ( ( %s"all" / %s"any" ) ws obligation 1*( ws obligation ) )
              / ( %s"every" ws symbol ws witness-domain ws obligation )
              / ( %s"distinct" ws symbol ws witness-domain ws witness-term )
-             / ( %s"verify" ws symbol *( ws witness-term ) )
-             / ( %s"lang" ws symbol ws language-form )
+             / ( %s"verify" ws input-name ( *( ws witness-term ) / ( ws language-form ) ) )
              / ( %s"member" ws witness-term ws symbol )
              / ( %s"=" ws witness-term ws witness-term )
+; The named declaration selects predicate terms or a single theory proposition.
 witness-domain = %s"cast" / ( list-open %s"role" ws role-name list-close )
 ; content is act-only. A field selector excludes routing and :witness.
 witness-term = atom / ( list-open %s"key" ws symbol list-close )

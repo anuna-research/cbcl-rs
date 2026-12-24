@@ -48,7 +48,7 @@ fn receipt(d: &Dialect, act: &str) -> SExpr {
 fn attach(act: &str, proof: &str) -> Message {
     message(&act.replace(
         ":thread",
-        &format!(":witness ((@worker :evidence {proof})) :thread"),
+        &format!(":witness ((@worker :computation {proof})) :thread"),
     ))
 }
 

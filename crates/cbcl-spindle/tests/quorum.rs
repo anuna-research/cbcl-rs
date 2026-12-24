@@ -106,18 +106,18 @@ fn payment(source: Option<cbcl_core::threads::ThreadRoot>) {
         )
         .replace(
             "(state",
-            "(lang spindle
-              (semantics \"f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3\" 5000000)
+            "(theory payment (lang spindle
+              (semantics \"f122046d2a46301036975a653950ff8357399def1e6eb7fdb43c9402f179550ade750\" 5000000)
               (predicate pay ((payer symbol) (recipient symbol) (amount integer)))
               (given (may (pay @treasury @bob 50)))
-              (given (forbidden (pay @treasury @bob 51))))
-            (witness (act pay) (lang spindle (may (pay ?sender ?recipient ?amount))))
+              (given (forbidden (pay @treasury @bob 51)))))
+            (witness (act pay) (verify payment (may (pay ?sender ?recipient ?amount))))
             (state",
         );
     let src = if source.is_some() {
         src.replace(
-            "(lang spindle\n",
-            "(threads (registry accreditation)) (lang spindle\n",
+            "(theory payment (lang spindle\n",
+            "(threads (registry accreditation)) (theory payment (lang spindle\n",
         )
     } else {
         src

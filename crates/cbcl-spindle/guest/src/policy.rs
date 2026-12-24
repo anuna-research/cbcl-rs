@@ -242,6 +242,22 @@ pub(super) struct Policy<'a> {
     sig: Signature<'a>,
 }
 
+// One substitution for a constant rule, none for an empty sort. Reserve
+// before expanding so a product never overflows or starts an oversized loop.
+fn reserve(remaining: &mut usize, widths: &[usize]) -> std::result::Result<usize, Verdict> {
+    if widths.contains(&0) {
+        return Ok(0);
+    }
+    let count = widths
+        .iter()
+        .try_fold(1usize, |n, &width| {
+            n.checked_mul(width).filter(|n| *n <= *remaining)
+        })
+        .ok_or(Verdict::Invalid)?;
+    *remaining = remaining.checked_sub(count).ok_or(Verdict::Invalid)?;
+    Ok(count)
+}
+
 impl<'a> Policy<'a> {
     pub fn parse(lang: &'a Request) -> Result<Self> {
         let mut sig = Signature::new();
@@ -405,27 +421,51 @@ impl<'a> Policy<'a> {
                 }
             }
         }
-        let mut instances: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        // Plan the whole grounding before enumerating a single substitution.
+        // Each variable borrows one of three domains, independent of rule count.
+        let values = |sort: Sort| {
+            domain
+                .iter()
+                .filter(|x| sort.accepts(x))
+                .collect::<Vec<_>>()
+        };
+        let symbols = values(Sort::Symbol);
+        let integers = values(Sort::Integer);
+        let any = values(Sort::Any);
+        let mut remaining = MAX_RULES - theory.rule_count();
+        let mut edges = MAX_EDGES;
+        let mut counts = BTreeMap::new();
+        let mut plan = Vec::new();
         for c in &self.rules {
-            // Bound the product before generating any substitution. Each
-            // variable ranges over the same finite typed active domain.
-            let mut choices = Vec::new();
-            let mut size = 1;
-            for (&id, sort) in &c.vars {
-                let values: Vec<_> = domain.iter().filter(|x| sort.accepts(x)).collect();
-                if values.is_empty() {
-                    size = 0;
-                    break;
-                }
-                size *= values.len();
-                if size > MAX_RULES {
-                    return Err(Invalid);
-                }
-                choices.push((id, values));
+            let choices: Vec<_> = c
+                .vars
+                .iter()
+                .map(|(&id, sort)| {
+                    (
+                        id,
+                        match sort {
+                            Sort::Symbol => &symbols,
+                            Sort::Integer => &integers,
+                            Sort::Any => &any,
+                        },
+                    )
+                })
+                .collect();
+            let widths = choices
+                .iter()
+                .map(|(_, values)| values.len())
+                .collect::<Vec<_>>();
+            let size = reserve(&mut remaining, &widths)?;
+            if let Some(label) = c.label {
+                counts.insert(label, size);
             }
-            if size > MAX_RULES - theory.rule_count() {
-                return Err(Invalid);
-            }
+            plan.push((c, choices, size));
+        }
+        for (a, b) in &self.prefer {
+            reserve(&mut edges, &[counts[a], counts[b]])?;
+        }
+        let mut instances: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for (c, choices, size) in plan {
             for mut k in 0..size {
                 let mut substitution = BTreeMap::new();
                 for (var, values) in &choices {
@@ -453,9 +493,6 @@ impl<'a> Policy<'a> {
         }
         for (a, b) in &self.prefer {
             if let (Some(left), Some(right)) = (instances.get(a), instances.get(b)) {
-                if left.len() * right.len() > MAX_EDGES - theory.superiorities().len() {
-                    return Err(Invalid);
-                }
                 for l in left {
                     for r in right {
                         theory.add_superiority(l, r);
@@ -488,5 +525,57 @@ impl<'a> Ground<'a> {
         l.negation = pattern.negative;
         l.mode = pattern.mode.clone();
         l.deontic_normalized()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expansion_limits_are_inclusive_and_checked_before_enumeration() {
+        let mut room = MAX_RULES;
+        assert_eq!(reserve(&mut room, &[usize::MAX, 2, 0]), Ok(0));
+        assert_eq!(reserve(&mut room, &[2, usize::MAX]), Err(Verdict::Invalid));
+        assert_eq!(room, MAX_RULES);
+        assert_eq!(reserve(&mut room, &[16, 16]), Ok(MAX_RULES));
+        assert_eq!(reserve(&mut room, &[]), Err(Verdict::Invalid));
+        assert_eq!(reserve(&mut room, &[0]), Ok(0));
+        let mut room = MAX_EDGES;
+        assert_eq!(reserve(&mut room, &[32, 65]), Err(Verdict::Invalid));
+        assert_eq!(reserve(&mut room, &[32, 64]), Ok(MAX_EDGES));
+    }
+
+    #[test]
+    #[ignore = "requires lake build in lean-cbcl"]
+    fn expansion_plan_matches_lean() {
+        let output = std::process::Command::new("lake")
+            .args(["env", "lean", "--run", "WitnessScopeOracle.lean"])
+            .current_dir(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lean-cbcl"),
+            )
+            .output()
+            .unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            output.status.success(),
+            "{text} {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(text.lines().count(), 5000);
+        for row in text.lines() {
+            let mut fields = row.split_whitespace();
+            let [mut room, x, y, z] =
+                std::array::from_fn(|_| fields.next().unwrap().parse::<usize>().unwrap());
+            let expected = fields.next().unwrap();
+            let ok = [&[x, y][..], &[z], &[]]
+                .into_iter()
+                .all(|widths| reserve(&mut room, widths).is_ok());
+            if ok {
+                assert_eq!(room.to_string(), expected, "{row}");
+            } else {
+                assert_eq!(expected, "invalid", "{row}");
+            }
+        }
     }
 }

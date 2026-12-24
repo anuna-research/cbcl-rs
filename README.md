@@ -211,7 +211,9 @@ The [peer review dialect](crates/cbcl-vc/examples/peer-review.cbcl) checks
 three affiliations against separate sets of institutions and trusted issuers.
 Run `cargo test -p cbcl-vc --test peer_review` to replay signed presentations.
 A dialect can also carry [Spindle rules](docs/reference/witnesses.md#in-band-witness-languages)
-and ask `(lang spindle (may (mint ?sender)))` inside a witness.
+in a named theory. Use `(verify mint-policy (may (mint ?sender)))` to query it.
+Several theories can choose the same interpreter and keep their facts private.
+Both predicates and theories use `(lang …)` to select a pinned Wasm module.
 Each language declaration signs a [Wasm semantics pin and fuel allowance](docs/reference/witnesses.md#pinning-execution).
 CBCL meters validation and verification in separate fresh instances.
 Run `cargo run --locked -p cbcl-spindle --example mint` to compare an accredited
@@ -225,7 +227,7 @@ table and proves its model agrees with the pushdown recogniser on every parsed f
 A [thread declaration](docs/reference/witnesses.md#typed-thread-bindings) such as
 `(threads (registry accreditation))` leaves the registry instance to the
 authenticated `with-threads` root. A witness can read a verified projection
-from that source. Run `cargo test --locked -p cbcl-spindle --test threads`
+from that source at an explicit historical cut. Run `cargo test --locked -p cbcl-spindle --test threads`
 for the [treasury example](crates/cbcl-spindle/examples/thread-treasury.cbcl).
 
 ## Message store

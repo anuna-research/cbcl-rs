@@ -44,11 +44,11 @@ fn guest(body: &str) -> LanguageModule {
 fn policy(header: &str, goal: &str) -> String {
     format!(
         "(define d (cbcl) @a (extend mint (to) (tell to))
-      (protocol (then begin mint)) (lang test {header} (rule))
+      (protocol (then begin mint)) (theory test-policy (lang test {header} (rule)))
       (witness (act mint) {goal}))"
     )
 }
-const GOAL: &str = "(lang test (ok))";
+const GOAL: &str = "(verify test-policy (ok))";
 
 fn install(pin: &str, fuel: i64, goal: &str) -> Dialect {
     let src = policy(&format!(r#"(semantics "{pin}" {fuel})"#), goal);
@@ -60,8 +60,12 @@ fn install(pin: &str, fuel: i64, goal: &str) -> Dialect {
 }
 
 fn check(d: &Dialect, registry: &Registry) -> char {
-    let src = "(signed @a (lang d (mint @b :thread t :caused-by begin :witness ())))";
-    let act = Act::from_message(parse_message(&parse(src).unwrap()).unwrap(), "@a").unwrap();
+    check_with(d, registry, "()")
+}
+
+fn check_with(d: &Dialect, registry: &Registry, rows: &str) -> char {
+    let src = format!("(signed @a (lang d (mint @b :thread t :caused-by begin :witness {rows})))");
+    let act = Act::from_message(parse_message(&parse(&src).unwrap()).unwrap(), "@a").unwrap();
     match admit_with_evidence(
         d,
         &ThreadId("t".into()),
@@ -110,6 +114,40 @@ fn canonical_pin_and_allowance_are_both_signed() {
         );
     }
     assert_eq!(check(&d, &Registry(Some(yes))), 'V');
+}
+
+fn predicate(pin: &str, fuel: i64, goal: &str) -> Result<Dialect, String> {
+    let src = format!(
+        r#"(define d (cbcl) @a (extend mint (to) (tell to))
+          (protocol (then begin mint))
+          (predicate permit (key) (lang test (semantics "{pin}" {fuel})))
+          (witness (act mint) {goal}))"#
+    );
+    parse_and_install_dialect(&parse(&src).unwrap()).map(|r| r.get(1).unwrap().clone())
+}
+
+const PERMIT: &str = "(verify permit sender)";
+const PROOF: &str = "((@a :permit (inline ok)))";
+
+#[test]
+fn a_predicate_needs_its_own_proof_and_the_same_metered_execution() {
+    let yes = guest("i32.const 2");
+    let spin = guest("(loop $spin br $spin) unreachable");
+    assert!(predicate(yes.semantics(), 500, "(verify permit)").is_err());
+    let d = predicate(yes.semantics(), 500, PERMIT).unwrap();
+    let looping = predicate(spin.semantics(), 500, PERMIT).unwrap();
+    let alternative =
+        predicate(yes.semantics(), 500, "(any (verify permit sender) (= 1 1))").unwrap();
+    // Every branch must be well-formed, even if the other branch is true.
+    assert_eq!(check_with(&alternative, &Registry(None), PROOF), 'U');
+    assert_eq!(check_with(&d, &Registry(None), PROOF), 'U');
+    let wrong = Registry(Some(spin));
+    assert_eq!(check_with(&d, &wrong, PROOF), 'U');
+    assert_eq!(check_with(&looping, &wrong, PROOF), 'I');
+    let installed = Registry(Some(yes));
+    assert_eq!(check(&d, &installed), 'I');
+    assert_eq!(check_with(&d, &installed, "((@a :test (inline ok)))"), 'I');
+    assert_eq!(check_with(&d, &installed, PROOF), 'V');
 }
 
 #[test]
@@ -215,8 +253,8 @@ fn expanded_occupancies_reserve_fuel_even_before_evidence_arrives() {
                 (extend submit (to) :from author :to reviewer (tell to))
                 (protocol (then begin submit))
                 (set absent (snapshot "{pin}"))
-                (lang test (semantics "{pin}" {MAX_LANGUAGE_FUEL}) {from} (rule))
-                (witness cast (every r (role reviewer) (lang test (ok ?subject)))))"#
+                (theory test-policy (lang test (semantics "{pin}" {MAX_LANGUAGE_FUEL}) {from} (rule)))
+                (witness cast (every r (role reviewer) (verify test-policy (ok ?subject)))))"#
             );
             let d = parse_and_install_dialect(&parse(&src).unwrap())
                 .unwrap()
@@ -277,13 +315,25 @@ fn live_lean_agrees_on_pins_loops_traps_and_exact_fuel_boundaries() {
             Registry(None),
         ] {
             for fuel in 1..=24 {
-                let d = install(&pin, fuel, GOAL);
-                let actual = if witness::validate_with_profiles(&d, &registry).is_err() {
-                    'X'
-                } else {
-                    check(&d, &registry)
-                };
-                assert_eq!(expected.next(), Some(actual), "{body}, fuel {fuel}");
+                let theory = install(&pin, fuel, GOAL);
+                let predicate = predicate(&pin, fuel, PERMIT).unwrap();
+                for (dialect, evidence) in [
+                    (&theory, "()"),
+                    (&theory, "((@a :test-policy (inline ok)))"),
+                    (&predicate, "()"),
+                    (&predicate, PROOF),
+                ] {
+                    let actual = if witness::validate_with_profiles(dialect, &registry).is_err() {
+                        'X'
+                    } else {
+                        check_with(dialect, &registry, evidence)
+                    };
+                    assert_eq!(
+                        expected.next(),
+                        Some(actual),
+                        "{body}, fuel {fuel}, {evidence}"
+                    );
+                }
             }
         }
     }

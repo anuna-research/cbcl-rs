@@ -33,8 +33,7 @@ pub(super) enum Set<'a> {
 #[derive(Default)]
 pub(super) struct Program<'a> {
     pub sets: BTreeMap<&'a str, Set<'a>>,
-    pub languages: BTreeMap<&'a str, Block<'a>>,
-    predicates: BTreeMap<&'a str, Predicate<'a>>,
+    pub verifiers: BTreeMap<&'a str, Block<'a>>,
     pub rules: BTreeMap<Option<&'a str>, Rule<'a>>,
 }
 
@@ -52,16 +51,7 @@ pub(super) enum Rule<'a> {
     Distinct(Option<&'a str>, Term<'a>),
     Equal(Term<'a>, Term<'a>),
     Member(Term<'a>, &'a str),
-    Verify(Predicate<'a>, Vec<Term<'a>>),
-    Language(Goal<'a>, BTreeMap<&'a str, Term<'a>>),
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct Predicate<'a> {
-    pub name: &'a str,
-    pub parameters: &'a [SExpr],
-    pub profile: &'a str,
-    pub options: &'a [SExpr],
+    Verify(Goal<'a>, BTreeMap<&'a str, Term<'a>>),
 }
 
 // Do not recurse over untrusted programmatically constructed trees before
@@ -103,8 +93,11 @@ impl<'a> Program<'a> {
         }
         let mut program = Self::default();
         let mut scopes = BTreeMap::new();
-        let mut languages = BTreeMap::new();
+        let mut verifiers = BTreeMap::new();
         for declaration in &d.witnesses {
+            if matches!(form(declaration), Ok(("lang", _))) {
+                return Err("name the language block with (theory name (lang ...)) and use (verify name goal)".into());
+            }
             if !syntax::declaration(declaration) {
                 return Err("invalid witness declaration syntax".into());
             }
@@ -137,33 +130,15 @@ impl<'a> Program<'a> {
                         return Err(format!("duplicate set {name}"));
                     }
                 }
-                ("lang", [name, declarations @ ..]) => {
-                    let name = sym(name)?;
-                    if languages.insert(name, declarations).is_some() {
-                        return Err(format!("duplicate witness language {name}"));
-                    }
-                }
-                ("predicate", [name, params, body]) => {
-                    let name = sym(name)?;
-                    let parameters = list(params)?;
-                    if parameters.len() > 32 {
-                        return Err("resource-limit: witness predicate arity".into());
-                    }
-                    let mut names = BTreeSet::new();
-                    for p in parameters {
-                        if !names.insert(sym(p)?) {
-                            return Err("duplicate predicate parameter".into());
-                        }
-                    }
-                    let (profile, options) = form(body)?;
-                    let pred = Predicate {
-                        name,
-                        parameters,
-                        profile,
-                        options,
+                (kind @ ("theory" | "predicate"), [name, rest @ ..]) => {
+                    let name = language::name(name)?;
+                    let (params, body) = match (kind, rest) {
+                        ("theory", [body]) => (None, body),
+                        ("predicate", [params, body]) => (Some(params), body),
+                        _ => return Err("expected a named theory or predicate".into()),
                     };
-                    if program.predicates.insert(name, pred).is_some() {
-                        return Err(format!("duplicate predicate {name}"));
+                    if verifiers.insert(name, (params, body)).is_some() {
+                        return Err(format!("duplicate verifier {name}"));
                     }
                 }
                 ("witness", [target, expression]) => {
@@ -190,9 +165,9 @@ impl<'a> Program<'a> {
         }
         // Set references can point forward. Check every shared binding,
         // including those in an unselected or unsupported language.
-        for (name, declarations) in languages {
-            let block = Block::parse(declarations, d, &program.sets)?;
-            program.languages.insert(name, block);
+        for (name, (params, body)) in verifiers {
+            let block = Block::parse(params, body, d, &program.sets)?;
+            program.verifiers.insert(name, block);
         }
         for (scope, expr) in scopes {
             let target = if scope.is_some() {
@@ -246,32 +221,32 @@ impl<'a> Program<'a> {
                 }
                 Ok(Rule::Member(term(d, x, scope, bindings)?, set))
             }
-            ("lang", [name, goal]) => {
-                let name = sym(name)?;
-                let block = self
-                    .languages
-                    .get(name)
-                    .ok_or_else(|| format!("undeclared witness language {name}"))?;
-                block.check_scope(scope)?;
-                let mut slots = BTreeMap::new();
-                collect_inputs(goal, scope, bindings.len() - 1, &mut slots)?;
-                Ok(Rule::Language(Goal { name, goal, scope }, slots))
-            }
             ("verify", [name, args @ ..]) => {
                 let name = sym(name)?;
-                let p = self
-                    .predicates
+                let block = self
+                    .verifiers
                     .get(name)
-                    .ok_or_else(|| format!("unknown predicate {name}"))?;
-                if p.parameters.len() != args.len() {
-                    return Err(format!("wrong arity for {name}"));
-                }
-                Ok(Rule::Verify(
-                    *p,
-                    args.iter()
-                        .map(|x| term(d, x, scope, bindings))
-                        .collect::<Result<_>>()?,
-                ))
+                    .ok_or_else(|| format!("undeclared verifier {name}"))?;
+                block.check_scope(scope)?;
+                let mut slots = BTreeMap::new();
+                let goal = if let Some(params) = block.parameters {
+                    let names = list(params)?;
+                    if args.len() != names.len() {
+                        return Err(format!("wrong arity for {name}"));
+                    }
+                    for (formal, actual) in names.iter().zip(args) {
+                        slots.insert(sym(formal)?, term(d, actual, scope, bindings)?);
+                    }
+                    params
+                } else {
+                    let [goal] = args else {
+                        return Err(format!("expected one proposition for theory {name}"));
+                    };
+                    form(goal)?;
+                    collect_inputs(goal, scope, bindings.len() - 1, &mut slots)?;
+                    goal
+                };
+                Ok(Rule::Verify(Goal { name, goal, scope }, slots))
             }
             _ => Err("invalid witness expression".into()),
         }
@@ -302,7 +277,7 @@ impl Rule<'_> {
                 .iter()
                 .try_for_each(|r| r.validate_languages(profiles, program, fuel, result)),
             Self::Every(_, rule) => rule.validate_languages(profiles, program, fuel, result),
-            Self::Language(goal, _) => {
+            Self::Verify(goal, _) => {
                 let language = goal.language(program);
                 *fuel = fuel
                     .checked_sub(language.fuel)

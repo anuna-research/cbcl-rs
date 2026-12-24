@@ -146,6 +146,7 @@ jobs:
         run: |
           scripts/check-spindle-bridge.sh
           cargo test -p cbcl-spindle --locked -- --include-ignored
+          cargo test -p cbcl-spindle-guest --locked --lib expansion_plan_matches_lean -- --ignored
 
       - name: Compare quorum votes, certificates and balances with the Lean composition
         run: cargo test -p cbcl-parser --test quorum_runtime --locked witness_quorum -- --include-ignored

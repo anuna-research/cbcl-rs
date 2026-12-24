@@ -410,5 +410,6 @@ import LeanCbcl.Threads
 import LeanCbcl.WitnessState
 import LeanCbcl.WitnessFrom
 import LeanCbcl.WitnessBudget
+import LeanCbcl.WitnessScope
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessSyntaxTests

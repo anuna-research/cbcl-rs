@@ -1,15 +1,20 @@
-# Wasm crate, package version, rustc -C metadata from the original v1 build.
+# Wasm crate, package version, pinned rustc -C metadata.
 arrayvec 0.7.9 2c1eeb48c0a21d58
+base64 0.22.1 936ef0f306407e4e
 block_buffer 0.10.4 6ff92d750c762aae
 bs58 0.5.1 7851159d923d0d66
 cbcl_core 0.3.1 a6314c706f59f18d
 cbcl_spindle_guest 0.3.1 e97f18e36b856d02
+cbcl_vc_guest 0.3.1 44e2b8be4019b12a
 cfg_if 1.0.4 febadb73fba7d06e
 chrono 0.4.45 0b94c919873eb554
 cobs 0.3.0 e6f6aef1f62a1e02
 crypto_common 0.1.7 39cbbe41e782b46f
+curve25519_dalek 4.1.3 5a7c6e5895d07b44
 derive_more 1.0.0 ee4ffc2fb9eafe44
 digest 0.10.7 d2f9cd8909c81c1e
+ed25519 2.2.3 828699394c271f4b
+ed25519_dalek 2.1.1 367886728597f0db
 equivalent 1.0.2 01b7e1a5ac156dc4
 fixedbitset 0.5.9 947ae569697d6b6e
 foldhash 0.1.5 91cf4ae26ef6ac7d
@@ -27,14 +32,17 @@ once_cell 1.21.4 de6531802c5cb6cf
 postcard 1.1.3 8a7806f40738575e
 regex_automata 0.4.14 df23aca4f74f8305
 regex_syntax 0.8.11 a71220e8f2939bb8
+route 0.3.1 dac9a87db1d64121
 rust_decimal 1.43.0 83d9e89d8549a787
 rustc_hash 2.1.5 76fa37918f9d1762
 serde 1.0.228 e90865438e5eca51
 serde_core 1.0.228 a5d51c1e361f3c72
 serde_json 1.0.149 21518a8f3f16ebd1
 sha2 0.10.9 76d0a65c0b5ed5a3
+signature 2.2.0 72c7a7b9b20e6b6a
 smallvec 1.16.7 d046bdfecfe029c5
 spindle_core 0.6.0 e450a7ef10e34afb
+subtle 2.6.1 c94a983e258b6642
 thiserror 2.0.18 f2bafcd89e967e8f
 typenum 1.19.0 06e2c0ea19757836
 unicode_ident 1.0.24 7ade06185fa4003e
@@ -42,4 +50,5 @@ unsigned_varint 0.8.0 0021734daa65da5e
 wasm_bindgen 0.2.114 5d11cf5404b75ec4
 wasm_bindgen_shared 0.2.114 7b46d03df15ebcbb
 witness_fixture 0.3.1 d6cf31a343996b7f
+zeroize 1.8.2 0edadbca76d94df0
 zmij 1.0.21 e7b29bc3a990dcb6

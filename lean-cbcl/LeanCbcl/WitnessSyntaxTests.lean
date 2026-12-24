@@ -35,15 +35,20 @@ private def env : List Dialect :=
 #guard !check env (some .declaration) "(set s (snapshot \"pin\") a)"
 #guard !check env (some .declaration) "(witness cast (= (key x y) 1))"
 #guard check env (some .declaration) "(witness cast (every p (role r) (= (key p) @a)))"
-#guard check env (some .declaration) "(predicate p (a b) (proof-v1 (options \"λ\")))"
-#guard !check env (some .declaration) "(predicate p (a 1) (proof-v1))"
+#guard check env (some .declaration) "(predicate p (a b) (lang proof-v1 (options \"λ\")))"
+#guard !check env (some .declaration) "(predicate p (a 1) (lang proof-v1 (v)))"
 #guard !check env (some .declaration) "(predicate p (a) ())"
 #guard check env (some .declaration) "(witness (act ship) (verify delivery (content :id)))"
 
-#guard check env (some .declaration) "(lang spindle (predicate p ((arg symbol))) (given (p @a)))"
-#guard check env (some .obligation) "(lang spindle (may (mint ?sender)))"
+#guard check env (some .declaration) "(theory mint-policy (lang spindle (predicate p ((arg symbol))) (given (p @a))))"
+#guard check env (some .obligation) "(verify mint-policy (may (mint ?sender)))"
 #guard !check env (some .obligation) "(lang spindle (q) (another))"
 #guard !check env (some .declaration) "(lang spindle ())"
-#guard check env (some .declaration) "(witness (act ship) (all (= 1 1) (lang spindle (q ?sender))))"
+#guard check env (some .declaration) "(witness (act ship) (all (= 1 1) (verify mint-policy (q ?sender))))"
+
+#guard !check env (some .declaration) "(lang spindle (given (p @a)))"
+#guard !check env (some .obligation) "(lang spindle (may (mint ?sender)))"
+#guard !check env (some .declaration) "(predicate p (a) (native))"
+#guard !check env (some .declaration) "(theory p (given x))"
 
 end CBCL.WitnessSyntax.Tests

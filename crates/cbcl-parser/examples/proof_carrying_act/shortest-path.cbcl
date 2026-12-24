@@ -6,7 +6,9 @@
     (require :program symbol)
     (require :input list)
     (require :output integer))
-  (predicate computation (program input output) (route-certificate-v1))
+  (predicate computation (program input output)
+    (lang route-certificate-v1
+      (semantics "f12205cf10b2d9010bdc75f1dc1ec92dcd1568dea75c32c8980f3f5edeadd3f30734d" 5000000)))
   (witness (act publish-result)
     (verify computation
       (content :program)

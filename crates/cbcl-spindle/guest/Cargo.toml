@@ -13,6 +13,11 @@ crate-type = ["cdylib", "rlib"]
 name = "witness_fixture"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "route"
+path = "../../cbcl-parser/examples/proof_carrying_act/guest.rs"
+crate-type = ["cdylib"]
+
 [dependencies]
 cbcl-core = { workspace = true, features = ["witness-abi"] }
 spindle-core = { git = "https://git.anuna.io/anuna-research/spindle-rust.git", rev = "76d1f6cb16e4fda94f7f5319173ab4735d819589" }

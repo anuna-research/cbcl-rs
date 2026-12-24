@@ -12,8 +12,8 @@ cargo test --locked -p cbcl-spindle
 
 ## Rebuilding the guest
 
-Install the pinned Rust toolchain, then compare both the Spindle module and
-the independent test guest against the tracked files.
+Install the pinned Rust toolchain to reproduce the Spindle, researcher,
+route certificate and test modules.
 
 ```sh
 rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknown
@@ -22,12 +22,12 @@ scripts/build-witness-modules.sh --check
 
 The checked-in module is the replay artifact. The [build script](../../scripts/build-witness-modules.sh)
 builds the [guest](guest/src/lib.rs) from source in a fresh directory,
-remaps source paths and compares both packed modules byte for byte.
+remaps source paths and compares all four packed modules byte for byte.
 
 Cargo can give a Wasm crate different `-C metadata` values when its build
 scripts or procedural macros target different hosts. That changes generated
 code even with the same toolchain and `Cargo.lock`. The [compiler wrapper](../../tools/witness-pack/guest-rustc.sh)
-applies the [original v1 metadata values](../../tools/witness-pack/guest-metadata.txt)
+applies the [pinned metadata values](../../tools/witness-pack/guest-metadata.txt)
 only to Wasm target crates. Host tools keep Cargo's defaults. The build
 fails if a guest crate and version have no unique entry.
 
@@ -40,7 +40,7 @@ Verify the result on both macOS arm64 and Linux x86-64 before publishing.
 
 The [packer](../../tools/witness-pack/src/main.rs) strips unused JavaScript
 exports, replaces the linked JavaScript throw hook with a trap, and traps
-floating-point arithmetic outside the supported Spindle fragment.
+floating-point arithmetic outside the supported witness profile.
 The runtime independently checks the resulting module.
 
 To publish a new guest, run the script without `--check`, update the example

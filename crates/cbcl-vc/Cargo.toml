@@ -3,17 +3,16 @@ name = "cbcl-vc"
 description = "Offline W3C VC JOSE researcher profile for CBCL witnesses"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.83"
 license.workspace = true
 repository.workspace = true
+publish = false
 
 [dependencies]
-cbcl-core.workspace = true
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-ed25519-dalek = "=2.1.1"
-base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["std"] }
+cbcl-core = { workspace = true, features = ["witness-runtime"] }
 
 [dev-dependencies]
 cbcl-parser.workspace = true
+serde_json = "1"
+ed25519-dalek = "=2.1.1"
+base64 = "0.22"

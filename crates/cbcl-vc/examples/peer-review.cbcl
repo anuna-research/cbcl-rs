@@ -9,8 +9,9 @@
   (set universities "Sydney" "Melbourne" "ANU")
   (set accreditation-authorities "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
   (predicate researcher (key organisation)
-    (w3c-researcher-jwt-v1
-      (issuers accreditation-authorities)
+    (lang w3c-researcher-jwt-v1
+      (semantics "f122098d0d64c154c1cb857dc977593c6d44145f1cbcfaab5622230ae056d007811aa" 20000000)
+      (from accreditation-authorities issuers)
       (at "2026-07-01T00:00:00Z")))
 
   (witness cast

@@ -35,6 +35,21 @@ pub fn run(req: Request) -> Verdict {
         }
     };
     Verdict::check(match req.name.as_str() {
+        "fixture" => {
+            call.bindings.get("key").is_some_and(|x| x.is_symbol("@a"))
+                && call.evidence == Some(SExpr::Atom(Atom::Str(call.statement)))
+        }
+        "permit-v1" => {
+            let Some(SExpr::Atom(Atom::Num(amount))) = call.bindings.get("amount") else {
+                return Verdict::Invalid;
+            };
+            call.subject == "@treasury"
+                && call.evidence
+                    == Some(SExpr::List(vec![
+                        SExpr::Atom(Atom::Str(call.statement)),
+                        SExpr::Atom(Atom::Num(*amount)),
+                    ]))
+        }
         "difference" => {
             sender("@alice") && call.inputs.len() == 2 && contains("left") && !contains("right")
         }

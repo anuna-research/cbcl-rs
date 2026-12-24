@@ -195,7 +195,7 @@ impl Run<'_> {
                 }
                 _ => Invalid,
             },
-            Rule::Language(goal, slots) => {
+            Rule::Verify(goal, slots) => {
                 let language = goal.language(self.ctx.program);
                 self.fuel = self.fuel.checked_sub(language.fuel).ok_or(Invalid)?;
                 self.spend(256 + slots.len() + language.input_names().len())?;
@@ -206,13 +206,20 @@ impl Run<'_> {
                 else {
                     return Ok(Invalid);
                 };
-                // Missing or invalid inputs affect only this leaf. A sibling
-                // of an `any` may still independently satisfy the witness.
+                let subject = self.vars.last().expect("sender always bound");
+                // Evidence follows the local declaration, never the interpreter.
+                let attachment = self
+                    .rows
+                    .get(subject)
+                    .and_then(|row| row.get(goal.name))
+                    .copied();
+                if language.needs_evidence && attachment.is_none() {
+                    return Ok(Invalid);
+                }
                 let inputs = match language.resolve(self.ctx) {
                     Ok(inputs) => inputs,
                     Err(verdict) => return Ok(verdict),
                 };
-                let subject = self.vars.last().expect("sender always bound");
                 language.execute(
                     self.ctx.profiles,
                     Some(&LanguageCheck {
@@ -220,49 +227,10 @@ impl Run<'_> {
                         bindings,
                         subject,
                         statement: self.ctx.challenge,
-                        attachment: self
-                            .rows
-                            .get(subject)
-                            .and_then(|row| row.get(language.name))
-                            .copied(),
+                        attachment,
                         objects: self.ctx.objects,
                     }),
                 )
-            }
-            Rule::Verify(predicate, args) => {
-                self.spend(64 + args.len())?;
-                let Some(arguments) = args
-                    .iter()
-                    .map(|t| self.term(t))
-                    .collect::<Option<Vec<_>>>()
-                else {
-                    return Ok(Invalid);
-                };
-                let subject = self.vars.last().expect("sender always bound");
-                let Some(data) = self
-                    .rows
-                    .get(subject)
-                    .and_then(|row| row.get(predicate.name).or_else(|| row.get("evidence")))
-                else {
-                    return Ok(Invalid);
-                };
-                let evidence = match self.ctx.objects.resolve(data) {
-                    Ok(e) => e,
-                    Err(v) => return Ok(v),
-                };
-                self.ctx.profiles.verify(&Check {
-                    profile: predicate.profile,
-                    options: predicate.options,
-                    predicate: predicate.name,
-                    parameters: predicate.parameters,
-                    arguments: &arguments,
-                    subject,
-                    statement: self.ctx.challenge,
-                    threads: crate::threads::BoundThreads::new(self.ctx.cast, self.ctx.objects),
-                    evidence,
-                    sets: &self.ctx.program.sets,
-                    objects: self.ctx.objects,
-                })
             }
         })
     }

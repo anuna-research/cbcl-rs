@@ -155,14 +155,16 @@ fn signed_literal_cut_and_static_language_checks() {
     t.provide_snapshot(&pin, cut).unwrap();
     assert_eq!(t.step().unwrap().state, Accepted);
     for bad in [
-        "(thread undeclared issuers (content :cut))",
-        "(thread registry issuers (content :thread))",
-        "(thread registry issuers (content :witness))",
-        "(thread registry issuers \"bad\")",
+        "(thread undeclared issuers (at (content :cut)))",
+        "(thread registry issuers (at (content :thread)))",
+        "(thread registry issuers (at (content :witness)))",
+        "(thread registry issuers (at \"bad\"))",
         "(thread registry issuers)",
+        "(thread registry issuers (content :cut))",
+        "(thread registry issuers (latest))",
     ] {
         let invalid =
-            parse(&CONSUMER.replace("(thread registry issuers (content :cut))", bad)).unwrap();
+            parse(&CONSUMER.replace("(thread registry issuers (at (content :cut)))", bad)).unwrap();
         assert!(parse_and_install_dialect(&invalid).is_err(), "{bad}");
     }
 }
@@ -223,18 +225,18 @@ fn binding_cases(mut compare: impl FnMut(&str, char, usize)) {
     let r = registry(&d, "season");
     let pin = r.thread_snapshot("issuers").unwrap().pin().to_string();
     let absent = cbcl_core::multihash::encode(&[0; 32]);
-    let fixed = format!("(thread registry issuers \"{pin}\")");
+    let fixed = format!("(thread registry issuers (at \"{pin}\"))");
     let sources = [
         "people",
         "empty",
         "historical",
         &fixed,
-        "(thread registry issuers (content :cut))",
-        "(thread registry other (content :cut))",
+        "(thread registry issuers (at (content :cut)))",
+        "(thread registry other (at (content :cut)))",
         "unavailable",
-        "(thread registry issuers (content :amount))",
+        "(thread registry issuers (at (content :amount)))",
     ];
-    let (header, _) = CONSUMER.split_once("(lang spindle").unwrap();
+    let (header, _) = CONSUMER.split_once("(theory mint-policy").unwrap();
     for left in sources {
         for right in sources {
             for reverse in [false, true] {
@@ -247,10 +249,10 @@ fn binding_cases(mut compare: impl FnMut(&str, char, usize)) {
                 }
                 for deliver in [false, true] {
                     for goal in ["GOAL", "(any (= 1 1) GOAL)", "(all (= 1 2) GOAL)"] {
-                        let obligation = goal.replace("GOAL", "(lang difference (allows ?sender))");
+                        let obligation = goal.replace("GOAL", "(verify eligible (allows ?sender))");
                         let policy = format!(
                             r#"{header}
-                            (lang difference (semantics "f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1" 5000000) {} (exclude right) {})
+                            (theory eligible (lang difference (semantics "f122086b5aec2f966fd0a3d233a46c69ef166e50b9f96bb901570bcbd7204af9b9e2f" 5000000) {} (exclude right) {}))
                             (set people @alice) (set empty)
                             (set historical (snapshot "{pin}"))
                             (set unavailable (snapshot "{absent}"))

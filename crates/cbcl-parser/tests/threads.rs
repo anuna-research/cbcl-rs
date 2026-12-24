@@ -11,7 +11,7 @@ use cbcl_core::{
     sexpr::SExpr,
     state::{wire_address, Act},
     store::{ContentHash, ThreadId},
-    witness::{self, Check, Evidence, Profiles, Scope, Verdict},
+    witness::{self, Evidence, Scope, Verdict},
 };
 use cbcl_parser::{
     parse, parse_and_install_dialect, parse_message,
@@ -222,30 +222,25 @@ fn imported_witness_is_replayed_even_if_not_yet_checked_at_source() {
 
 #[test]
 fn verifier_sees_only_declared_aliases() {
-    struct Reader;
-    impl Profiles for Reader {
-        fn verify(&self, req: &Check<'_>) -> Verdict {
-            assert_eq!(req.threads.address("other"), Err(Verdict::Invalid));
-            match req.threads.root("law") {
-                Err(v) => v,
-                Ok(source) => Verdict::check(source.cast().singleton["authority"].0 == "@a"),
-            }
-        }
-    }
+    use cbcl_core::threads::BoundThreads;
     let law = install("law", "");
     let source = monitor(&law, "");
-    let d = install(
-        "consumer",
-        "(threads (law law)) (predicate ok () (reader)) (witness cast (verify ok))",
-    );
-    let r = msg(&format!(
-        "(with-threads ((law {})) {})",
-        source.root().0,
-        bare(&d, "r", ":witness ((@a :evidence (inline ())))")
-    ));
-    let mut t = AdmissionMonitor::with_profiles(d, endpoint(), r, Gate, Reader).unwrap();
+    let d = install("consumer", "(threads (law law))");
+    let mut t = monitor(&d, &format!("(law {})", source.root().0));
+    let sealed = t.thread_root().unwrap();
+    let mut db = Evidence::default();
+    db.trust_thread_dialect(&law).unwrap();
+    let names = BoundThreads::new(sealed.cast(), &db);
+    assert_eq!(names.address("other"), Err(Verdict::Invalid));
+    assert!(matches!(names.root("law"), Err(Verdict::Unknown)));
     t.trust_thread_dialect(&law).unwrap();
     assert_eq!(t.step().unwrap().state, Pending);
+    db.insert_thread(source.thread_root().unwrap()).unwrap();
+    let names = BoundThreads::new(sealed.cast(), &db);
+    assert_eq!(
+        names.root("law").unwrap().cast().singleton["authority"].0,
+        "@a"
+    );
     t.provide_thread(source.thread_root().unwrap()).unwrap();
     assert_eq!(t.step().unwrap().state, Accepted);
 }

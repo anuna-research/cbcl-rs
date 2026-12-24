@@ -4,7 +4,7 @@ use cbcl_core::{
     dialect::Dialect,
     state::Act,
     store::ThreadId,
-    witness::{self, Evidence, NoProfiles, Profiles, Verdict},
+    witness::{self, Evidence, NoProfiles, Profiles},
 };
 use cbcl_parser::{
     parse, parse_and_install_dialect, parse_message,
@@ -28,8 +28,8 @@ fn theory(forms: &str, goal: &str) -> Dialect {
         "(define treasury (cbcl) @council
         (extend mint (to amount) (tell to :amount amount))
         (protocol (then begin mint))
-        (lang spindle (semantics \"f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3\" 5000000) {forms})
-        (witness (act mint) (lang spindle {goal})))"
+        (theory mint-policy (lang spindle (semantics \"f122046d2a46301036975a653950ff8357399def1e6eb7fdb43c9402f179550ade750\" 5000000) {forms}))
+        (witness (act mint) (verify mint-policy {goal})))"
     ))
 }
 fn act(s: &str, key: &str) -> Act {
@@ -96,13 +96,13 @@ fn typed_slots_are_values_and_cannot_add_rules() {
         ":amount 9 :witness ()",
         ":recipient @bob :amount \"9\" :witness ()",
         ":recipient @bob :amount (given (may (pay @alice @bob 9))) :witness ()",
-        ":recipient @bob :amount 9 :witness ((@alice :spindle (inline (given yes))))",
+        ":recipient @bob :amount 9 :witness ((@alice :mint-policy (inline (given yes))))",
     ] {
         assert_ne!(trial(fields), Accepted, "{fields}");
     }
     let forged = mint(
         "@mallory",
-        ":amount 9 :witness ((@mallory :spindle (inline (given (accredited @mallory)))))",
+        ":amount 9 :witness ((@mallory :mint-policy (inline (given (accredited @mallory)))))",
     );
     assert!(matches!(
         check(
@@ -139,8 +139,8 @@ fn invalid_programs_are_rejected_even_in_unused_branches() {
     ] {
         let d = install(&format!(
             "(define treasury (cbcl) @council (extend mint (to) (tell to))
-           (protocol (then begin mint)) (set data @alice) (lang spindle (semantics \"f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3\" 5000000) {bad})
-           (witness (act mint) (any (= 1 1) (lang spindle (accredited ?sender)))))"
+           (protocol (then begin mint)) (set data @alice) (theory mint-policy (lang spindle (semantics \"f122046d2a46301036975a653950ff8357399def1e6eb7fdb43c9402f179550ade750\" 5000000) {bad}))
+           (witness (act mint) (any (= 1 1) (verify mint-policy (accredited ?sender)))))"
         ));
         assert!(
             witness::validate_with_profiles(&d, &Spindle::new()).is_err(),
@@ -151,13 +151,13 @@ fn invalid_programs_are_rejected_even_in_unused_branches() {
     for bad in [
         "(lang spindle)",
         "(lang spindle (given x)) (lang spindle (given y))",
-        "(lang spindle 1)",
+        "(verify mint-policy 1)",
         "(lang other (given y))",
     ] {
         let text = format!(
             "(define treasury (cbcl) @council (extend mint (to) (tell to))
              (protocol (then begin mint)) {bad}
-             (witness (act mint) (lang spindle (may (mint ?sender)))))"
+             (witness (act mint) (verify mint-policy (may (mint ?sender)))))"
         );
         assert!(
             parse_and_install_dialect(&parse(&text).unwrap()).is_err(),
@@ -187,11 +187,11 @@ fn language_composition_and_terminal_conflict() {
         let src = TREASURY
             .replace(
                 "(witness (act mint)",
-                "(lang other (semantics \"f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3\" 5000000) (given ready)) (witness (act mint)",
+                "(theory alternative (lang other (semantics \"f122046d2a46301036975a653950ff8357399def1e6eb7fdb43c9402f179550ade750\" 5000000) (given ready))) (witness (act mint)",
             )
             .replace(
-                "(lang spindle (may (mint ?sender)))",
-                &format!("({op} (lang other (ready)) (lang spindle (may (mint ?sender))))"),
+                "(verify mint-policy (may (mint ?sender)))",
+                &format!("({op} (verify alternative (ready)) (verify mint-policy (may (mint ?sender))))"),
             );
         assert_eq!(result(&install(&src), "@alice"), Pending);
     }
@@ -244,8 +244,8 @@ fn pinned_suspensions_must_arrive_before_a_decision() {
     let mixed = install(&format!(
         "(define treasury (cbcl) @council (extend mint (to) (tell to))
          (protocol (then begin mint)) (set malformed 7) (set frozen (snapshot \"{first}\"))
-         (lang spindle (semantics \"f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3\" 5000000) (predicate mint ((who symbol))) (from malformed mint) (from frozen suspended))
-         (witness (act mint) (lang spindle (mint ?sender))))"
+         (theory mint-policy (lang spindle (semantics \"f122046d2a46301036975a653950ff8357399def1e6eb7fdb43c9402f179550ade750\" 5000000) (predicate mint ((who symbol))) (from malformed mint) (from frozen suspended)))
+         (witness (act mint) (verify mint-policy (mint ?sender))))"
     ));
     assert_eq!(eval(&mixed, &db), Pending);
     assert_eq!(eval(&before, &db), Pending);
@@ -260,17 +260,11 @@ fn pinned_suspensions_must_arrive_before_a_decision() {
 }
 
 #[test]
-fn unknown_language_does_not_call_legacy_profiles() {
-    struct Legacy;
-    impl Profiles for Legacy {
-        fn verify(&self, _: &witness::Check<'_>) -> Verdict {
-            Verdict::Valid
-        }
-    }
+fn unknown_adapter_cannot_run_by_theory_name_or_pin_alone() {
     let d = install(&TREASURY.replace("lang spindle", "lang arbitrary"));
     let a = mint("@alice", ":amount 9 :witness ()");
     assert_eq!(
-        check(&d, &a, &Evidence::default(), &Spindle(Legacy)),
+        check(&d, &a, &Evidence::default(), &Spindle::new()),
         Pending
     );
 }
@@ -350,10 +344,10 @@ fn scoped_cast_and_two_language_dispatch() {
             (roles (author (* reviewer)))
             (extend submit (to) :from author :to reviewer (tell to))
             (protocol (then begin submit))
-            (lang spindle (semantics \"f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3\" 5000000) (given (eligible @b)) (given (eligible @c)))
-            (lang council (semantics \"f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1\" 5000000) (authority @a))
-            (witness cast (all (lang council (authorised ?sender))
-              (every r (role reviewer) (lang spindle (eligible ?subject))))))",
+            (theory reviewers (lang spindle (semantics \"f122046d2a46301036975a653950ff8357399def1e6eb7fdb43c9402f179550ade750\" 5000000) (given (eligible @b)) (given (eligible @c))))
+            (theory approval (lang council (semantics \"f122086b5aec2f966fd0a3d233a46c69ef166e50b9f96bb901570bcbd7204af9b9e2f\" 5000000) (authority @a)))
+            (witness cast (all (verify approval (authorised ?sender))
+              (every r (role reviewer) (verify reviewers (eligible ?subject))))))",
         );
         let root = parse_message(
             &parse(&format!(
@@ -453,8 +447,8 @@ fn typed_cases(mut compare: impl FnMut(&str, char)) {
                         (extend mint (to amount) (tell to :amount amount))
                         (protocol (then begin mint))
                         (set data (snapshot "{pin}"))
-                        (lang spindle (semantics "f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3" 5000000) (predicate eligible ((who {sort}))) (from data eligible) {rule})
-                        (witness (act mint) (lang spindle (approved ?sender))))"#
+                        (theory mint-policy (lang spindle (semantics "f122046d2a46301036975a653950ff8357399def1e6eb7fdb43c9402f179550ade750" 5000000) (predicate eligible ((who {sort}))) (from data eligible) {rule}))
+                        (witness (act mint) (verify mint-policy (approved ?sender))))"#
                     ));
                     for (present, db) in [(false, &Evidence::default()), (true, &supplied)] {
                         let result = match check(&d, &candidate, db, &Spindle::new()) {
@@ -518,6 +512,62 @@ fn unpinned_language_cannot_be_installed() {
     let src = "(define treasury (cbcl) @council
         (extend mint (to amount) (tell to :amount amount))
         (protocol (then begin mint))
-        (lang spindle (given ok)) (witness (act mint) (lang spindle (ok))))";
+        (theory mint-policy (lang spindle (given ok))) (witness (act mint) (verify mint-policy (ok))))";
     assert!(parse_and_install_dialect(&parse(src).unwrap()).is_err());
+}
+
+#[test]
+fn two_theories_share_one_interpreter_and_keep_their_inputs_local() {
+    let pin = cbcl_spindle::module().semantics();
+    let source = format!(
+        r#"(define treasury (cbcl) @council
+        (extend mint (to amount) (tell to :amount amount))
+        (protocol (then begin mint))
+        (set alice @alice)
+        (set bob @bob)
+        (theory retail
+          (lang spindle (semantics "{pin}" 5000000)
+            (from alice eligible)
+            (normally permit (eligible ?h) (may (mint ?h)))))
+        (theory wholesale
+          (lang spindle (semantics "{pin}" 5000000)
+            (from bob eligible)
+            (normally permit (eligible ?h) (may (mint ?h)))))
+        (witness (act mint) (verify retail (may (mint ?sender)))))"#
+    );
+    let retail = install(&source);
+    let wholesale = install(&source.replace("verify retail", "verify wholesale"));
+    assert_ne!(dialect_hash(&retail), dialect_hash(&wholesale));
+    for (selected, other, who) in [
+        (&retail, &wholesale, "@alice"),
+        (&wholesale, &retail, "@bob"),
+    ] {
+        assert_eq!(result(selected, who), Accepted);
+        assert_ne!(result(other, who), Accepted);
+        assert_eq!(result(selected, who), Accepted);
+    }
+    let both = install(&source.replace(
+        "(verify retail (may (mint ?sender)))",
+        "(all (verify retail (may (mint ?sender))) (verify wholesale (may (mint ?sender))))",
+    ));
+    assert_ne!(result(&both, "@alice"), Accepted);
+    assert_ne!(result(&both, "@bob"), Accepted);
+    for bad in [
+        source.replace("theory wholesale", "theory retail"),
+        source.replace("theory wholesale", "predicate retail (x)"),
+        source.replace("verify retail", "verify spindle"),
+        source.replace("verify retail", "lang spindle"),
+        source.replace("verify retail (may (mint ?sender))", "verify retail sender"),
+        source.replace(
+            "verify retail (may (mint ?sender))",
+            "verify retail (q) (q)",
+        ),
+        source.replace("verify retail (may (mint ?sender))", "verify retail"),
+        source.replace("theory retail", "theory ?sender"),
+    ] {
+        assert!(
+            parse_and_install_dialect(&parse(&bad).unwrap()).is_err(),
+            "{bad}"
+        );
+    }
 }

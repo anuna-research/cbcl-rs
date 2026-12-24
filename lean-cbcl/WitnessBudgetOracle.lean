@@ -1,4 +1,4 @@
-import LeanCbcl.WitnessBudget
+import LeanCbcl.WitnessScope
 
 /-! Golden charges for the small Wasmi v1 ABI probes in metered.rs.
 The charges are fixtures. Their implementation by the VM is tested,
@@ -26,6 +26,11 @@ def main : IO Unit := do
         let h : Header := ⟨"module",i+1⟩
         let checked := validate h installed (countdown valid) (validation-1)
         let step := if cost == 0 then fun n => Sum.inr n else countdown answer
-        let answer := select h installed step (cost-1)
-        out := out.push (if checked == violation then 'X' else mark answer)
+        for predicate in [false, true] do
+          let binding : Witness.Scoped.Binding Nat := ⟨"test", h, predicate, cost-1⟩
+          let name := if predicate then "permit" else "test-policy"
+          for attached in [false, true] do
+            let verdict := Witness.Scoped.verify (fun n => if n == name then some binding else none)
+              name (fun a => if a == "test" then installed else none) step attached
+            out := out.push (if checked == violation then 'X' else mark verdict)
   IO.println out

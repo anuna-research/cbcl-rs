@@ -18,15 +18,18 @@ enum Source<'a> {
     },
 }
 
-/// Compile once per language, independently of the number of goals.
+/// Compile once per named verifier, independently of the number of goals.
 pub(super) struct Block<'a> {
+    adapter: &'a str,
+    /// Predicates bind explicit arguments. Theories bind slots in the query.
+    pub parameters: Option<&'a SExpr>,
     semantics: &'a str,
     fuel: u64,
     declarations: Vec<&'a SExpr>,
     sources: BTreeMap<&'a str, Source<'a>>,
 }
 
-fn name(x: &SExpr) -> Result<&str, String> {
+pub(super) fn name(x: &SExpr) -> Result<&str, String> {
     let s = sym(x)?;
     if s.is_empty() || s.starts_with('?') || s.len() > 256 {
         return Err("expected a non-variable binding name of at most 256 bytes".into());
@@ -36,10 +39,26 @@ fn name(x: &SExpr) -> Result<&str, String> {
 
 impl<'a> Block<'a> {
     pub fn parse(
-        forms: &'a [SExpr],
+        parameters: Option<&'a SExpr>,
+        body: &'a SExpr,
         d: &Dialect,
         sets: &BTreeMap<&str, Set<'_>>,
     ) -> Result<Self, String> {
+        if let Some(params) = parameters {
+            let params = list(params)?;
+            if params.len() > 32 {
+                return Err("resource-limit: witness predicate arity".into());
+            }
+            let mut names = BTreeSet::new();
+            for param in params {
+                if !names.insert(name(param)?) {
+                    return Err("duplicate predicate parameter".into());
+                }
+            }
+        }
+        let ("lang", [adapter, forms @ ..]) = form(body)? else {
+            return Err("expected (lang adapter (semantics digest fuel) ...)".into());
+        };
         let (header, forms) = forms.split_first().ok_or("missing language semantics")?;
         let ("semantics", [SExpr::Atom(Atom::Str(pin)), SExpr::Atom(Atom::Num(fuel))]) =
             form(header)?
@@ -50,6 +69,8 @@ impl<'a> Block<'a> {
             return Err("invalid language semantics digest or fuel".into());
         }
         let mut block = Self {
+            adapter: name(adapter)?,
+            parameters,
             semantics: pin,
             fuel: *fuel as u64,
             declarations: Vec::new(),
@@ -102,9 +123,10 @@ pub(super) struct Goal<'a> {
 
 impl Goal<'_> {
     pub fn language<'a>(&'a self, program: &'a Program<'_>) -> Language<'a> {
-        let block = &program.languages[self.name];
+        let block = &program.verifiers[self.name];
         Language {
-            name: self.name,
+            name: block.adapter,
+            needs_evidence: block.parameters.is_some(),
             semantics: block.semantics,
             fuel: block.fuel,
             declarations: &block.declarations,
@@ -120,6 +142,7 @@ impl Goal<'_> {
 #[derive(Clone, Copy)]
 #[cfg_attr(not(feature = "witness-runtime"), allow(dead_code))]
 pub(super) struct Language<'a> {
+    pub needs_evidence: bool,
     pub semantics: &'a str,
     pub fuel: u64,
     pub name: &'a str,
@@ -169,16 +192,19 @@ impl<'s> Source<'s> {
             return Ok(Self::Set(set));
         }
         let ("thread", [alias, field, at]) = form(x)? else {
-            return Err("expected (thread alias field snapshot-pin)".into());
+            return Err("expected (thread alias field (at snapshot-pin))".into());
         };
         let alias = name(alias)?;
         if !d.threads.iter().any(|t| t.name == alias) {
             return Err(format!("undeclared thread {alias}"));
         }
-        let cut = match at {
+        let ("at", [selector]) = form(at)? else {
+            return Err("historical thread reads require (at snapshot-pin)".into());
+        };
+        let cut = match selector {
             SExpr::Atom(Atom::Str(pin)) if multihash::decode(pin).is_some() => Cut::Pinned(pin),
             _ => {
-                let ("content", [SExpr::Atom(Atom::Keyword(k))]) = form(at)? else {
+                let ("content", [SExpr::Atom(Atom::Keyword(k))]) = form(selector)? else {
                     return Err("expected snapshot digest or (content :field)".into());
                 };
                 if !application_field(k) {

@@ -101,7 +101,7 @@ pub fn parse_dialect(sexpr: &SExpr) -> Result<Dialect, String> {
                 continue;
             }
             if xs.first().is_some_and(|x| {
-                ["witness", "set", "predicate", "lang"]
+                ["witness", "set", "predicate", "theory", "lang"]
                     .iter()
                     .any(|n| x.is_symbol(n))
             }) {
