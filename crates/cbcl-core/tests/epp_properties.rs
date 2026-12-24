@@ -97,6 +97,7 @@ impl ChainProtocol {
         Dialect {
             types: Default::default(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             roles: parse_roles(
@@ -475,6 +476,7 @@ fn test_637_operation_count_within_bound() {
         Dialect {
             types: Default::default(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             roles: parse_roles(&"(a hub)".parse::<SExpr>().unwrap()).unwrap(),
@@ -569,6 +571,7 @@ fn test_635_converse_witness() {
         Dialect {
             types: Default::default(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             roles: parse_roles(&"(ra rb rc)".parse::<SExpr>().unwrap()).unwrap(),

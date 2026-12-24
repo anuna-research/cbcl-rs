@@ -65,7 +65,7 @@ pub struct AgentKey(pub String);
 /// root's content hash anchors every subsequent `:caused-by` link. Indexed
 /// memberships are *sealed*: occupant-dependent checks read them exclusively
 /// from here (REQ-614).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Cast {
     pub singleton: BTreeMap<String, AgentKey>,
@@ -491,10 +491,14 @@ pub fn parse_dialect_pin(value: &SExpr) -> Result<String, R6Violation> {
 
 /// Parse a `with-roles` wrapper's parameter list into a [`Cast`] (CON-601,
 /// REQ-628): the bindings list, optionally followed by
-/// `:dialect "f1220<hex64>"` in that fixed position. Any other shape —
+/// `:dialect "f1220<hex64>"` and then optional `:witness evidence`. Any other shape —
 /// extra fields, a misplaced pin, an unknown keyword — is rejected, never
 /// repaired (LangSec principle 4).
 pub fn parse_wrapper_cast(params: &[SExpr], roles: &[RoleDecl]) -> Result<Cast, R6Violation> {
+    let params = match params {
+        [_, _, _, SExpr::Atom(Atom::Keyword(k)), _] if k == "witness" => &params[..3],
+        _ => params,
+    };
     let (bindings, pin) = match params {
         [bindings] => (bindings, None),
         [bindings, SExpr::Atom(Atom::Keyword(k)), value] if k == "dialect" => {

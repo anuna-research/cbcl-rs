@@ -639,6 +639,7 @@ mod tests {
                 })
                 .collect(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: "test".to_string(),

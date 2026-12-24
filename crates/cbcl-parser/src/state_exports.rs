@@ -33,13 +33,14 @@ use cbcl_core::blame::ViolationError;
 use cbcl_core::canonical::{dialect_hash, dialect_name};
 use cbcl_core::dialect::{Dialect, DialectRegistry};
 use cbcl_core::intend::{canonical_text, cast_of, intend, may_send, render_reject, Instance};
-use cbcl_core::projection::verify_causal_for_role;
+use cbcl_core::projection::verify_role_with_evidence;
 use cbcl_core::protocol::{verify_causal, VerificationResult};
 use cbcl_core::role::{AgentKey, Endpoint};
 use cbcl_core::serializer::serialize;
 use cbcl_core::sexpr::{Atom, SExpr};
 use cbcl_core::state::{frontier, render_json, render_schema, state_schema, Act, Value};
 use cbcl_core::store::{ContentHash, MessageStore, ThreadId};
+use cbcl_core::witness::{self, Evidence, NoProfiles, Profiles};
 
 /// Parse a dialect S-expression, or a `(dialects <ancestor>* <leaf>)` chain,
 /// and install each into a fresh registry through the full R1–R7 pipeline,
@@ -295,6 +296,29 @@ pub enum Admission {
 /// binding and for the corpus runner, so the accepted set a consumer folds is
 /// the one the corpus expects.
 pub fn admit(d: &Dialect, thread: &ThreadId, accepted: &[Act], act: &Act) -> Admission {
+    admit_with_evidence(d, thread, accepted, act, &Evidence::default(), &NoProfiles)
+}
+
+/// Check a host-authenticated act with external evidence available for
+/// replay. The host supplies the authenticated signer in `act.signer`.
+pub fn admit_with_evidence(
+    d: &Dialect,
+    thread: &ThreadId,
+    accepted: &[Act],
+    act: &Act,
+    evidence: &Evidence,
+    profiles: &dyn Profiles,
+) -> Admission {
+    if !d.witnesses.is_empty()
+        && (act
+            .message
+            .innermost_simple()
+            .and_then(cbcl_core::message::Message::thread)
+            != Some(&thread.0)
+            || witness::signer(d, &act.message) != Some(act.signer.as_str()))
+    {
+        return Admission::Rejected("wrong witness signer or thread".into());
+    }
     if let Err(reason) = act.validate_identity() {
         return Admission::Rejected(format!("act identity: {reason}"));
     }
@@ -324,7 +348,7 @@ pub fn admit(d: &Dialect, thread: &ThreadId, accepted: &[Act], act: &Act) -> Adm
         occupant: Some(AgentKey(act.signer.clone())),
     };
     let verdict = match (&inst.cast, inst.root) {
-        (Some(cast), Some(root)) => verify_causal_for_role(
+        (Some(cast), Some(root)) => verify_role_with_evidence(
             &act.message,
             &endpoint,
             d,
@@ -332,6 +356,8 @@ pub fn admit(d: &Dialect, thread: &ThreadId, accepted: &[Act], act: &Act) -> Adm
             &store,
             thread,
             &ContentHash(root.address.clone()),
+            evidence,
+            profiles,
         ),
         _ if d.roles.is_empty() => verify_causal(
             &act.verb,
@@ -339,11 +365,22 @@ pub fn admit(d: &Dialect, thread: &ThreadId, accepted: &[Act], act: &Act) -> Adm
             &store,
             protocol,
             thread,
+        )
+        .meet(
+            witness::verify(
+                d,
+                &act.message,
+                &Default::default(),
+                &ContentHash(inst.instance_id().unwrap_or_default().into()),
+                evidence,
+                profiles,
+            )
+            .admission(),
         ),
         // A role-declaring dialect with no accepted root yet: only the root
         // itself, which carries its own cast, can be judged.
         _ if act.predecessors.is_empty() => match cast_of(&act.message, d) {
-            Ok(cast) => verify_causal_for_role(
+            Ok(cast) => verify_role_with_evidence(
                 &act.message,
                 &endpoint,
                 d,
@@ -351,6 +388,8 @@ pub fn admit(d: &Dialect, thread: &ThreadId, accepted: &[Act], act: &Act) -> Adm
                 &store,
                 thread,
                 &ContentHash(act.address.clone()),
+                evidence,
+                profiles,
             ),
             Err(e) => return Admission::Rejected(format!("root: {e}")),
         },

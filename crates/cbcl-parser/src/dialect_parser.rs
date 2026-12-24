@@ -80,8 +80,26 @@ pub fn parse_dialect(sexpr: &SExpr) -> Result<Dialect, String> {
     let mut state_bounds: Option<StateBounds> = None;
 
     let mut types = alloc::collections::BTreeMap::new();
+    let mut witnesses = Vec::new();
     for clause in &items[4..] {
         if let SExpr::List(xs) = clause {
+            if xs.first().is_some_and(|x| {
+                x.is_symbol("roles") || matches!(x, SExpr::Atom(Atom::Keyword(k)) if k == "roles")
+            }) {
+                if !roles.is_empty() || xs.len() != 2 {
+                    return Err("expected one roles clause with one list".into());
+                }
+                roles = parse_roles(&xs[1]).map_err(|v| alloc::format!("{v}"))?;
+                continue;
+            }
+            if xs.first().is_some_and(|x| {
+                ["witness", "set", "predicate"]
+                    .iter()
+                    .any(|n| x.is_symbol(n))
+            }) {
+                witnesses.push(clause.clone());
+                continue;
+            }
             if xs.first().is_some_and(|x| x.is_symbol("type")) {
                 if xs.len() != 3 {
                     return Err("type requires a name and expression".into());
@@ -103,7 +121,6 @@ pub fn parse_dialect(sexpr: &SExpr) -> Result<Dialect, String> {
             &mut protocol,
             &mut causal_protocol,
             &mut shapes,
-            &mut roles,
             &mut causal_locality,
             &mut state,
             &mut state_bounds,
@@ -132,6 +149,7 @@ pub fn parse_dialect(sexpr: &SExpr) -> Result<Dialect, String> {
         causal_locality,
         state,
         state_bounds,
+        witnesses,
         name,
         extends,
         author,
@@ -144,6 +162,7 @@ pub fn parse_dialect(sexpr: &SExpr) -> Result<Dialect, String> {
         causal_protocol,
         shapes,
     };
+    cbcl_core::witness::validate(&d)?;
     cbcl_core::contracts::install(&mut d)?;
     cbcl_core::r7::insert_replaces(&mut d);
     cbcl_core::context::resolve(&mut d);
@@ -208,7 +227,6 @@ fn parse_clause(
     protocol: &mut Option<String>,
     causal_protocol: &mut Option<CausalProtocol>,
     shapes: &mut Vec<ShapeConstraint>,
-    roles: &mut Vec<RoleDecl>,
     causal_locality: &mut CausalLocality,
     state: &mut Option<StateClause>,
     state_bounds: &mut Option<StateBounds>,
@@ -246,13 +264,6 @@ fn parse_clause(
                 if items.len() >= 2 {
                     *protocol = Some(extract_string_or_symbol(&items[1]));
                 }
-            }
-            // SPEC-014 REQ-600/621: (:roles (name (* name) ...))
-            "roles" => {
-                if items.len() != 2 {
-                    return Err(String::from(":roles takes exactly one value (CON-600)"));
-                }
-                *roles = parse_roles(&items[1]).map_err(|v| alloc::format!("{v}"))?;
             }
             // SPEC-015 REQ-709: (:causal-locality derive|reject); the
             // routing table is derived at install, never authored, so the

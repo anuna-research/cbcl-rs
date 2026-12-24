@@ -750,7 +750,17 @@ fn intend_impl(
                 &ContentHash(rt.address.clone()),
             )
         }
-        _ => verify_causal(verb, simple.caused_by(), &store, protocol, &inst.thread),
+        _ => verify_causal(verb, simple.caused_by(), &store, protocol, &inst.thread).meet(
+            crate::witness::verify(
+                d,
+                &signed,
+                &Default::default(),
+                &ContentHash(inst.instance_id().unwrap_or_default().into()),
+                &Default::default(),
+                &crate::witness::NoProfiles,
+            )
+            .admission(),
+        ),
     };
     match verdict {
         VerificationResult::Valid => {

@@ -291,7 +291,7 @@ pub fn describe(d: &Dialect, text: &str) -> Json {
         }
         Err(error) => return json!({"error":error}),
     }
-    json!({
+    let mut output = json!({
         "typeProfile": cbcl_core::contracts::PROFILE,
         "types": types,
         "name": d.name,
@@ -306,7 +306,11 @@ pub fn describe(d: &Dialect, text: &str) -> Json {
         "lattices": lattices,
         "bounds": bounds,
         "text": text,
-    })
+    });
+    if !d.witnesses.is_empty() {
+        output["witnesses"] = json!(d.witnesses.iter().map(serialize).collect::<Vec<_>>());
+    }
+    output
 }
 
 /// `describe_dialect`: a dialect text (or teach frame) → its description as JSON.

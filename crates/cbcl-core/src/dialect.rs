@@ -236,6 +236,12 @@ pub struct Dialect {
     /// `(:state-bounds …)` (SPEC-019 REQ-1904); `None` = the defaults.
     #[cfg_attr(feature = "serde", serde(default))]
     pub state_bounds: Option<crate::state::StateBounds>,
+    /// Signed set, predicate and witness declarations, in source order.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
+    pub witnesses: Vec<SExpr>,
 }
 
 impl Dialect {
@@ -283,6 +289,7 @@ pub fn base_dialect() -> Dialect {
     Dialect {
         types: Default::default(),
         state: None,
+        witnesses: Default::default(),
         state_bounds: None,
         causal_locality: CausalLocality::Reject,
         roles: Vec::new(),
@@ -346,19 +353,21 @@ impl DialectRegistry {
     /// the R2 precondition from `R2ResourceBounds.lean:59–63`,
     /// and the R3 precondition from `R3CorePreservation.lean:57`.
     pub fn install(&mut self, mut d: Dialect) -> Result<(), DialectInstallError> {
-        crate::contracts::install(&mut d).map_err(|error| {
-            if error.starts_with("resource-limit:") {
-                DialectInstallError::ResourceLimit {
-                    dialect_name: d.name.clone(),
-                    detail: error,
+        crate::witness::validate(&d)
+            .and_then(|()| crate::contracts::install(&mut d))
+            .map_err(|error| {
+                if error.starts_with("resource-limit:") {
+                    DialectInstallError::ResourceLimit {
+                        dialect_name: d.name.clone(),
+                        detail: error,
+                    }
+                } else {
+                    DialectInstallError::R5Violation {
+                        dialect_name: d.name.clone(),
+                        shape_errors: alloc::vec![error],
+                    }
                 }
-            } else {
-                DialectInstallError::R5Violation {
-                    dialect_name: d.name.clone(),
-                    shape_errors: alloc::vec![error],
-                }
-            }
-        })?;
+            })?;
         if let Some(state) = &mut d.state {
             state.resolve_lattices();
         }
@@ -530,19 +539,21 @@ impl DialectRegistry {
         mut d: Dialect,
         signer: &dyn Signer,
     ) -> Result<R4Result, DialectInstallError> {
-        crate::contracts::install(&mut d).map_err(|error| {
-            if error.starts_with("resource-limit:") {
-                DialectInstallError::ResourceLimit {
-                    dialect_name: d.name.clone(),
-                    detail: error,
+        crate::witness::validate(&d)
+            .and_then(|()| crate::contracts::install(&mut d))
+            .map_err(|error| {
+                if error.starts_with("resource-limit:") {
+                    DialectInstallError::ResourceLimit {
+                        dialect_name: d.name.clone(),
+                        detail: error,
+                    }
+                } else {
+                    DialectInstallError::R5Violation {
+                        dialect_name: d.name.clone(),
+                        shape_errors: alloc::vec![error],
+                    }
                 }
-            } else {
-                DialectInstallError::R5Violation {
-                    dialect_name: d.name.clone(),
-                    shape_errors: alloc::vec![error],
-                }
-            }
-        })?;
+            })?;
         // R1–R3 checks (same as install)
         if !verify_r1_dialect(&d) {
             return Err(DialectInstallError::R1Violation {
@@ -773,6 +784,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("cbcl-planning"),
@@ -807,6 +819,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from(name),
@@ -868,6 +881,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("bad-dialect"),
@@ -912,6 +926,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("bad-bounds"),
@@ -947,6 +962,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("zero-depth"),
@@ -996,6 +1012,7 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
+                witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
                 name: String::from(*name),
@@ -1054,6 +1071,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("unsigned-dialect"),
@@ -1083,6 +1101,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("signed-dialect"),
@@ -1112,6 +1131,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("bad-sig-dialect"),
@@ -1148,6 +1168,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("bad-r3"),
@@ -1229,6 +1250,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("bound-by-signature"),
@@ -1380,6 +1402,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("uses-ok"),
@@ -1408,6 +1431,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from(name),

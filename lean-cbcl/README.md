@@ -1,5 +1,11 @@
 # Lean proof status
 
+[Witness rules and proof-carrying acts](../docs/reference/witnesses.md#machine-checked-guarantees)
+have machine-checked verdict, binding, admission and replay theorems in
+[`Witness`](LeanCbcl/Witness.lean) and [`WitnessAdmission`](LeanCbcl/WitnessAdmission.lean).
+[`RouteCertificate`](LeanCbcl/RouteCertificate.lean) proves shortest-path optimality.
+The linked proof guide covers the model assumptions and Rust comparison.
+
 The recursive token and raw Unicode-scalar installation theorems for
 [[SPEC-018-dcfl-installation]] are implemented and independently reviewed.
 There is no claim of Rust parser or installation-gate equivalence.

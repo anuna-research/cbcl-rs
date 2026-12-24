@@ -160,6 +160,7 @@ fn fixture(seed: usize) -> (Dialect, Endpoint, Option<Cast>) {
             cardinality: RoleCardinality::Indexed,
         }],
         state: None,
+        witnesses: Default::default(),
         state_bounds: None,
         causal_locality: if seed % 2 == 0 {
             CausalLocality::Reject

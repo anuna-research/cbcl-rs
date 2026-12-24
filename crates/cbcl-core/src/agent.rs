@@ -444,6 +444,15 @@ impl Agent {
     /// ([`gate_unresolved_violation`]) before [`apply_policy`], so only
     /// resolved `Violation`s can become `Reject`.
     fn causal_verdict(&self, msg: &Message) -> Option<PolicyOutcome> {
+        if self
+            .dialect_registry
+            .iter()
+            .any(|d| crate::witness::requires_admission(d, msg))
+        {
+            return Some(PolicyOutcome::Reject(CausalViolation::Witness {
+                reason: "witness obligations require authenticated admission".into(),
+            }));
+        }
         let inner = msg.innermost_simple()?;
         let (caused_by, thread, perf_name) = match inner {
             Message::Simple {
@@ -576,6 +585,11 @@ impl Agent {
             let resolved = caused_by_resolved(entry.caused_by.as_ref(), store, thread_id);
             let mut combined: Option<VerificationResult> = None;
             for d in registry.iter() {
+                if crate::witness::requires_admission(d, &entry.message) {
+                    return Some(VerificationResult::Violation(CausalViolation::Witness {
+                        reason: "witness obligations require authenticated admission".into(),
+                    }));
+                }
                 let Some(ref proto) = d.causal_protocol else {
                     continue;
                 };
@@ -633,6 +647,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from(name),
@@ -750,6 +765,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("bad"),
@@ -964,6 +980,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("ack-dialect"),
@@ -1135,6 +1152,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("any-xy"),
@@ -1380,6 +1398,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("ok-protocol"),
@@ -1455,6 +1474,7 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
+                witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
                 name: String::from("ping-dialect"),
@@ -1581,6 +1601,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from(name),
@@ -1625,6 +1646,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from(name),
@@ -1688,6 +1710,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from(name),

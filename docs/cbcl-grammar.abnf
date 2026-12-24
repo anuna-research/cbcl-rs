@@ -220,7 +220,7 @@ wrapper-type    = %s"envelope" / %s"signed" / %s"with-limits" / %s"with-roles"
 wrapper-param   = expression
 
 ; with-roles carries the thread cast (SPEC-014 CON-601, REQ-628):
-; (with-roles (<binding>+) [:dialect <pin>] <inner-message>)
+; (with-roles (<binding>+) [:dialect <pin> [:witness <evidence>]] <inner-message>)
 ; binding = "(" role-name key *key ")"
 ; pin is a string or symbol carrying f1220 plus 64 lowercase hex digits.
 ; A singleton role takes exactly one key; an indexed role one or more.
@@ -254,6 +254,7 @@ dialect-clause  = extend-clause
                 / hash-clause
                 / sig-algorithm-clause
                 / roles-clause
+                / witness-set / witness-predicate / witness-clause
                 / causal-locality-clause
                 / state-clause / state-bounds-clause
 
@@ -329,12 +330,40 @@ sig-algorithm-clause = list-open %s":protocol" ws ( string / symbol ) list-close
 
 ; -- Role layer (SPEC-014, R6) --------------------------------------
 
-roles-clause    = list-open %s":roles" ws role-decl-list list-close
+roles-clause    = list-open ( %s"roles" / %s":roles" ) ws role-decl-list list-close
 
 role-decl-list  = list-open role-decl *( ws role-decl ) list-close
 
 role-decl       = role-name ; singleton role
                 / list-open %s"*" ws role-name list-close ; indexed role
+
+; Witness v1. See reference/witnesses.md for binding and replay.
+witness-set = list-open %s"set" ws symbol
+            ( *( ws atom ) / ( ws list-open %s"snapshot" ws string list-close ) )
+            list-close
+witness-predicate = list-open %s"predicate" ws symbol ws
+                    list-open [ symbol *( ws symbol ) ] list-close ws
+                    list-open symbol *( ws expression ) list-close list-close
+witness-clause = list-open %s"witness" ws witness-scope ws obligation list-close
+witness-scope = %s"cast" / ( list-open %s"act" ws perf-name list-close )
+obligation = list-open witness-test list-close
+witness-test = ( ( %s"all" / %s"any" ) ws obligation 1*( ws obligation ) )
+             / ( %s"every" ws symbol ws witness-domain ws obligation )
+             / ( %s"distinct" ws symbol ws witness-domain ws witness-term )
+             / ( %s"verify" ws symbol *( ws witness-term ) )
+             / ( %s"member" ws witness-term ws symbol )
+             / ( %s"=" ws witness-term ws witness-term )
+witness-domain = %s"cast" / ( list-open %s"role" ws role-name list-close )
+; content is act-only. A field selector excludes routing and :witness.
+witness-term = atom / ( list-open %s"key" ws symbol list-close )
+             / ( list-open %s"content" [ ws keyword ] list-close )
+             / ( list-open %s"field" ws symbol ws keyword list-close )
+             / ( list-open %s"count" ws witness-domain list-close )
+; A simple message carries :witness as one ordinary keyword pair. A cast
+; uses the separate wrapper position above. The empty row list is legal.
+witness-data = witness-object / ( list-open [ witness-row *( ws witness-row ) ] list-close )
+witness-row = list-open symbol *( ws keyword ws expression ) list-close
+witness-object = list-open ( ( %s"inline" ws expression ) / ( %s"ref" ws string ) ) list-close
 
 causal-locality-clause = list-open %s":causal-locality" ws
                         ( %s"derive" / %s"reject" ) list-close ; default: reject

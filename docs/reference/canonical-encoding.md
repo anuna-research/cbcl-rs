@@ -1,6 +1,6 @@
 # Canonical encoding and identity
 
-This reference describes dialect signing form **8**, message typed-address form **2**, and the **v3** root attestation. Each version identifies a different operation. The inputs below start with a parsed CBCL value. Use the [ABNF and scanner rules](../cbcl-grammar.abnf) to obtain that value.
+This reference describes dialect signing form **9**, message typed-address form **2**, and the **v3** root attestation. Each version identifies a different operation. The inputs below start with a parsed CBCL value. Use the [ABNF and scanner rules](../cbcl-grammar.abnf) to obtain that value.
 
 | To compute | Input |
 |---|---|
@@ -53,6 +53,9 @@ Append optional segments after `examples` in the following order. Compare names 
 4. **Causal locality**, for derive mode. Emit `(causal-locality derive)`. Default reject mode contributes zero children.
 5. **State**, when present. Emit `(state entry ...)` in declaration order, using the projections below.
 6. **State bounds**, when present. Emit `(state-bounds max-string max-list max-number max-fields)` with all four resolved integer values.
+7. **Witnesses**, when present. Append `(witness-v1 clause ...)` containing each `set`, `predicate` and `witness` clause as a typed tree in their relative source order. The role declaration spellings `roles` and `:roles` both produce the same roles segment above. Dialects without witness declarations retain their form 8 bytes.
+
+See [witness statements and evidence](witnesses.md) for the separate proposal challenge.
 
 ### State entry projections
 
@@ -90,7 +93,7 @@ Applying `addr(SHA256(bytes))` gives `f122056ba1fad556a3749faffdc4a478c78038320d
 (8:Sdialect70:Qf122056ba1fad556a3749faffdc4a478c78038320d65ef0fdaabaafcda29c8904c95f(13:Stype-profile23:Qcbcl-flat-v1-unicode16)(6:Stypes)(8:Sextends5:Qcbcl)(7:Sauthor7:Q@alice)(14:Sperformatives(5:Sperf5:Qping(7:Sparams2:Sx)(5:Stell2:Sx)))(10:Sresources3:N165:N1024)(9:Sexamples))
 ```
 
-Applying `addr(SHA256(signature_input))` gives the named integrity hash `f1220f02a24f8c54394348e94ee844d21b0ee93d5ec13bf5004b3f02ae02a3c9c2821`. Pass the displayed signature input directly to the selected signing algorithm. To issue a dialect under the alias `demo`, retain `demo` in the name slot for signing and integrity hashing. The empty-name calculation still gives the same self-address. [Signing-form migration vector](../signing-v8.json)
+Applying `addr(SHA256(signature_input))` gives the named integrity hash `f1220f02a24f8c54394348e94ee844d21b0ee93d5ec13bf5004b3f02ae02a3c9c2821`. Pass the displayed signature input directly to the selected signing algorithm. To issue a dialect under the alias `demo`, retain `demo` in the name slot for signing and integrity hashing. The empty-name calculation still gives the same self-address. [Legacy signing-form vector, unchanged in form 9](../../test-vectors/contracts/signing-v8.json)
 
 ## Compute a message address
 

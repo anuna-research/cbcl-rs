@@ -1,0 +1,157 @@
+# Witnesses
+
+An authenticated message identifies its author. Causal verification checks its predecessors. A witness establishes a dialect's additional claims about the cast or the act. The Rust implementation lives in `cbcl_core::witness`. The [grammar](../cbcl-grammar.abnf) and [canonical encoding](canonical-encoding.md) specify the surface forms and signed policy.
+
+## Proof-carrying acts
+
+A predicate may check a computation, an attestation or another form of evidence. The dialect selects its inputs. The host authenticates the complete message. The profile verifies the evidence against the selected values and the proposal challenge.
+
+```lisp
+(predicate computation (program input output)
+  (route-certificate-v1))
+
+(witness (act publish-result)
+  (verify computation
+    (content :program)
+    (content :input)
+    (content :output)))
+```
+
+The [routes dialect](../../crates/cbcl-parser/examples/proof_carrying_act/shortest-path.cbcl) asks whether a submitted cost is optimal for a directed graph. The act below has three vertices numbered from 0 to 2. Each edge records a source, destination and cost. The evidence includes the proposal challenge, an ordered list of edge indices and one lower bound per vertex. The challenge is abbreviated here.
+
+```lisp
+(signed @worker
+  (lang routes
+    (publish-result @dispatch
+      :program shortest-path
+      :input (3 (0 1 4) (1 2 5) (0 2 12))
+      :output 9
+      :thread "route-42" :caused-by begin
+      :witness ((@worker :evidence
+        (inline (route "f1220…" (0 1) (0 4 9))))))))
+```
+
+Edges 0 and 1 exhibit a route costing 9. The [profile](../../crates/cbcl-parser/examples/proof_carrying_act/profile.rs) also checks every edge from `u` to `v` to establish that the difference `label[v] - label[u]` never exceeds the edge cost. Adding those inequalities along any route proves that its cost is at least 9. Changing the direct edge cost from 12 to 6 breaks that proof, even with a fresh signature.
+
+Run the [example](../../crates/cbcl-parser/examples/proof_carrying_act/main.rs) with `cargo run -p cbcl-parser --example proof_carrying_act`. It signs the act with a deterministic test key and delivers the certificate separately. The receiver first reports `Pending` and then `Accepted`. The profile is a local Rust implementation. No program in a message is executed.
+
+### Selecting act data
+
+| Term | Source |
+| --- | --- |
+| `(content)` | The positional payload of the innermost simple act. As in the message parser, an omitted payload becomes `()`. |
+| `(content :input)` | The value of the top-level application parameter `:input` on that act. |
+| `(field p :input)` | A scalar supplied by participant `p` in the witness, subject to verification. |
+| `sender` | The authenticated signer key. |
+
+Content selectors are valid only in act obligations. The parser rejects `:witness` and the routing keys `:thread`, `:caused-by`, `:sender`, `:from` and `:to` as selectors. Named lookups use the same unexpanded simple act that supplies the challenge. A nested field, a keyword in value position or a witness row cannot supply a missing act parameter. Missing or ambiguous fields make the individual test `Invalid`. The usual `any` rules still permit an explicitly declared alternative.
+
+Profiles receive typed arguments in `Check::arguments` as `&[SExpr]`. Lists retain their order, nesting and atom types. For example, the integer `9` differs from the string `"9"`. Compare structured values with `=` or pass them to a profile. Set members remain scalar. Each selected value allows at most 256 nodes, 4 KiB of atoms and depth 32. Larger inputs can use signed content addresses with a profile that verifies the evidence against those addresses.
+
+## Peer review
+
+The [complete dialect](../../crates/cbcl-vc/examples/peer-review.cbcl) separates **which institutions qualify** from **who may attest to an affiliation**. This excerpt abbreviates the issuer identifier.
+
+```lisp
+(roles (author (* reviewer)))
+(set universities "Sydney" "Melbourne" "ANU")
+(set accreditation-authorities "did:key:z6Mk…")
+(predicate researcher (key organisation)
+  (w3c-researcher-jwt-v1
+    (issuers accreditation-authorities)
+    (at "2026-07-01T00:00:00Z")))
+(witness cast
+  (all (= (count (role reviewer)) 2)
+       (distinct p cast (key p))
+       (every p cast
+         (all (member (field p :organisation) universities)
+              (verify researcher (key p) (field p :organisation))))
+       (distinct p cast (field p :organisation))))
+```
+
+A reviewer cannot establish accreditation by filling in an approved name. The predicate checks the exact organisation and CBCL key against a signed credential. The conclusion concerns the three represented affiliations. It cannot exclude other undisclosed affiliations.
+
+Both `roles` and the legacy `:roles` are accepted. A dialect may declare roles only once. There is at most one witness rule for the cast and one per named act. All applicable rules must pass. The R6 cast root and the first protocol act are separate messages. In this example the root nominates the cast and the subsequent `submit` cites that root.
+
+```lisp
+(with-roles ((author @alice) (reviewer @bob @carol))
+  :dialect "f1220…"
+  :witness ((@alice :organisation "Sydney" :evidence (inline "…"))
+            (@bob :organisation "Melbourne" :evidence (ref "f1220…"))
+            (@carol :organisation "ANU" :evidence (inline "…")))
+  (signed @alice (hello :thread "review-42" :caused-by begin)))
+```
+
+For an act, declare e.g. `(witness (act review) (verify receipt sender))` alongside `(predicate receipt (key) (my-receipt-v1))`. Supply the attachment on the simple message inside its normal signed wrappers.
+
+```lisp
+(review @alice "approve" :thread "review-42" :caused-by "f1220…"
+  :witness ((@bob :receipt (inline "…"))))
+```
+
+Addresses and proof bytes above are abbreviated. The host must authenticate the whole message, including wrapper parameters and both witness positions, before supplying the signed identity. An address commits to the bytes and does not retrieve them.
+
+## Running the peer review example
+
+Run these commands in the workspace root. The first checks the dialect. The second exercises admission, state snapshots and the three-valued evaluator. The third checks the signed accreditation and presentation fixtures.
+
+```sh
+cargo run -p cbcl-cli -- verify < crates/cbcl-vc/examples/peer-review.cbcl
+cargo test -p cbcl-parser --test witness
+cargo test -p cbcl-vc --test peer_review
+```
+
+Rust callers constructing a `Dialect` struct literal must add `witnesses: Vec::new()` for existing dialects. Serde defaults the field for old records. Exhaustive matches on `CausalViolation` must cover the new `Witness` variant.
+
+## Evaluation
+
+* `cast` enumerates every role occupancy in the sealed root. `(role name)` restricts it to a declared role. `sender` is the authenticated signer. `every` evaluates its body once per occupancy. `distinct` requires pairwise unequal projected values. `count` counts occupancies, including the same key in different roles.
+* `(key p)` produces a key symbol. `(field p :name)` reads a scalar supplied by the corresponding witness row. Values are typed. A symbol and a string of the same spelling differ. `=` compares values and `member` tests membership in a named set. Authenticate every material claim with a predicate.
+* `verify` calls a versioned profile with the signed options, formal and actual arguments, statement, subject and evidence. The innermost bound occupant is the subject, defaulting to the signer. A field named after the predicate selects its evidence, falling back to `:evidence`. Use distinct predicate names for independent alternatives.
+* A rule requires an attachment even when it uses only facts already in the message. Use `:witness ()` in that case. A whole row list or a proof can be carried as `(inline value)` or `(ref "address")`. The address is a native SHA2-256 multihash of canonical typed bytes. Objects supplied to `Evidence::insert` are checked against the requested address. The store never replaces matching objects.
+* `Invalid < Unknown < Valid`. Conjunction and `every` take the minimum. Disjunction takes the maximum. Missing referenced objects and unavailable profiles yield `Unknown`. An authenticated omission, malformed row or failed proof yields `Invalid`. A local timeout cannot establish invalidity. Only `Valid` admits. No evidence link is a causal predecessor or a vote.
+* The implementation limits the program to 2,048 nodes and 128 KiB of atoms. Each attachment or referenced object allows 16,384 nodes and 1 MiB of atoms. The depth limit is 32. Predicate arity is limited to 32 and scalar terms to 4 KiB. Each scope allows 256 occupancies and 65,536 work units. Each rule costs one unit, a collection loop additionally costs the cast size, and a verifier call additionally costs 64 plus its arity. Profiles must independently bound their work. No code is loaded from messages.
+
+## Construct and replay
+
+1. Install the agreed dialect. Sign and pin its canonical hash. Trust in the dialect, its issuer policy and the agreed profile implementations is a prerequisite.
+2. Build the proposed message including its signer identity, recipients, thread, content, causal references and any application nonce. Compute `witness::statement` for each scope before attaching evidence. The challenge is the native address of `(cbcl-witness-v1 "dialect-hash" scope signer anchor simple)`. The cast root uses `(cast bindings)` as its anchor. Later acts use `(root "completed-root-address")`. A role-free opener uses `begin`. The simple message omits the witness pair. The scope symbol is `cast` or `act`.
+3. Collect evidence bound to that proposal. Attach it and authenticate the completed representation. Only the completed message address can be cited by a successor.
+4. Use `AdmissionMonitor::with_profiles` with an authenticated transport gate and a fixed implementation of `Profiles`. Call `provide_evidence` or `provide_snapshot` as dependencies arrive and run `drain_ready`. Pending roots block descendants. `AdmissionMonitor::new` uses `NoProfiles`, which can check built-in rules and leaves external checks undecided. The parser's `state_exports::admit_with_evidence` supports authenticated acts and accepted histories, including role-free threads. Context-free execution cannot supply this authentication.
+5. Archive dependencies with the transcript. Historical verification uses signed inputs. A requirement about the receipt of a completed signed act needs a later confirmation citing it. A check of eligibility at a fixed date cannot date the act itself.
+
+## Sets from another thread
+
+A governing dialect can define `(state (universities (values accredit :org)))`. For this register, include `:replaces ()` on an accreditation that supersedes no prior act. A reader authenticates and admits the source history under its own pinned dialect. Call `witness::state_snapshot(&source, "season", &accepted, "universities")` on the resulting acts. This helper takes the same trusted accepted-history input as `state::fold`. It checks identities, thread, duplicates and causal closure. The host remains responsible for authentication, source admission and any completeness or freshness policy.
+
+The receiving dialect declares `(set universities (snapshot "f1220…"))` with the returned snapshot pin. The projection commits to the source dialect hash, thread, field, sorted act addresses with authenticated signers and the resulting scalar members. Snapshots support strings, booleans and signed 64-bit integers. Replay the source acts to provide a typed snapshot. An unverified list of names cannot be inserted as a snapshot. Later source changes require a new pin. This mechanism makes no claim about the latest registry state.
+
+## W3C researcher profile
+
+The separate [cbcl-vc adapter](../../crates/cbcl-vc/src/lib.rs) implements the closed `w3c-researcher-jwt-v1` example using [W3C VC 2.0](https://www.w3.org/TR/vc-data-model-2.0/) and [VC JOSE](https://www.w3.org/TR/vc-jose-cose/). Run `cargo test -p cbcl-vc --test peer_review` for [working signatures and negative cases](../../crates/cbcl-vc/tests/peer_review.rs). The fixture keys are public test material.
+
+The holder signs a compact `vp+jwt` with a presentation ID of `urn:cbcl:witness:<challenge>`. Its sole enveloped credential contains a compact `vc+jwt` signed by an accepted issuer. Both use EdDSA with Ed25519 did:key verification methods. The credential binds the holder, CBCL key, accreditation and organisation. The profile checks the dialect's fixed RFC 3339 instant in the half-open interval from `validFrom` to `validUntil`. It rejects extra fields, including status or revocation mechanisms it cannot evaluate. It supports only the schema in the example. It performs no DID lookup, JSON-LD retrieval or live status check. Every transcript reader can see the disclosed claims.
+
+## Machine-checked guarantees
+
+The Lean model starts with a parsed, authenticated proposal and a fixed dialect. A *grounded rule* has its roster, scalar checks, policy inputs and resource checks resolved. Profile implementations are fixed, deterministic functions. The following theorems hold for all inputs in that model.
+
+| Question | Theorem and guarantee |
+| --- | --- |
+| What can a predicate read? | [`select_iff` and `attachment_irrelevant`](../../lean-cbcl/LeanCbcl/Witness.lean) establish where a selected value came from for unique, permitted fields. Adding the evidence pair leaves the proposal unchanged. |
+| What settles a rule? | `valid_iff`, `invalid_iff` and `unknown_iff` characterize satisfaction, refutation and the absence of either. A single failed conjunct refutes an `all`. Refuting an `any` requires refuting every branch. |
+| Can evidence change a decision? | `replay_mono` and `terminal_stable` show that filling gaps in an immutable store can resolve uncertainty and preserves both terminal results. `local_agreement` requires agreement only on direct references of the grounded rule. [`delivery_independent`](../../lean-cbcl/LeanCbcl/WitnessAdmission.lean) also permits reordered and repeated deliveries of consistent objects. |
+| What does acceptance establish? | `admission_iff` requires ordinary verification and both applicable witness scopes. `bindContent_iff` recovers the selected arguments and the actual supplied proof. `admitted_claim` lifts a profile's soundness theorem to an admission guarantee about those arguments, that challenge and that proof. |
+| What does peer review establish? | `review_iff` requires two reviewers, distinct keys, distinct approved affiliations and a successful check for each participant's key and claimed affiliation. The credential verifier supplies each external check. |
+| What does a route receipt establish? | [`check_sound` and `output_unique`](../../lean-cbcl/LeanCbcl/RouteCertificate.lean) establish that the claimed cost is attainable, bounds every competing walk from below and is unique. `Routes.admitted_optimal` applies `admitted_claim` to the graph and output selected from the proposal. |
+
+The trust boundary includes parsing, resource limits, wire encoding, signature verification, source history selection and external verifier implementations. A reader must agree on inputs such as pinned snapshots used inside a verifier. `changed_input_rejects` assumes the digest binds the two proposals under comparison. The route checker reasons about natural numbers after decoding. Rust also checks integer ranges and accumulation overflow.
+
+Run the proof build, linter, axiom audit and the [Rust comparison](../../crates/cbcl-parser/examples/proof_carrying_act/oracle.rs) from the repository root.
+
+```sh
+make proof
+cargo test -p cbcl-parser --example proof_carrying_act --locked -- --include-ignored
+```
+
+The [Lean case generator](../../lean-cbcl/WitnessOracle.lean) varies the graph, answer, vertex labels, path and evidence delivery mode across 540 cases. Rust independently parses and authenticates each act and checks admission. Each side constructs its own challenge. This comparison tests verdict agreement on these cases. A general proof of Rust equivalence and cryptographic correctness remains outside the model.

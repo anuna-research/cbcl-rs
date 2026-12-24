@@ -185,6 +185,59 @@ pub fn verify_causal_for_role<S: MessageStore>(
     thread: &ThreadId,
     root: &ContentHash,
 ) -> VerificationResult {
+    verify_role_with_evidence(
+        msg,
+        endpoint,
+        d,
+        cast,
+        store,
+        thread,
+        root,
+        &crate::witness::Evidence::default(),
+        &crate::witness::NoProfiles,
+    )
+}
+
+/// As `verify_causal_for_role`, with an immutable store of dependencies
+/// and the verifier implementations agreed by participants.
+#[allow(clippy::too_many_arguments)]
+pub fn verify_role_with_evidence<S: MessageStore>(
+    msg: &Message,
+    endpoint: &Endpoint,
+    d: &Dialect,
+    cast: &Cast,
+    store: &S,
+    thread: &ThreadId,
+    root: &ContentHash,
+    evidence: &crate::witness::Evidence,
+    profiles: &dyn crate::witness::Profiles,
+) -> VerificationResult {
+    let structural = verify_structure(msg, endpoint, d, cast, store, thread, root);
+    let check = |m| crate::witness::verify(d, m, cast, root, evidence, profiles).admission();
+    let mut result = structural.meet(check(msg));
+    // The standalone verifier does not own an accepted-history monitor.
+    // Require the original root and replay its obligations as well.
+    if !d.witnesses.is_empty() && msg.wrapper_type() != Some(WrapperType::WithRoles) {
+        result = result.meet(match store.lookup_in_thread(root, thread) {
+            Some(m) if m.wrapper_type() == Some(WrapperType::WithRoles) => {
+                verify_cast_wrapper(m, d, cast, store, thread, root).meet(check(m))
+            }
+            Some(_) => role_violation(String::from("missing sealed witness root")),
+            None => VerificationResult::Unknown,
+        });
+    }
+    result
+}
+
+pub(crate) fn verify_structure<S: MessageStore>(
+    msg: &Message,
+    endpoint: &Endpoint,
+    d: &Dialect,
+    cast: &Cast,
+    store: &S,
+    thread: &ThreadId,
+    root: &ContentHash,
+) -> VerificationResult {
     let _ = endpoint; // the verdict is endpoint-independent in v1 (exact
                       // conformance); the parameter fixes the caller's view
 
@@ -285,8 +338,8 @@ fn verify_cast_wrapper<S: MessageStore>(
         unreachable!("guarded by wrapper_type");
     };
     // Exact shape (CON-601, REQ-628): the wrapper is `(with-roles
-    // (<bindings>) [:dialect f1220<hex64>] <signed-form>)` — the bindings
-    // list, then at most the optional dialect pin, no more. A malformed pin
+    // (<bindings>) [:dialect f1220<hex64> [:witness evidence]] <signed-form>)`.
+    // A malformed pin
     // is a parse rejection, never repaired (LangSec principle 4).
     let parsed = match parse_wrapper_cast(params, &d.roles) {
         Ok(c) => c,
@@ -581,6 +634,7 @@ mod tests {
             types: Default::default(),
             roles: parse_roles(&roles_src.parse::<SExpr>().unwrap()).unwrap(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: "test".to_string(),

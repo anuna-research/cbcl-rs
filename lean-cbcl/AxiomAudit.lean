@@ -1,3 +1,4 @@
+import LeanCbcl.WitnessAdmission
 import LeanCbcl.StateAuthoredConditionConvergence
 import LeanCbcl.StateAuthoredConditionPlain
 import LeanCbcl.StateAuthoredConditionTests
@@ -3577,3 +3578,41 @@ editing only this file is enough to extend the audit.
 #print axioms LeanCbcl.Enactability.Table.iter_eq_iterL
 #print axioms LeanCbcl.Enactability.Table.enactable_eq_enactableFast
 #print axioms CBCL.DialectEnactability.mem_dedup
+
+-- Witness rules, authenticated selection and shortest-path optimality.
+#print axioms CBCL.RouteCertificate.follow_sound
+#print axioms CBCL.RouteCertificate.lower_bound
+#print axioms CBCL.RouteCertificate.check_sound
+#print axioms CBCL.RouteCertificate.output_unique
+#print axioms CBCL.RouteCertificate.example_valid
+#print axioms CBCL.RouteCertificate.cheaper_edge_rejected
+#print axioms CBCL.Witness.attachment_irrelevant
+#print axioms CBCL.Witness.payload_preserved
+#print axioms CBCL.Witness.evidence_hidden
+#print axioms CBCL.Witness.select_iff
+#print axioms CBCL.Witness.parameter_permutation
+#print axioms CBCL.Witness.changed_input_rejects
+#print axioms CBCL.Witness.meet_valid
+#print axioms CBCL.Witness.join_valid
+#print axioms CBCL.Witness.universal_valid
+#print axioms CBCL.Witness.valid_iff
+#print axioms CBCL.Witness.meet_invalid
+#print axioms CBCL.Witness.join_invalid
+#print axioms CBCL.Witness.universal_invalid
+#print axioms CBCL.Witness.invalid_iff
+#print axioms CBCL.Witness.unknown_iff
+#print axioms CBCL.Witness.admission_iff
+#print axioms CBCL.Witness.universal_mono
+#print axioms CBCL.Witness.replay_mono
+#print axioms CBCL.Witness.terminal_stable
+#print axioms CBCL.Witness.universal_congr
+#print axioms CBCL.Witness.local_agreement
+#print axioms CBCL.Witness.replay_agreement
+#print axioms CBCL.Witness.store_iff
+#print axioms CBCL.Witness.delivery_independent
+#print axioms CBCL.Witness.verify_iff
+#print axioms CBCL.Witness.awaiting_reference
+#print axioms CBCL.Witness.bindContent_iff
+#print axioms CBCL.Witness.admitted_claim
+#print axioms CBCL.Witness.review_iff
+#print axioms CBCL.Witness.Routes.admitted_optimal

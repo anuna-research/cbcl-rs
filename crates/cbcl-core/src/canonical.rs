@@ -83,7 +83,9 @@ use alloc::vec::Vec;
 ///   environment. Explicit signature/self-address reissue is required.
 /// - `7` (SPEC-042): canonicalises sibling shape declarations recursively.
 /// - `8`: removes the verification budget from the signed resources.
-pub const CANONICAL_FORM_VERSION: u32 = 8;
+/// - `9`: appends witness declarations when present. Legacy dialects
+///   retain identical bytes, including both spellings of the role clause.
+pub const CANONICAL_FORM_VERSION: u32 = 9;
 
 /// Canonical parameter representation at message construction/encoding boundaries.
 /// Sort whole keyword/value pairs, retaining positional slots and opaque values.
@@ -459,6 +461,11 @@ pub fn to_signable_sexpr(d: &Dialect) -> SExpr {
         ]));
     }
 
+    if !d.witnesses.is_empty() {
+        let mut clauses = vec![SExpr::Atom(Atom::Symbol(String::from("witness-v1")))];
+        clauses.extend_from_slice(&d.witnesses);
+        top.push(SExpr::List(clauses));
+    }
     SExpr::List(top)
 }
 
@@ -1136,6 +1143,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from(name),
@@ -1260,6 +1268,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("empty"),
@@ -1290,6 +1299,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("full"),
@@ -1503,6 +1513,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("legacy"),
@@ -1652,9 +1663,9 @@ mod tests {
     }
 
     #[test]
-    fn canonical_form_version_is_eight() {
+    fn canonical_form_version_is_nine() {
         // Pin the version constant so changes are deliberate.
-        assert_eq!(CANONICAL_FORM_VERSION, 8);
+        assert_eq!(CANONICAL_FORM_VERSION, 9);
     }
 
     // ---- SPEC-015 REQ-709: causal-locality mode is signature-bound ----

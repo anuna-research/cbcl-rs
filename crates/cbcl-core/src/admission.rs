@@ -12,12 +12,13 @@
 use crate::canonical::dialect_hash;
 use crate::dialect::Dialect;
 use crate::message::{CausedBy, Message, WrapperType};
-use crate::projection::verify_causal_for_role;
+use crate::projection::verify_structure;
 use crate::protocol::{CausalViolation, VerificationResult, BEGIN_KEYWORD};
 use crate::r6::{r6_instantiated_violations, r6_violations};
 use crate::role::{parse_wrapper_cast, AgentKey, Cast, CausalLocality, Endpoint};
 use crate::sexpr::{Atom, SExpr};
 use crate::store::{ContentHash, MessageStore, ThreadId, ThreadedMessageStore};
+use crate::witness::{self, Evidence, NoProfiles, Profiles};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::format;
 use alloc::string::String;
@@ -66,7 +67,9 @@ struct Candidate {
 /// allows arbitrary insertion into, removal from, or mutation of accepted history.
 /// Pending candidates have no TTL/eviction. Hosts needing memory bounds should
 /// apply backpressure before receipt; discarded input needs a retry assumption.
-pub struct AdmissionMonitor<G> {
+pub struct AdmissionMonitor<G, P = NoProfiles> {
+    profiles: P,
+    evidence: Evidence,
     dialect: Dialect,
     cast: Cast,
     endpoint: Endpoint,
@@ -90,6 +93,21 @@ impl<G: AdmissionGate> AdmissionMonitor<G> {
         root: Message,
         gate: G,
     ) -> Result<Self, AdmissionError> {
+        Self::with_profiles(dialect, endpoint, root, gate, NoProfiles)
+    }
+}
+
+impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
+    /// Supply a fixed implementation of the supported evidence profiles.
+    /// Profiles cannot replace the required message authentication gate.
+    pub fn with_profiles(
+        dialect: Dialect,
+        endpoint: Endpoint,
+        root: Message,
+        gate: G,
+        profiles: P,
+    ) -> Result<Self, AdmissionError> {
+        witness::validate(&dialect).map_err(AdmissionError::Context)?;
         let context = |s: &str| AdmissionError::Context(String::from(s));
         if !matches!(dialect.causal_locality, CausalLocality::Reject) {
             return Err(context("admission requires full-message causal locality"));
@@ -185,6 +203,8 @@ impl<G: AdmissionGate> AdmissionMonitor<G> {
             .authenticate(&root)
             .map_err(AdmissionError::Authentication)?;
         let mut monitor = Self {
+            profiles,
+            evidence: Evidence::default(),
             dialect,
             cast,
             endpoint,
@@ -197,7 +217,7 @@ impl<G: AdmissionGate> AdmissionMonitor<G> {
             accepted: ThreadedMessageStore::new(),
         };
         monitor.check_message(&root_hash, &root)?;
-        if !matches!(monitor.verify(&root), VerificationResult::Valid) {
+        if !matches!(monitor.structure(&root), VerificationResult::Valid) {
             return Err(context("invalid root nomination"));
         }
         monitor.received.insert(
@@ -209,6 +229,20 @@ impl<G: AdmissionGate> AdmissionMonitor<G> {
         );
         monitor.pending.push_back(root_hash);
         Ok(monitor)
+    }
+
+    /// Supply a missing object and call drain_ready to reconsider pending acts.
+    pub fn provide_evidence(&mut self, pin: &str, object: SExpr) -> Result<(), String> {
+        self.evidence.insert(pin, object)
+    }
+
+    /// Pin an independently folded set from an accepted source thread.
+    pub fn provide_snapshot(
+        &mut self,
+        pin: &str,
+        snapshot: witness::StateSnapshot,
+    ) -> Result<(), String> {
+        self.evidence.insert_snapshot(pin, snapshot)
     }
 
     pub fn root(&self) -> &ContentHash {
@@ -309,7 +343,21 @@ impl<G: AdmissionGate> AdmissionMonitor<G> {
     }
 
     fn verify(&self, message: &Message) -> VerificationResult {
-        verify_causal_for_role(
+        self.structure(message).meet(
+            witness::verify(
+                &self.dialect,
+                message,
+                &self.cast,
+                &self.root,
+                &self.evidence,
+                &self.profiles,
+            )
+            .admission(),
+        )
+    }
+
+    fn structure(&self, message: &Message) -> VerificationResult {
+        verify_structure(
             message,
             &self.endpoint,
             &self.dialect,

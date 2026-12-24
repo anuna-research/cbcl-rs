@@ -84,6 +84,7 @@ pub mod state;
 pub mod store;
 pub mod template;
 pub mod typed_addr;
+pub mod witness;
 
 /// Prelude re-exporting the most-used types.
 pub mod prelude {

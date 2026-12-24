@@ -1,0 +1,14 @@
+(define routes (cbcl) @network
+  (extend publish-result (program input output)
+    (tell @dispatch :program program :input input :output output))
+  (protocol (then begin publish-result))
+  (shape publish-result
+    (require :program symbol)
+    (require :input list)
+    (require :output integer))
+  (predicate computation (program input output) (route-certificate-v1))
+  (witness (act publish-result)
+    (verify computation
+      (content :program)
+      (content :input)
+      (content :output))))

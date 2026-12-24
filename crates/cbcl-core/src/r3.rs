@@ -60,6 +60,7 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
+            witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
             name: String::from("test-dialect"),

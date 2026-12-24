@@ -1,0 +1,402 @@
+//! Bounded, offline evidence obligations for sealed casts and individual acts.
+//! Call after authenticating the complete message. A signed wrapper alone
+//! is not authentication. Missing evidence never grants admission.
+use crate::{
+    canonical::{canonical_encode, dialect_hash},
+    dialect::Dialect,
+    message::{Message, WrapperType},
+    multihash,
+    protocol::{CausalViolation, VerificationResult},
+    role::Cast,
+    sexpr::{Atom, SExpr},
+    store::ContentHash,
+};
+use alloc::{
+    collections::{BTreeMap, BTreeSet},
+    string::String,
+    vec,
+    vec::Vec,
+};
+use sha2::{Digest, Sha256};
+
+// A field can appear in many arguments of a nested expression. Bound
+// scalar copies independently from the size allowed for opaque evidence.
+const MAX_SCALAR_BYTES: usize = 4096;
+
+mod eval;
+mod program;
+mod snapshot;
+use program::{bounded, list, sym, Program, Set};
+pub use snapshot::{state_snapshot, StateSnapshot};
+
+/// Truth order. With fixed inputs conjunction takes the minimum and
+/// disjunction the maximum. Only Valid discharges an obligation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Verdict {
+    Invalid,
+    Unknown,
+    Valid,
+}
+use Verdict::*;
+
+impl Verdict {
+    pub fn check(ok: bool) -> Self {
+        if ok {
+            Valid
+        } else {
+            Invalid
+        }
+    }
+
+    pub fn admission(self) -> VerificationResult {
+        match self {
+            Valid => VerificationResult::Valid,
+            Unknown => VerificationResult::Unknown,
+            Invalid => VerificationResult::Violation(CausalViolation::Witness {
+                reason: "invalid witness obligation".into(),
+            }),
+        }
+    }
+}
+
+/// Validate every branch, including unreachable alternatives, at installation.
+pub fn validate(d: &Dialect) -> Result<(), String> {
+    Program::parse(d).map(|_| ())
+}
+
+/// Context-free pipelines cannot authenticate a cast or check profile
+/// proofs. Route applicable messages to admission, even under a permissive
+/// causal policy. A pinned, unrelated dialect can still use the same agent.
+pub fn requires_admission(d: &Dialect, msg: &Message) -> bool {
+    if d.witnesses.is_empty() {
+        return false;
+    }
+    let mut cursor = msg;
+    loop {
+        match cursor {
+            Message::Wrapped {
+                wrapper: WrapperType::WithRoles,
+                params,
+                ..
+            } => {
+                let pin = params
+                    .get(2)
+                    .and_then(|x| crate::role::parse_dialect_pin(x).ok());
+                if pin.is_none() || pin == d.hash {
+                    return true;
+                }
+                break;
+            }
+            Message::Wrapped { content, .. } => cursor = content,
+            Message::Dialect {
+                dialect_name,
+                inner,
+            } => {
+                if *dialect_name == d.name {
+                    return true;
+                }
+                cursor = inner;
+            }
+            _ => break,
+        }
+    }
+    msg.innermost_simple()
+        .and_then(Message::performative)
+        .is_some_and(|p| {
+            d.defines_performative(p.name())
+                || d.causal_protocol
+                    .as_ref()
+                    .is_some_and(|proto| proto.steps.contains_key(p.name()))
+        })
+}
+
+/// Require exactly one signed identity, an unambiguous scope, and the
+/// correct dialect. The host remains responsible for authenticating it.
+pub fn signer<'a>(d: &Dialect, mut msg: &'a Message) -> Option<&'a str> {
+    let mut found = None;
+    let mut outer = true;
+    loop {
+        match msg {
+            Message::Wrapped {
+                wrapper,
+                params,
+                content,
+            } => {
+                if *wrapper == WrapperType::Signed {
+                    if found.is_some() {
+                        return None;
+                    }
+                    found = Some(sym(params.first()?).ok()?);
+                } else if *wrapper == WrapperType::WithRoles && !outer {
+                    return None;
+                }
+                msg = content;
+            }
+            Message::Dialect {
+                dialect_name,
+                inner,
+            } if *dialect_name == d.name => msg = inner,
+            Message::Simple { .. } => return found,
+            _ => return None,
+        }
+        outer = false;
+    }
+}
+
+fn symbol(s: &str) -> SExpr {
+    SExpr::Atom(Atom::Symbol(s.into()))
+}
+fn string(s: &str) -> SExpr {
+    SExpr::Atom(Atom::Str(s.into()))
+}
+
+/// Native CBCL content pin over canonical typed bytes.
+pub fn address(value: &SExpr) -> String {
+    multihash::encode(&Sha256::digest(canonical_encode(value)).into())
+}
+
+/// Append-only, content-checked dependencies for deterministic replay.
+#[derive(Default)]
+pub struct Evidence {
+    objects: BTreeMap<String, SExpr>,
+    snapshots: BTreeMap<String, StateSnapshot>,
+}
+
+impl Evidence {
+    pub fn insert(&mut self, pin: &str, object: SExpr) -> Result<(), String> {
+        if !bounded(core::slice::from_ref(&object), 16384, 1 << 20) || address(&object) != pin {
+            return Err("wrong or oversized witness object".into());
+        }
+        self.objects.entry(pin.into()).or_insert(object);
+        Ok(())
+    }
+
+    /// A byte object cannot stand in for a replayed state set.
+    pub fn insert_snapshot(&mut self, pin: &str, snapshot: StateSnapshot) -> Result<(), String> {
+        if pin != snapshot.pin() {
+            return Err("wrong state snapshot".into());
+        }
+        self.snapshots.entry(pin.into()).or_insert(snapshot);
+        Ok(())
+    }
+
+    fn resolve<'a>(&'a self, x: &'a SExpr) -> Result<&'a SExpr, Verdict> {
+        match list(x).map_err(|_| Invalid)? {
+            [op, data] if op.is_symbol("inline") => Ok(data),
+            [op, SExpr::Atom(Atom::Str(pin))]
+                if op.is_symbol("ref") && multihash::decode(pin).is_some() =>
+            {
+                self.objects.get(pin).ok_or(Unknown)
+            }
+            _ => Err(Invalid),
+        }
+    }
+}
+
+/// The provider checks the named profile, its signed options, bound inputs
+/// and the statement. A credential presented for another subject or proposal
+/// must fail. Providers must be deterministic and return Unknown for unsupported
+/// profiles. No implicit time, network or registry inputs are available here.
+pub trait Profiles {
+    fn verify(&self, request: &Check<'_>) -> Verdict;
+}
+
+pub struct NoProfiles;
+impl Profiles for NoProfiles {
+    fn verify(&self, _: &Check<'_>) -> Verdict {
+        Unknown
+    }
+}
+
+pub struct Check<'a> {
+    pub profile: &'a str,
+    pub options: &'a [SExpr],
+    pub predicate: &'a str,
+    pub parameters: &'a [SExpr],
+    /// Evaluated terms in declared order. Structured inputs keep their
+    /// original CBCL types. The provider must check its expected schema.
+    pub arguments: &'a [SExpr],
+    pub subject: &'a str,
+    pub statement: &'a str,
+    pub evidence: &'a SExpr,
+    sets: &'a BTreeMap<&'a str, Set<'a>>,
+    objects: &'a Evidence,
+}
+
+impl Check<'_> {
+    /// Resolve a static or historical set declared by the pinned dialect.
+    pub fn member(&self, name: &str, value: &Atom) -> Verdict {
+        snapshot::member(self.sets.get(name), value, self.objects)
+    }
+}
+
+// Message parameters may interleave positional arguments and keyword pairs.
+// Never treat a keyword in value position as an attachment.
+fn split_act(msg: &Message) -> Result<(Message, Option<&SExpr>), Verdict> {
+    let simple = msg.innermost_simple().ok_or(Invalid)?;
+    let Message::Simple { params, .. } = simple else {
+        return Err(Invalid);
+    };
+    let mut clean = simple.clone();
+    let Message::Simple { params: output, .. } = &mut clean else {
+        unreachable!()
+    };
+    output.clear();
+    let mut found = None;
+    let mut iter = params.iter();
+    while let Some(x) = iter.next() {
+        if let SExpr::Atom(Atom::Keyword(k)) = x {
+            let value = iter.next().ok_or(Invalid)?;
+            if k == "witness" {
+                if found.replace(value).is_some() {
+                    return Err(Invalid);
+                }
+                continue;
+            }
+            output.push(x.clone());
+            output.push(value.clone());
+        } else {
+            output.push(x.clone());
+        }
+    }
+    Ok((clean, found))
+}
+
+/// Reconstruct the challenge before collecting presentations. Cast and act
+/// are separate domains. Only subsequent acts bind a completed root address.
+pub fn statement(
+    d: &Dialect,
+    msg: &Message,
+    root: &ContentHash,
+    scope: Scope,
+) -> Result<String, Verdict> {
+    let signer = signer(d, msg).ok_or(Invalid)?;
+    let (simple, _) = split_act(msg)?;
+    challenge(d, msg, &simple, signer, root, scope)
+}
+
+// Use the same witness-free simple message for argument selection and
+// the challenge. No provider can override the source of signed values.
+fn challenge(
+    d: &Dialect,
+    msg: &Message,
+    simple: &Message,
+    signer: &str,
+    root: &ContentHash,
+    scope: Scope,
+) -> Result<String, Verdict> {
+    if simple.thread().is_none() {
+        return Err(Invalid);
+    }
+    let anchor = match msg {
+        Message::Wrapped {
+            wrapper: WrapperType::WithRoles,
+            params,
+            ..
+        } => SExpr::List(vec![symbol("cast"), params.first().ok_or(Invalid)?.clone()]),
+        _ if scope == Scope::Cast => return Err(Invalid),
+        _ if d.roles.is_empty()
+            && matches!(simple.caused_by(), Some(crate::message::CausedBy::Begin)) =>
+        {
+            symbol("begin")
+        }
+        _ => SExpr::List(vec![symbol("root"), string(&root.0)]),
+    };
+    Ok(address(&SExpr::List(vec![
+        symbol("cbcl-witness-v1"),
+        string(&dialect_hash(d)),
+        symbol(match scope {
+            Scope::Cast => "cast",
+            Scope::Act => "act",
+        }),
+        symbol(signer),
+        anchor,
+        simple.into(),
+    ])))
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Scope {
+    Cast,
+    Act,
+}
+
+/// Verify this authenticated message's own obligations. As with causal
+/// admission, a descendant requires an already accepted root. The monitor
+/// enforces this ordering and verifies the cast exactly once, at its root.
+pub fn verify(
+    d: &Dialect,
+    msg: &Message,
+    cast: &Cast,
+    root: &ContentHash,
+    objects: &Evidence,
+    profiles: &dyn Profiles,
+) -> Verdict {
+    let wrapper = match msg {
+        Message::Wrapped {
+            wrapper: WrapperType::WithRoles,
+            params,
+            ..
+        } => Some(params),
+        _ => None,
+    };
+    let outer = wrapper.and_then(|params| params.get(4));
+    if d.witnesses.is_empty() {
+        return Verdict::check(outer.is_none());
+    }
+    let Ok(program) = Program::parse(d) else {
+        return Invalid;
+    };
+    if !d.roles.is_empty() && cast.dialect_pin.as_deref() != Some(dialect_hash(d).as_str()) {
+        return Invalid;
+    }
+    if let Some(params) = wrapper {
+        if crate::role::parse_wrapper_cast(params, &d.roles).as_ref() != Ok(cast) {
+            return Invalid;
+        }
+    }
+    let Ok((simple, inner)) = split_act(msg) else {
+        return Invalid;
+    };
+    let Some(verb) = simple.performative() else {
+        return Invalid;
+    };
+    let Some(signer) = signer(d, msg) else {
+        return Invalid;
+    };
+    let mut result = Valid;
+    for (scope, key, attachment) in [
+        (Scope::Cast, None, outer),
+        (Scope::Act, Some(verb.name()), inner),
+    ] {
+        if scope == Scope::Cast && wrapper.is_none() {
+            continue;
+        }
+        let Some(rule) = program.rules.get(&key) else {
+            if attachment.is_some() {
+                return Invalid;
+            }
+            continue;
+        };
+        let Some(data) = attachment else {
+            return Invalid;
+        };
+        if !bounded(core::slice::from_ref(data), 16384, 1 << 20) {
+            return Invalid;
+        }
+        let Ok(challenge) = challenge(d, msg, &simple, signer, root, scope) else {
+            return Invalid;
+        };
+        let ctx = eval::Context {
+            content: eval::Content::from_simple(&simple),
+            cast,
+            objects,
+            profiles,
+            program: &program,
+            signer,
+            challenge: &challenge,
+        };
+        result = result.min(ctx.evaluate(rule, data).unwrap_or_else(|v| v));
+    }
+    result
+}

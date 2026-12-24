@@ -58,6 +58,7 @@ fn auction_dialect() -> Dialect {
     Dialect {
         types: Default::default(),
         state: None,
+        witnesses: Default::default(),
         state_bounds: None,
         causal_locality: Default::default(),
         roles: parse_roles(&"(auctioneer (* bidder))".parse::<SExpr>().unwrap()).unwrap(),

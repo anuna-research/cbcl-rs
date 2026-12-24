@@ -752,6 +752,7 @@ fn checklist() -> Dialect {
                 ),
             ],
         }),
+        witnesses: Default::default(),
         state_bounds: None,
     };
     insert_replaces(&mut d);

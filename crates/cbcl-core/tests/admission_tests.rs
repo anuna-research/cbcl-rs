@@ -74,6 +74,7 @@ fn dialect() -> Dialect {
         author: None,
         roles: parse_roles(&"(a b c)".parse().unwrap()).unwrap(),
         state: None,
+        witnesses: Default::default(),
         state_bounds: None,
         causal_locality: Default::default(),
         performatives: nodes

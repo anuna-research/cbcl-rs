@@ -266,6 +266,14 @@ pub fn run_pipeline_full<S: MessageStore>(
             let thread_id = ThreadId(thread.clone().unwrap_or_else(|| String::from("default")));
 
             for d in ctx.registry.iter() {
+                // This stateless pipeline has neither an authenticated gate
+                // nor a sealed cast. Never convert missing checks to success
+                // under a permissive unknown-predecessor policy.
+                if cbcl_core::witness::requires_admission(d, &message) {
+                    return PipelineResult::ValidationError(ValidationError::MalformedMessage {
+                        reason: String::from("witness obligations require authenticated admission"),
+                    });
+                }
                 let Some(ref proto) = d.causal_protocol else {
                     continue;
                 };
@@ -671,6 +679,7 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
+                witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
                 name: String::from("proto-dialect"),
@@ -720,6 +729,7 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
+                witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
                 name: String::from("shape-dialect"),
@@ -795,6 +805,7 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
+                witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
                 name: String::from("ack-dialect"),
@@ -901,6 +912,7 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
+                witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
                 name: String::from("ack-dialect"),
@@ -1005,6 +1017,7 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
+                witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
                 name: String::from("ack-with-shape"),
@@ -1081,6 +1094,7 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
+                witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
                 name: String::from("ok-protocol"),
@@ -1127,6 +1141,7 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
+                witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
                 name: String::from("parent-dialect"),
@@ -1274,6 +1289,7 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
+                witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
                 name: String::from("shape-dialect"),

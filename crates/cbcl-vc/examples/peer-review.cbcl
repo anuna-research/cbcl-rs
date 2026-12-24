@@ -1,0 +1,24 @@
+(define peer-review (cbcl) @author
+  (roles (author (* reviewer)))
+  (extend submit (doc) :from author :to reviewer
+    (tell @reviewer doc))
+  (extend review (result) :from reviewer :to author
+    (tell @author result))
+  (protocol (then begin submit review))
+
+  (set universities "Sydney" "Melbourne" "ANU")
+  (set accreditation-authorities "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
+  (predicate researcher (key organisation)
+    (w3c-researcher-jwt-v1
+      (issuers accreditation-authorities)
+      (at "2026-07-01T00:00:00Z")))
+
+  (witness cast
+    (all
+      (= (count (role reviewer)) 2)
+      (distinct p cast (key p))
+      (every p cast
+        (all
+          (member (field p :organisation) universities)
+          (verify researcher (key p) (field p :organisation))))
+      (distinct p cast (field p :organisation)))))

@@ -128,6 +128,9 @@ jobs:
       - name: Compare real Rust projection with kernel-reduced Lean
         run: cargo test -p cbcl-core --test projection_refinement -- --ignored
 
+      - name: Compare proof-carrying acts with the Lean witness evaluator
+        run: cargo test -p cbcl-parser --example proof_carrying_act --locked -- --include-ignored
+
       - name: Compare native repeat verdicts with kernel-reduced Lean
         run: cargo test -p cbcl-parser --test repeat_execution -- --include-ignored
 

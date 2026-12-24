@@ -199,6 +199,20 @@ For bindings, see [JavaScript/TypeScript](js/README.md), [WebAssembly](crates/cb
 
 Field-openings preserve the need for causal evidence: a bare hash cannot establish a missing predecessor's type.
 
+## Witnesses
+
+A dialect can require evidence for a sealed cast or for individual acts.
+The [witness language](docs/reference/witnesses.md) supports three-valued
+verification, explicit sets and sets folded from an accepted source thread.
+Use `(content :input)` to bind a predicate to a signed application parameter.
+Run `cargo run -p cbcl-parser --example proof_carrying_act` to verify a
+shortest-path certificate against the submitted graph and cost.
+The [peer review dialect](crates/cbcl-vc/examples/peer-review.cbcl) checks
+three affiliations against separate sets of institutions and trusted issuers.
+Run `cargo test -p cbcl-vc --test peer_review` to replay signed presentations.
+The [Lean proofs](docs/reference/witnesses.md#machine-checked-guarantees)
+cover all three verdicts, evidence replay, admission and route optimality.
+
 ## Message store
 
 Each agent keeps a local, content-addressed message store. Messages belong to threads and cite predecessor content addresses through `:caused-by`. Each message’s address commits to those references. With authenticated content addresses and admission requiring already-accepted predecessors, accepted history forms a causal Merkle DAG; the raw store alone does not enforce these conditions. The store is an append-only, deduplicated set: exchanging messages merges knowledge by set union, without requiring a global delivery order. The core provides an in-memory implementation; transport and durable storage belong to the host.

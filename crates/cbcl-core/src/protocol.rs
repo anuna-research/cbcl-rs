@@ -384,6 +384,8 @@ pub enum CausalViolation {
     FanInWithoutAllDecl { performative: String },
     /// Role-layer conformance failure (SPEC-014 REQ-612/613/615/618).
     RoleConformance { reason: String },
+    /// A mandatory witness check failed, or this path cannot enforce it.
+    Witness { reason: String },
 }
 
 impl fmt::Display for CausalViolation {
@@ -417,6 +419,7 @@ impl fmt::Display for CausalViolation {
             Self::FanInWithoutAllDecl { performative } => {
                 write!(f, "fan-in without (all ...) declaration for {performative}")
             }
+            Self::Witness { reason } => write!(f, "witness: {reason}"),
             Self::RoleConformance { reason } => {
                 write!(f, "role conformance: {reason}")
             }
