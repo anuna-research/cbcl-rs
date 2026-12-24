@@ -10,6 +10,11 @@ covers the [installed grammar](LeanCbcl/WitnessInstalled.lean),
 The native certificate uses the actual Rust table and a model of its traversal over parsed expressions.
 The correspondence of the raw lexers remains an explicit premise.
 
+[`WitnessQuorum`](LeanCbcl/WitnessQuorum.lean) proves authorization, replay,
+budget safety and equivalence of separate and combined admission guards.
+The [Rust comparison](../docs/reference/witnesses.md#checking-rust-against-lean)
+runs the quorum runtime against [executable Lean traces](WitnessQuorumOracle.lean).
+
 The recursive token and raw Unicode-scalar installation theorems for
 [[SPEC-018-dcfl-installation]] are implemented and independently reviewed.
 There is no claim of Rust parser or installation-gate equivalence.

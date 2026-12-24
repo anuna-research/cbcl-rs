@@ -951,7 +951,13 @@ pub fn verify_state_shape(d: &Dialect, msg: &Message) -> Result<(), ShapeViolati
                             "duplicate state keyword".into(),
                         ));
                     }
-                    if !declared.contains(k) && !ROUTING_KEYWORDS.contains(&k.as_str()) {
+                    // A witness is authenticated protocol metadata. Keep
+                    // duplicate detection and the closed payload schema.
+                    let attachment = k == "witness" && !d.witnesses.is_empty();
+                    if !attachment
+                        && !declared.contains(k)
+                        && !ROUTING_KEYWORDS.contains(&k.as_str())
+                    {
                         return Err(violation(
                             "closed",
                             Some(k),

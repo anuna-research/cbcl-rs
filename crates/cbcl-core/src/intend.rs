@@ -7,7 +7,7 @@
 
 use crate::dialect::Dialect;
 use crate::message::{CausedBy, Message, Performative, Recipients, WrapperType};
-use crate::projection::verify_causal_for_role;
+use crate::projection::verify_role_with_evidence;
 use crate::protocol::{verify_causal, NodeRef, VerificationResult, BEGIN_KEYWORD};
 use crate::r7::{bounds_of, declared_keywords, verify_state_shape};
 use crate::role::{parse_wrapper_cast, AgentKey, Cast, Endpoint};
@@ -406,7 +406,7 @@ pub fn intend(
     verb: &str,
     fields: BTreeMap<String, SExpr>,
 ) -> Result<Message, Reject> {
-    intend_impl(inst, signer, verb, fields, None)
+    intend_impl(inst, signer, verb, fields, None, None)
 }
 
 pub(crate) fn intend_certified(
@@ -416,8 +416,9 @@ pub(crate) fn intend_certified(
     fields: BTreeMap<String, SExpr>,
     runtime: &crate::quorum::Replica,
     nonce: &str,
+    author: Option<crate::quorum::WitnessAuthor<'_>>,
 ) -> Result<Message, Reject> {
-    intend_impl(inst, signer, verb, fields, Some((runtime, nonce)))
+    intend_impl(inst, signer, verb, fields, Some((runtime, nonce)), author)
 }
 
 fn intend_impl(
@@ -426,6 +427,7 @@ fn intend_impl(
     verb: &str,
     fields: BTreeMap<String, SExpr>,
     runtime: Option<(&crate::quorum::Replica, &str)>,
+    author: Option<crate::quorum::WitnessAuthor<'_>>,
 ) -> Result<Message, Reject> {
     let d = inst.dialect;
     let clause: &StateClause = match d.state.as_ref() {
@@ -450,6 +452,7 @@ fn intend_impl(
     }
     for k in fields.keys() {
         if ROUTING_KEYWORDS.contains(&k.as_str())
+            || (k == "witness" && !d.witnesses.is_empty())
             || k == RESERVED_REPLACES
             || k == crate::escrow::PREV
             || k == crate::escrow::DEPS
@@ -712,9 +715,49 @@ fn intend_impl(
         sender: None,
         caused_by: Some(caused_by),
     };
-    let message = Message::Dialect {
+    let mut message = Message::Dialect {
         dialect_name: d.name.clone(),
         inner: alloc::boxed::Box::new(inner),
+    };
+    // The host signs the returned act; for verification the constructed
+    // act is viewed under the signed wrapper it will carry, so that role
+    // conformance can read the signer key (SPEC-014 REQ-612).
+    let as_signed = |message: &Message| Message::Wrapped {
+        wrapper: WrapperType::Signed,
+        params: alloc::vec![SExpr::Atom(Atom::Symbol(signer.0.clone()))],
+        content: alloc::boxed::Box::new(message.clone()),
+    };
+
+    let empty = crate::witness::Evidence::default();
+    let (objects, profiles): (_, &dyn crate::witness::Profiles) = match &author {
+        Some(a) => {
+            if d.witnesses.is_empty() || inst.cast.is_none() {
+                return Err(Reject::Resource("no sealed witness policy".into()));
+            }
+            if crate::witness::requires_attachment(d, verb).map_err(Reject::Resource)? {
+                let root = inst.root.ok_or(Reject::NoPredecessor)?;
+                let challenge = crate::witness::statement(
+                    d,
+                    &as_signed(&message),
+                    &ContentHash(root.address.clone()),
+                    crate::witness::Scope::Act,
+                )
+                .map_err(|v| Reject::NotValid(v.admission()))?;
+                let data = (a.present)(&challenge).map_err(Reject::Resource)?;
+                if !crate::witness::bounded_attachment(&data) {
+                    return Err(Reject::Resource("oversized witness attachment".into()));
+                }
+                if let Message::Dialect { inner, .. } = &mut message {
+                    if let Message::Simple { params, .. } = inner.as_mut() {
+                        params.push(SExpr::Atom(Atom::Keyword("witness".into())));
+                        params.push(data);
+                        *params = crate::canonical::canonical_params(params);
+                    }
+                }
+            }
+            (a.evidence, a.profiles)
+        }
+        None => (&empty, &crate::witness::NoProfiles),
     };
 
     // 7 verify
@@ -725,14 +768,7 @@ fn intend_impl(
     }
     let mut store = inst.store();
     let address = ContentHash(wire_address(simple));
-    // The host signs the returned act; for verification the constructed
-    // act is viewed under the signed wrapper it will carry, so that role
-    // conformance can read the signer key (SPEC-014 REQ-612).
-    let signed = Message::Wrapped {
-        wrapper: WrapperType::Signed,
-        params: alloc::vec![SExpr::Atom(Atom::Symbol(signer.0.clone()))],
-        content: alloc::boxed::Box::new(message.clone()),
-    };
+    let signed = as_signed(&message);
     store.append(address.clone(), inst.thread.clone(), signed.clone());
     let verdict = match (&inst.cast, inst.root) {
         (Some(cast), Some(rt)) => {
@@ -740,7 +776,7 @@ fn intend_impl(
                 role: String::new(),
                 occupant: Some(signer.clone()),
             };
-            verify_causal_for_role(
+            verify_role_with_evidence(
                 &signed,
                 &endpoint,
                 d,
@@ -748,6 +784,8 @@ fn intend_impl(
                 &store,
                 &inst.thread,
                 &ContentHash(rt.address.clone()),
+                objects,
+                profiles,
             )
         }
         _ => verify_causal(verb, simple.caused_by(), &store, protocol, &inst.thread).meet(
@@ -764,6 +802,7 @@ fn intend_impl(
     };
     match verdict {
         VerificationResult::Valid => {
+            let message = if author.is_some() { signed } else { message };
             if let Some((_, c)) = crate::escrow::rule_for(d, verb) {
                 let candidate =
                     Act::from_message(message.clone(), &signer.0).map_err(Reject::Resource)?;

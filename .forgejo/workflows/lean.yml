@@ -133,6 +133,9 @@ jobs:
           cargo test -p cbcl-core --lib --locked witness::syntax::tests -- --include-ignored
           cargo test -p cbcl-parser --test witness --locked -- --include-ignored
 
+      - name: Compare quorum votes, certificates and balances with the Lean composition
+        run: cargo test -p cbcl-parser --test quorum_runtime --locked witness_quorum -- --include-ignored
+
       - name: Compare proof-carrying acts with the Lean witness evaluator
         run: cargo test -p cbcl-parser --example proof_carrying_act --locked -- --include-ignored
 

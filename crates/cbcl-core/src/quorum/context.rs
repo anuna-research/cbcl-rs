@@ -8,7 +8,8 @@ use crate::{
     role::AgentKey,
     sexpr::{Atom, SExpr},
     state::{Act, Rule},
-    store::ThreadId,
+    store::{ContentHash, ThreadId},
+    witness::{self, Verdict},
 };
 use alloc::{
     collections::{BTreeMap, BTreeSet},
@@ -206,11 +207,74 @@ impl Context {
             issuers,
             actors,
         };
+        context.check_genesis_witnesses(auth)?;
         if context.rule.ownership == Ownership::Collective {
             context.structural(opener)?;
         }
         Ok(context)
     }
+    /// Called only after ordinary act authentication. The immutable genesis
+    /// pins the cast. A candidate may never nominate a replacement cast.
+    fn witness_verdict<A: Authentication>(
+        &self,
+        act: &Act,
+        root: bool,
+        auth: &A,
+    ) -> Result<Verdict> {
+        let d = &self.dialect;
+        if d.witnesses.is_empty() {
+            // Preserve plain operations and reject undeclared cast attachments
+            // exactly as the standalone verifier does.
+            return Ok(witness::verify(
+                d,
+                &act.message,
+                &Default::default(),
+                &ContentHash(self.genesis[0].address.clone()),
+                &Default::default(),
+                &witness::NoProfiles,
+            ));
+        }
+        let sealed = &self.genesis[0];
+        if act.simple().thread() != Some(self.thread.0.as_str())
+            || witness::signer(d, &act.message) != Some(act.signer.as_str())
+            || (act.message.wrapper_type() == Some(crate::message::WrapperType::WithRoles)) != root
+        {
+            return Ok(Verdict::Invalid);
+        }
+        let cast = crate::intend::cast_of(&sealed.message, d)?;
+        let empty = witness::Evidence::default();
+        let (objects, profiles) = auth
+            .witness_inputs()
+            .unwrap_or((&empty, &witness::NoProfiles));
+        Ok(witness::verify(
+            d,
+            &act.message,
+            &cast,
+            &ContentHash(sealed.address.clone()),
+            objects,
+            profiles,
+        ))
+    }
+
+    pub(crate) fn check_genesis_witnesses<A: Authentication>(&self, auth: &A) -> Result<()> {
+        witness::validate(&self.dialect)?;
+        for (i, act) in self.genesis.iter().enumerate() {
+            match self.witness_verdict(act, i == 0, auth)? {
+                Verdict::Valid => {}
+                Verdict::Unknown => return Err("genesis witness pending".into()),
+                Verdict::Invalid => return Err("invalid genesis witness".into()),
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn candidate_gate<A: Authentication>(&self, act: &Act, auth: &A) -> Result<Verdict> {
+        if !auth.authenticate_act(act) {
+            return Err("owner signature or protocol admission failed".into());
+        }
+        self.witness_verdict(act, false, auth)
+    }
+
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -309,6 +373,7 @@ impl Context {
     pub(crate) fn matches(&self, inst: &Instance) -> bool {
         self.thread == inst.thread
             && inst.instance_id() == Some(self.opener.as_str())
+            && inst.root == self.genesis.first()
             && crate::canonical::dialect_hash(inst.dialect) == self.dialect_hash
     }
     pub(crate) fn structural(&self, act: &Act) -> Result<()> {

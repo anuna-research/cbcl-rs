@@ -7,6 +7,7 @@ use crate::{
     role::AgentKey,
     sexpr::{Atom, SExpr},
     state::{Act, Value},
+    witness::Verdict,
 };
 use alloc::{
     collections::{BTreeMap, BTreeSet},
@@ -228,6 +229,7 @@ impl Replica {
         if !context.committee.contains(validator) {
             return Err("validator outside committee".into());
         }
+        context.check_genesis_witnesses(auth)?;
         let events = journal
             .load(&context.id, validator)?
             .ok_or("missing journal; initialize explicitly")?;
@@ -640,8 +642,15 @@ impl Replica {
         auth: &A,
     ) -> Result<PublicationResult> {
         self.bound_relay_act(&publication.act)?;
-        if !auth.authenticate_act(&publication.act) {
-            return Err("publication target authentication failed".into());
+        match self.context.candidate_gate(&publication.act, auth)? {
+            Verdict::Valid => {}
+            Verdict::Unknown => {
+                return Ok(PublicationResult::Pending {
+                    items: alloc::vec![RelayItem::Act(publication.act.clone())],
+                    reasons: alloc::vec!["operation witness pending".into()],
+                });
+            }
+            Verdict::Invalid => return Err("invalid operation witness".into()),
         }
         if publication.evidence.len() > self.relay_item_bound() {
             return Err("publication evidence limit exceeded".into());
@@ -1462,8 +1471,12 @@ impl Replica {
             }
             Event::Candidate(a) => {
                 let op = self.operation(a)?;
-                if !auth.authenticate_act(a) {
-                    return Err("owner signature or protocol admission failed".into());
+                // All live registrations, batch commits, relay imports and
+                // journal replay pass this guard before the operation exists.
+                match self.context.candidate_gate(a, auth)? {
+                    Verdict::Valid => {}
+                    Verdict::Unknown => return Err("operation witness pending".into()),
+                    Verdict::Invalid => return Err("invalid operation witness".into()),
                 }
                 if let Some(old) = self.state.operations.get(&a.address) {
                     if *old != op {
@@ -1679,6 +1692,13 @@ impl Replica {
             .context
             .request(VoteKind::OwnedSeal, &id, &self.validator))
     }
+    /// Preflight structural, owner and witness checks without recording a
+    /// candidate or acquiring capacity. Voting still enforces the local budget.
+    pub fn candidate_verdict<A: Authentication>(&self, act: &Act, auth: &A) -> Result<Verdict> {
+        self.operation(act)?;
+        self.context.candidate_gate(act, auth)
+    }
+
     pub fn register<J: Journal, A: Authentication>(
         &mut self,
         act: Act,
@@ -1815,7 +1835,24 @@ impl Replica {
     ) -> core::result::Result<Message, Reject> {
         let bound = Instance::new(inst.dialect, inst.thread.clone(), inst.acts)
             .map_err(Reject::Resource)?;
-        crate::intend::intend_certified(&bound, owner, verb, fields, self, nonce)
+        crate::intend::intend_certified(&bound, owner, verb, fields, self, nonce, None)
+    }
+
+    /// Bind the operation before requesting evidence. Returns a complete
+    /// Signed wrapper for the host to authenticate, with no signature bytes.
+    /// The host must sign it before submission.
+    pub fn intend_with_witness(
+        &self,
+        inst: &Instance,
+        owner: &AgentKey,
+        verb: &str,
+        fields: BTreeMap<String, SExpr>,
+        nonce: &str,
+        witness: WitnessAuthor<'_>,
+    ) -> core::result::Result<Message, Reject> {
+        let bound = Instance::new(inst.dialect, inst.thread.clone(), inst.acts)
+            .map_err(Reject::Resource)?;
+        crate::intend::intend_certified(&bound, owner, verb, fields, self, nonce, Some(witness))
     }
     pub(crate) fn bind_authoring<'a, 'd>(
         &'a self,

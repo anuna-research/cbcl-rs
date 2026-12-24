@@ -1,4 +1,5 @@
 import LeanCbcl.WitnessSyntaxTests
+import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.StateAuthoredConditionConvergence
@@ -3652,3 +3653,26 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.witnessTraceDCFL
 #print axioms CBCL.Witness.witnessStoreRegular
 #print axioms CBCL.Witness.witnessStoreDCFL
+
+-- Witness-gated quorum certification
+#print axioms CBCL.Witness.Quorum.allows_iff
+#print axioms CBCL.Witness.Quorum.gate_iff
+#print axioms CBCL.Witness.Quorum.sign_iff
+#print axioms CBCL.Witness.Quorum.accepted_iff
+#print axioms CBCL.Witness.Quorum.register_then_vote_iff
+#print axioms CBCL.Witness.Quorum.register_iff
+#print axioms CBCL.Witness.Quorum.split_perform_eq
+#print axioms CBCL.Witness.Quorum.split_execute_eq
+#print axioms CBCL.Witness.Quorum.replay_run
+#print axioms CBCL.Witness.Quorum.erase_run
+#print axioms CBCL.Witness.Quorum.operation_admissible
+#print axioms CBCL.Witness.Quorum.final_admissible
+#print axioms CBCL.Witness.Quorum.final_content
+#print axioms CBCL.Witness.Quorum.blocked
+#print axioms CBCL.Witness.Quorum.funded
+#print axioms CBCL.Witness.Quorum.competing_spends
+#print axioms CBCL.Witness.Quorum.no_final_cancel
+#print axioms CBCL.Witness.Quorum.step_composition
+#print axioms CBCL.Witness.Quorum.initial_balance
+#print axioms CBCL.Witness.Quorum.conservation
+#print axioms CBCL.Witness.Quorum.both_bounds

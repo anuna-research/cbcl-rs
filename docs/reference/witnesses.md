@@ -120,6 +120,81 @@ Rust callers constructing a `Dialect` struct literal must add `witnesses: Vec::n
 4. Use `AdmissionMonitor::with_profiles` with an authenticated transport gate and a fixed implementation of `Profiles`. Call `provide_evidence` or `provide_snapshot` as dependencies arrive and run `drain_ready`. Pending roots block descendants. `AdmissionMonitor::new` uses `NoProfiles`, which can check built-in rules and leaves external checks undecided. The parser's `state_exports::admit_with_evidence` supports authenticated acts and accepted histories, including role-free threads. Context-free execution cannot supply this authentication.
 5. Archive dependencies with the transcript. Historical verification uses signed inputs. A requirement about the receipt of a completed signed act needs a later confirmation citing it. A check of eligibility at a fixed date cannot date the act itself.
 
+## Witnesses on quorum-certified bounded counters
+
+A payment needs both evidence and spending capacity. For example, add these
+declarations to a quorum-budget coin dialect whose `pay` operation takes an
+integer amount. The host supplies the agreed permit profile.
+
+```lisp
+(predicate permit (amount) (permit-v1))
+(witness cast (= (count (role holder)) 3))
+(witness (act open) (= (content :name) "Example Coin"))
+(witness (act pay) (verify permit (content :amount)))
+```
+
+Attach `:witness ()` to the outer nomination and the opening act. The
+payment carries its permit inline or by reference. The challenge commits to
+the witness-free payment, including the recipient, epoch, dependencies and
+nonce. Copying the permit onto a second payment with a new nonce must fail
+the profile check. A separately authorized payment can still exceed the
+validator's remaining budget.
+
+The [quorum API](quorum-runtime.md#witness-admission) checks the nomination
+and opener when constructing a context. Each validator checks the candidate
+before recording it. Missing referenced evidence permits a later retry.
+No reservation or effects certificate for that transaction can form while
+a required obligation is unresolved or invalid under the common evidence
+store and fault assumptions.
+
+### What Lean proves
+
+[WitnessQuorum](../../lean-cbcl/LeanCbcl/WitnessQuorum.lean) composes the
+grounded witness evaluator with the multi-parent quorum-budget protocol.
+An execution can interleave evidence deliveries with protocol steps.
+For a committee of `3f + 1`, at most `f` positions may vote arbitrarily.
+A certificate needs `2f + 1` distinct voters.
+
+| Result | Guarantee |
+|---|---|
+| `register_then_vote_iff`, `split_execute_eq` | For an honest reservation, separate checks at context creation, registration and voting give the combined decision. The two executable models agree on rejection and the entire resulting state for every finite command script at a fixed store. |
+| `replay_run`, `erase_run` | Moving consistent evidence deliveries to the start preserves the run. Removing the gate gives a legal run of the original protocol with the same state. |
+| `operation_admissible`, `final_admissible`, `blocked` | Both certificates imply ordinary authorization and satisfaction of the cast, opener and operation obligations. The proof extracts an honest reservation voter by quorum intersection. |
+| `final_content` | For a content-bound predicate, finality implies the existence of supplied evidence accepted on the proposal's own selected fields and challenge. |
+| `step_composition`, `competing_spends`, `no_final_cancel` | A step leaves balances unchanged or applies one funded, authorized transaction. Two spends exceeding initial funds plus final credits cannot both finalize. Cancellation and finality exclude each other. |
+| `conservation`, `both_bounds` | If each authorized operation balances its debits and credits on the chosen coordinates, their total stays constant. For a capped counter, the sum of initial rights and headroom must equal ceiling minus floor. |
+
+The proof assumes a finite transaction catalogue with correctly bound
+identities, effects and grounded rules, fixed profiles, immutable evidence,
+authenticated votes and durable nonforking journals. Each local store can be
+extended to the common replay store. A reader without all the dependencies
+can still see `Unknown`. A valid profile verdict establishes the profile's
+decision. The real-world truth of a claim depends on the profile and trust
+policy. The model covers the concurrent budget phase. It makes no claim about
+progress, network delivery or the separate account-owned handoff.
+
+### Checking Rust against Lean
+
+Run these commands from the repository root.
+
+```sh
+make proof
+cargo test -p cbcl-parser --test quorum_runtime --locked witness_quorum -- --include-ignored
+```
+
+The [Lean oracle](../../lean-cbcl/WitnessQuorumOracle.lean) evaluates all
+54 combinations of ordinary authorization and three verdicts at each scope.
+The [Rust comparison](../../crates/cbcl-parser/tests/quorum_runtime/witness_quorum.rs)
+uses the real context, authoring, registration, journal and voting APIs with
+test signatures and a deterministic fixture profile. It also compares 102
+steps across 18 scenarios, including delayed evidence, competing payments,
+minting, burning, cancellation, release and replay. Three honest validators
+vote and the fourth stays silent. The comparison checks the command outcome,
+verdict, reservation, effects and cancellation certificates, rights and
+headroom, and recovers a validator after each step. These tests exercise the
+Rust implementation on concrete inputs. The universal equivalence theorem
+ranges over the two Lean transition functions.
+
 ## Sets from another thread
 
 A governing dialect can define `(state (universities (values accredit :org)))`. For this register, include `:replaces ()` on an accreditation that supersedes no prior act. A reader authenticates and admits the source history under its own pinned dialect. Call `witness::state_snapshot(&source, "season", &accepted, "universities")` on the resulting acts. This helper takes the same trusted accepted-history input as `state::fold`. It checks identities, thread, duplicates and causal closure. The host remains responsible for authentication, source admission and any completeness or freshness policy.

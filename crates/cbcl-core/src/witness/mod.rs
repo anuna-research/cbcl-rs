@@ -60,6 +60,14 @@ impl Verdict {
     }
 }
 
+pub(crate) fn requires_attachment(d: &Dialect, verb: &str) -> Result<bool, String> {
+    Ok(Program::parse(d)?.rules.contains_key(&Some(verb)))
+}
+
+pub(crate) fn bounded_attachment(data: &SExpr) -> bool {
+    bounded(core::slice::from_ref(data), 16384, 1 << 20)
+}
+
 /// Validate every branch, including unreachable alternatives, at installation.
 pub fn validate(d: &Dialect) -> Result<(), String> {
     Program::parse(d).map(|_| ())
@@ -382,7 +390,7 @@ pub fn verify(
         let Some(data) = attachment else {
             return Invalid;
         };
-        if !bounded(core::slice::from_ref(data), 16384, 1 << 20) || !syntax::evidence(data) {
+        if !bounded_attachment(data) || !syntax::evidence(data) {
             return Invalid;
         }
         let Ok(challenge) = challenge(d, msg, &simple, signer, root, scope) else {

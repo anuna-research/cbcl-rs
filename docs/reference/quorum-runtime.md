@@ -62,11 +62,41 @@ is appended atomically before that update is applied or a signing request expose
 Storage/CAS failure leaves the previous state untouched and returns no request. Retrying a durable vote returns the same preimage.
 Physical durability is a host obligation, not a property of an in-memory test log.
 
+## Witness admission
+
+For a dialect with [witness obligations](witnesses.md#witnesses-on-quorum-certified-bounded-counters),
+pin the dialect in the nomination and implement `Authentication::witness_inputs`
+to expose the locally available `Evidence` and agreed deterministic `Profiles`.
+The default supplies an empty store and no external profiles. Keep the same
+profile semantics and retain all referenced objects and snapshots for recovery.
+The runtime performs no network fetches. The host still authenticates the
+complete signed act and verifies ordinary protocol admission.
+
+`Context::from_instance` verifies the cast and opener. A missing referenced
+dependency blocks context creation until supplied. `Replica::recover` rechecks
+the genesis obligations and replays candidate registration. A failed recovery
+requires the original evidence and journal. Never initialize a replacement
+log for the same validator identity.
+
+Use `intend_with_witness` to supply a `WitnessAuthor`. The binder fixes all
+payment fields before calling `present(statement)` for an operation with an
+obligation. Return the entire attachment value, such as an inline row list
+or a reference already available in the author's evidence store. The binder
+checks the completed act locally and returns a signed wrapper containing the
+signer key. The host still needs to sign it. In witness dialects the
+`:witness` keyword is reserved for this attachment.
+
+Only `Valid` permits registration. `Unknown` leaves a publication pending and
+can be retried after delivery. `Invalid` rejects the candidate. A successful
+registration grants no spending capacity by itself.
+
 ## Transaction and certificate operations
 
 | API | Meaning |
 |---|---|
 | `intend(instance, owner, verb, fields, nonce)` | Shared CBCL binder, adding epoch, dependencies and nonce before owner signing |
+| `intend_with_witness(instance, owner, verb, fields, nonce, author)` | Bind and verify an attachment before owner signing |
+| `candidate_verdict(act, auth)` | Check a structurally valid candidate without writing a journal event or reserving capacity |
 | `register(act, journal, auth)` | Authenticate and retain a candidate; missing dependencies reject for fetch/retry |
 | `prepare_operation(id, journal, auth)` | Enforce local epoch, phase and budget/owned slot; persist before returning signing bytes |
 | `receive(certificate, journal, auth)` | Verify every distinct member signature and complete local prerequisites |

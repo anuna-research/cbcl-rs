@@ -29,6 +29,23 @@ pub trait Authentication {
     /// Verify the owner's actual signature AND normal CBCL protocol admission.
     /// The core additionally rebuilds the act and checks pinned shape/cast/context.
     fn authenticate_act(&self, act: &Act) -> bool;
+
+    /// Immutable witness dependencies and deterministic profiles for this
+    /// pinned instance. Keep these available for journal recovery. With no
+    /// provider, built-in checks work and external checks stay undecided.
+    fn witness_inputs(&self) -> Option<(&crate::witness::Evidence, &dyn crate::witness::Profiles)> {
+        None
+    }
+}
+
+/// Author evidence after the binder fixes the nonce, epoch and signed fields.
+/// The host must still sign the completed representation before submission.
+pub struct WitnessAuthor<'a> {
+    pub evidence: &'a crate::witness::Evidence,
+    pub profiles: &'a dyn crate::witness::Profiles,
+    /// Return the complete value of the act's witness attachment.
+    /// Invoked only when the operation itself has an obligation.
+    pub present: &'a dyn Fn(&str) -> Result<SExpr>,
 }
 /// A complete, nonforking, durable log PER (context, validator), never a shared ledger.
 /// `None` expected sequence atomically creates a previously unused identity.

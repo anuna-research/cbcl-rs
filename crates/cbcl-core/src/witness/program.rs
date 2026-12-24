@@ -1,5 +1,6 @@
 //! Recognise the complete, bounded language before evaluating any branch.
 use super::*;
+use crate::shape::ShapeRule;
 use alloc::{boxed::Box, format};
 
 type Result<T> = core::result::Result<T, String>;
@@ -84,6 +85,17 @@ impl<'a> Program<'a> {
     pub fn parse(d: &'a Dialect) -> Result<Self> {
         if !bounded(&d.witnesses, 2048, 131072) {
             return Err("resource-limit: witness declaration size".into());
+        }
+        if !d.witnesses.is_empty()
+            && d.shapes.iter().any(|shape| {
+                shape.rules.iter().any(|rule| {
+                    matches!(rule,
+                    ShapeRule::Require{ keyword, .. } | ShapeRule::Optional{ keyword, .. }
+                        if keyword == "witness")
+                })
+            })
+        {
+            return Err(":witness is reserved for evidence in a witness dialect".into());
         }
         let mut program = Self::default();
         let mut scopes = BTreeMap::new();

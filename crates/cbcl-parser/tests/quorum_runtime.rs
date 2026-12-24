@@ -1351,3 +1351,6 @@ mod multi_parent;
 
 #[path = "quorum_runtime/owned.rs"]
 mod owned;
+
+#[path = "quorum_runtime/witness_quorum.rs"]
+mod witness_quorum;
