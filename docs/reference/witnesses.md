@@ -72,11 +72,43 @@ A dialect has at most one declaration block per language. Each goal must refer t
 
 ### Pinning execution
 
-Every language declaration starts with exactly one `(semantics "digest" fuel)`. The signed dialect commits to the module, runtime profile and allowance. A goal uses the declared name. Unpinned declarations fail installation. To migrate a policy, insert the header, reissue the dialect and bind new roots to its updated hash. Existing messages provide no way to infer a missing pin.
+Every witness language block starts with exactly one `(semantics "digest" fuel)`. In the example above, `spindle` names the language, the digest selects the executable and its execution rules, and `20000000` sets the fuel allowance. All three are part of the signed dialect. The goal refers back to the block by name.
 
-The digest is the canonical lowercase SHA2-256 multihash of a domain prefix followed by the exact Wasm bytes. The prefix is ASCII `cbcl-witness-wasm-v1`, `wasmi-0.46.0` and `postcard-1.1.3`, each followed by a zero byte. Use `cbcl_spindle::module().semantics()` for the bundled module. Archive the matching bytes and execution profile with the transcript. An incompatible change to the ABI, fuel costs, interpreter or resource rules requires a new profile.
+#### Wasm versioning
 
-The [runtime](../../crates/cbcl-core/src/witness/runtime.rs) accepts only locally registered modules. It recomputes the pin from the registered bytes. It never downloads code from the thread. Each invocation gets fresh memory, globals and fuel. The only host input is the encoded request. The guest has no imports, clock, random source or network. The profile excludes start functions, memory64, multiple memories, SIMD and floating-point operations with platform-dependent NaN results.
+Two participants can both support Wasm binary format 1 and still run different versions of Spindle. CBCL checks the **semantics pin** before either validation or verification.
+
+| Layer | How the version is identified |
+|---|---|
+| Wasm binary format | Both bundled modules start with `00 61 73 6d 01 00 00 00`. The last four bytes encode version 1. The [WebAssembly specification](https://webassembly.github.io/spec/core/binary/modules.html#binary-module) permits new features without changing that field. |
+| CBCL execution profile | `cbcl-witness-wasm-v1` fixes the guest interface, allowed features, resource limits and fuel accounting. This implementation uses Wasmi `0.46.0` and Postcard `1.1.3`. |
+| Language adapter | The pin covers the exact compiled `.wasm` file, including the solver linked into it. Different bytes produce a different pin even if the package version stays the same. |
+
+The [runtime](../../crates/cbcl-core/src/witness/runtime.rs) implements one execution profile. It derives the pin using the following byte sequence. Each `\0` represents one zero byte. The prefix is ASCII and the digest is lowercase hexadecimal.
+
+```text
+prefix = "cbcl-witness-wasm-v1\0wasmi-0.46.0\0postcard-1.1.3\0"
+pin    = "f1220" + hex(SHA256(prefix || wasm_bytes))
+```
+
+Use `cbcl_spindle::module().semantics()` to obtain the pin for the bundled [Spindle module](../../crates/cbcl-spindle/src/spindle.wasm). A plain file checksum omits the profile prefix. The pin alone cannot tell a reader which executable to download. CBCL performs no version negotiation or automatic upgrades.
+
+#### Upgrades and historical replay
+
+| Change | Effect on a signed policy |
+|---|---|
+| Rebuild with identical bytes under the same profile | The pin stays the same. |
+| Change the adapter bytes | Compute a new pin and reissue the dialect to use it. |
+| Change the interpreter, codec, guest interface, fuel schedule or resource rules | Define a new execution profile and recompute the pin, even for unchanged module bytes. |
+| Change only the fuel allowance or a policy rule | The semantics pin stays the same. The signed dialect hash changes. |
+
+For example, a treasury thread started under module A still requires A after the issuer publishes module B. A host with only B returns `Unknown` for A. It cannot substitute B under the name `spindle`. If both use the same profile, a registry can retain both modules and select by pin. Replaying a different profile also requires a runtime that implements that profile.
+
+Archive the exact module, its execution profile, the signed dialect and the authenticated evidence. Check the [rebuild procedure](../../crates/cbcl-spindle/README.md#rebuilding-the-guest) before relying on a source build. If the bytes differ, use the archived module for historical replay. New roots can select a reissued dialect. Unpinned declarations fail installation and require reissue.
+
+#### Execution limits
+
+CBCL accepts only locally registered modules and checks the pin computed from their bytes. Each invocation gets fresh memory, globals and fuel. The only host input is the encoded request. The guest has no imports, clock, random source or network. The profile excludes start functions, memory64, multiple memories, SIMD and floating-point operations with platform-dependent NaN results.
 
 | Resource | v1 limit |
 |---|---|
@@ -256,7 +288,7 @@ Rust callers constructing a `Dialect` struct literal must add `threads: Vec::new
 2. Build the proposed message including its signer identity, recipients, thread, content, causal references and any application nonce. Compute `witness::statement` for each scope before attaching evidence. The challenge is the native address of `(cbcl-witness-v1 "dialect-hash" scope signer anchor simple)`. The cast root uses `(cast bindings)` as its anchor. A thread-bound cast uses `(cast bindings (threads thread-bindings))`. Later acts use `(root "completed-root-address")`. A role-free opener uses `begin`. The simple message omits the witness pair. The scope symbol is `cast` or `act`.
 3. Collect evidence bound to that proposal. Attach it and authenticate the completed representation. Only the completed message address can be cited by a successor.
 4. Use `AdmissionMonitor::with_profiles` with an authenticated transport gate and a fixed implementation of `Profiles`. Call `provide_evidence` or `provide_snapshot` as dependencies arrive and run `drain_ready`. Pending roots block descendants. `AdmissionMonitor::new` uses `NoProfiles`, which can check built-in rules and leaves external checks undecided. The parser's `state_exports::admit_with_evidence` supports authenticated acts and accepted histories, including role-free threads. Context-free execution cannot supply this authentication.
-5. Archive dependencies with the transcript. Historical verification uses signed inputs. A requirement about the receipt of a completed signed act needs a later confirmation citing it. A check of eligibility at a fixed date cannot date the act itself.
+5. Archive dependencies with the transcript, including the [pinned adapter and execution profile](#upgrades-and-historical-replay) for each witness language. Historical verification uses signed inputs. A requirement about the receipt of a completed signed act needs a later confirmation citing it. A check of eligibility at a fixed date cannot date the act itself.
 
 ## Witnesses on quorum-certified bounded counters
 

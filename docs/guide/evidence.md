@@ -23,6 +23,8 @@ Suppose a supplier signs a message that says a parcel arrived. The signature ide
 
 The host must apply its own payment policy before it pays the supplier. It must also record which payment it made. The runtime counts only one copy of an act. Payment software must check for a previous payment before it sends money again.
 
+A dialect can require a [[witnesses|witness]] before admitting a delivery claim. The signed policy specifies the evidence and how to check it.
+
 [[authority|Identity, roles and casts]] explains the role check. [[causality|Threads and causality]] explains how a receiver uses incomplete evidence.
 
 Source: Hugo O’Connor, *A Language for Composing Multi-Agent Protocols*, December 1, 2026, sections 4.6, 5.5, and 7.2–7.3.

@@ -56,7 +56,7 @@ Append optional segments after `examples` in the following order. Compare names 
 7. **Thread declarations**, when present. Append `(threads (alias dialect) ...)` in declaration order with symbolic names and a symbolic spelling for exact digest types. Instance addresses appear only on the sealed root.
 8. **Witnesses**, when present. Append `(witness-v1 clause ...)` containing the `set`, `predicate`, `lang` and `witness` clauses as typed trees in relative source order. Both the language declarations and the goal template contribute to the hash. Runtime bindings are supplied by the authenticated proposal. The role declaration spellings `roles` and `:roles` both produce the same roles segment above. Dialects without witness declarations retain their form 8 bytes.
 
-Each witness language block starts with a signed `(semantics digest fuel)` form. Changing either value changes the dialect preimage. The compiler never supplies an implicit local default.
+Each witness language block starts with a signed `(semantics "digest" fuel)` form. The [semantics digest](witnesses.md#wasm-versioning) covers the execution profile and Wasm bytes. Fuel is a separate integer. Changing either value changes the dialect preimage. The compiler never supplies an implicit local default.
 
 See [witness statements and evidence](witnesses.md) for the separate proposal challenge.
 

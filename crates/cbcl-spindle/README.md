@@ -1,7 +1,8 @@
 # Spindle witness adapter
 
 The host registers the bundled WebAssembly guest with `Spindle::new()`.
-Use `cbcl_spindle::module().semantics()` for its signed identifier.
+Use `cbcl_spindle::module().semantics()` for the [versioned semantics pin](../../docs/reference/witnesses.md#wasm-versioning).
+It covers the execution profile and the exact guest bytes.
 The [treasury](examples/treasury.cbcl) is a complete example.
 
 ```sh
@@ -18,6 +19,11 @@ the independent test guest against the tracked files.
 rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknown
 scripts/build-witness-modules.sh --check
 ```
+
+The checked-in module is the replay artifact. A toolchain version alone does
+not guarantee identical output across build hosts. If `--check` reports a
+difference, compare the files and their semantics pins before publishing.
+Keep the original bytes for existing dialects.
 
 The [build script](../../scripts/build-witness-modules.sh) remaps source paths
 and builds the [guest](guest/src/lib.rs) with its locked dependencies.

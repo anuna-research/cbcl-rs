@@ -38,6 +38,22 @@ def version_highlighting_assets(build):
             page.with_suffix(".html.br").unlink(missing_ok=True)
 
 
+def link_witness_reference(build):
+    # The guide reuses the repository reference pages. Link between their
+    # generated routes and keep examples and proofs at the same revision.
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    repo = f"https://git.anuna.io/anuna-research/cbcl-rs/src/commit/{revision}/"
+    for slug, other in (("witnesses", "canonical-encoding"), ("canonical-encoding", "witnesses")):
+        for extension, start in (("html", 'href="'), ("md", "](")):
+            page = build / slug / f"index.{extension}"
+            source = page.read_text()
+            source = source.replace(start + other + ".md", start + f"../{other}/index.{extension}")
+            source = source.replace(start + "quorum-runtime.md", start + repo + "docs/reference/quorum-runtime.md")
+            source = source.replace(start + "../../", start + repo)
+            page.write_text(source)
+            page.with_suffix(page.suffix + ".br").unlink(missing_ok=True)
+
+
 def add_section_links(page):
     # Use zetl's rendered heading IDs, including its handling of duplicate titles.
     source = page.read_text()
@@ -115,6 +131,7 @@ with tempfile.TemporaryDirectory(dir=site) as tmp:
                     "-o", str(build)], check=True, env=env)
     version_highlighting_assets(build)
     write_llms_index(build)
+    link_witness_reference(build)
     for page in build.glob("*/index.html"):
         add_section_links(page)
     shutil.copyfile("docs/cbcl-grammar.abnf", build / "cbcl-grammar.abnf")
