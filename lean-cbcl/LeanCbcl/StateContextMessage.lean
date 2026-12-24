@@ -8,9 +8,9 @@ set_option autoImplicit false
 namespace CBCL.StateContextMessage
 open CheckpointEvidence StateInstalledContext
 
-/-- The four wrapper categories recognized by native Message. -/
+/-- The wrapper categories recognized by native Message. -/
 inductive Wrapper where
-  | envelope | signed | withLimits | withRoles
+  | envelope | signed | withLimits | withRoles | withThreads
   deriving DecidableEq
 
 /-- Native message categories retaining only context-relevant data. Other simple
@@ -66,7 +66,7 @@ theorem cast_refinement (definition : Definition) (message : Message) (address :
   | wrapped kind params inner ih =>
     cases kind with
     | withRoles => exact StateContextWrapperSyntax.installed_cast definition params address (thread inner)
-    | envelope | signed | withLimits => simpa [metadata,nomination,thread,nativeCast] using ih
+    | envelope | signed | withLimits | withThreads => simpa [metadata,nomination,thread,nativeCast] using ih
 
 /-- Metadata always retains the actual underlying thread, even when nomination
 syntax or semantic role validation fails. -/

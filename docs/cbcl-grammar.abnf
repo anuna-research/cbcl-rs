@@ -101,6 +101,7 @@ UTF8-tail  = %x80-BF
 ; "signed"      -> wrapped-message
 ; "with-limits" -> wrapped-message
 ; "with-roles"  -> wrapped-message
+; "with-threads" -> wrapped-message
 ; otherwise     -> simple-message
 
 ; The head MUST be a symbol; an empty list or a non-symbol head is
@@ -216,9 +217,15 @@ scoped-wrapped-message = list-open wrapper-type
                        ws scoped-message list-close
 
 wrapper-type    = %s"envelope" / %s"signed" / %s"with-limits" / %s"with-roles"
+                / %s"with-threads"
 
 wrapper-param   = expression
 
+; The outer with-threads wraps a pinned with-roles at nomination only.
+; Its sole parameter is a list with exactly one binding per declared alias.
+thread-bindings = list-open thread-binding *( ws thread-binding ) list-close
+thread-binding  = list-open symbol ws ( string / symbol ) list-close
+; The address is a canonical f1220 digest of an authenticated sealed root.
 ; with-roles carries the thread cast (SPEC-014 CON-601, REQ-628):
 ; (with-roles (<binding>+) [:dialect <pin> [:witness <evidence>]] <inner-message>)
 ; binding = "(" role-name key *key ")"
@@ -253,7 +260,7 @@ dialect-clause  = extend-clause
                 / signature-clause
                 / hash-clause
                 / sig-algorithm-clause
-                / roles-clause
+                / roles-clause / threads-clause
                 / witness-set / witness-predicate / witness-lang / witness-clause
                 / causal-locality-clause
                 / state-clause / state-bounds-clause
@@ -329,6 +336,10 @@ hash-clause     = list-open %s":hash" ws ( string / symbol ) list-close
 sig-algorithm-clause = list-open %s":protocol" ws ( string / symbol ) list-close
 
 ; -- Role layer (SPEC-014, R6) --------------------------------------
+
+threads-clause = list-open %s"threads" 1*( ws thread-type ) list-close
+thread-type     = list-open symbol ws ( symbol / string ) list-close
+; A type is an installed dialect name or a canonical dialect digest.
 
 roles-clause    = list-open ( %s"roles" / %s":roles" ) ws role-decl-list list-close
 

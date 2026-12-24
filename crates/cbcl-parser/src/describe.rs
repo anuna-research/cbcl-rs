@@ -307,6 +307,13 @@ pub fn describe(d: &Dialect, text: &str) -> Json {
         "bounds": bounds,
         "text": text,
     });
+    if !d.threads.is_empty() {
+        output["threads"] = json!(d
+            .threads
+            .iter()
+            .map(|t| json!({"name": t.name, "dialect": t.dialect}))
+            .collect::<Vec<_>>());
+    }
     if !d.witnesses.is_empty() {
         output["witnesses"] = json!(d.witnesses.iter().map(serialize).collect::<Vec<_>>());
     }

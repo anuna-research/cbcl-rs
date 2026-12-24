@@ -64,6 +64,12 @@ Physical durability is a host obligation, not a property of an in-memory test lo
 
 ## Witness admission
 
+For [thread-bound instances](witnesses.md#typed-thread-bindings), supply the
+trusted dialect mappings, source nominations and any required projections in
+the same `Evidence` store. Context creation and recovery recheck the entire
+reachable closure. A missing source blocks recovery without changing the
+journal. Retry with the original source evidence.
+
 For a dialect with [witness obligations](witnesses.md#witnesses-on-quorum-certified-bounded-counters),
 pin the dialect in the nomination and implement `Authentication::witness_inputs`
 to expose the locally available `Evidence` and agreed deterministic `Profiles`.

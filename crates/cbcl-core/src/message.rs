@@ -172,8 +172,8 @@ pub enum MessageType {
 
 /// Wrapper type for wrapped messages (REQ-012).
 ///
-/// Four wrapper forms: `envelope`, `signed`, `with-limits`, and the
-/// cast-bearing `with-roles` thread root (SPEC-014 REQ-625).
+/// Message envelopes, signatures, resource limits, cast nominations and
+/// the optional outer thread binding on a sealed root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum WrapperType {
@@ -185,6 +185,8 @@ pub enum WrapperType {
     /// The bindings list travels in `params`; the inner signed message is
     /// carried unchanged.
     WithRoles,
+    /// The immutable outer root binding for external threads.
+    WithThreads,
 }
 
 impl WrapperType {
@@ -195,6 +197,7 @@ impl WrapperType {
             WrapperType::Signed => "signed",
             WrapperType::WithLimits => "with-limits",
             WrapperType::WithRoles => "with-roles",
+            WrapperType::WithThreads => "with-threads",
         }
     }
 
@@ -205,6 +208,7 @@ impl WrapperType {
             "signed" => Some(WrapperType::Signed),
             "with-limits" => Some(WrapperType::WithLimits),
             "with-roles" => Some(WrapperType::WithRoles),
+            "with-threads" => Some(WrapperType::WithThreads),
             _ => None,
         }
     }

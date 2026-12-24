@@ -54,6 +54,51 @@ impl Journal for Memory {
 
 #[test]
 fn exact_payment_gate_precedes_budget_and_replays() {
+    payment(None);
+}
+
+#[test]
+fn recovery_rechecks_bound_registry_before_replaying_reservations() {
+    use cbcl_core::{
+        admission::{AdmissionGate, AdmissionMonitor},
+        message::Message,
+        role::Endpoint,
+        state::wire_address,
+        store::ContentHash,
+    };
+    struct Gate;
+    impl AdmissionGate for Gate {
+        fn authenticate(&self, m: &Message) -> Result<ContentHash, String> {
+            Ok(ContentHash(wire_address(m)))
+        }
+    }
+    let registry =
+        parse_and_install_dialect(&parse(include_str!("../examples/accreditation.cbcl")).unwrap())
+            .unwrap();
+    let d = registry.get(1).unwrap();
+    let root = parse_message(
+        &parse(&format!(
+            r#"(with-roles ((registrar @bank) (reader @alice))
+          :dialect "{}" :witness () (signed @bank (hello :thread "registry" :caused-by begin)))"#,
+            dialect_hash(d)
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let monitor = AdmissionMonitor::new(
+        d.clone(),
+        Endpoint {
+            role: "registrar".into(),
+            occupant: None,
+        },
+        root,
+        Gate,
+    )
+    .unwrap();
+    payment(Some(monitor.thread_root().unwrap()));
+}
+
+fn payment(source: Option<cbcl_core::threads::ThreadRoot>) {
     let src = include_str!("../../../dialects/example-coin.cbcl")
         .replace(
             "(floor 0)",
@@ -68,6 +113,14 @@ fn exact_payment_gate_precedes_budget_and_replays() {
             (witness (act pay) (lang spindle (may (pay ?sender ?recipient ?amount))))
             (state",
         );
+    let src = if source.is_some() {
+        src.replace(
+            "(lang spindle\n",
+            "(threads (registry accreditation)) (lang spindle\n",
+        )
+    } else {
+        src
+    };
     let registry = parse_and_install_dialect(&parse(&src).unwrap()).unwrap();
     let d = registry.get(1).unwrap();
     let root = signed(&format!(
@@ -75,6 +128,15 @@ fn exact_payment_gate_precedes_budget_and_replays() {
         (signed @treasury (hello :thread coin :caused-by begin)))",
         dialect_hash(d)
     ));
+    let root = if let Some(r) = &source {
+        signed(&format!(
+            "(with-threads ((registry {})) {})",
+            r.address(),
+            SExpr::from(&root.message)
+        ))
+    } else {
+        root
+    };
     let open = signed(&format!(
         "(signed @treasury (lang example-coin (open (@bob @treasury)
         :name \"Coin\" :allocations ((@treasury 1000) (@bob 0)) :from @treasury
@@ -87,6 +149,11 @@ fn exact_payment_gate_precedes_budget_and_replays() {
         admitted: base.to_vec(),
         ..Host::default()
     };
+    if let Some(r) = &source {
+        assert!(Context::from_instance(&instance, "coins", None, &host).is_err());
+        host.objects.trust_thread_dialect(r.dialect()).unwrap();
+        host.objects.insert_thread(r.clone()).unwrap();
+    }
     let context = Context::from_instance(&instance, "coins", None, &host).unwrap();
     let mut log = Memory::default();
     let mut replica =
@@ -128,6 +195,11 @@ fn exact_payment_gate_precedes_budget_and_replays() {
     replica
         .prepare_operation(&allowed.address, &mut log, &host)
         .unwrap();
+    if source.is_some() {
+        let evidence = std::mem::take(&mut host.objects);
+        assert!(Replica::recover(context.clone(), "@v0", Limits::default(), &log, &host).is_err());
+        host.objects = evidence;
+    }
     let mut recovered = Replica::recover(context, "@v0", Limits::default(), &log, &host).unwrap();
     let durable = log.0.clone();
     recovered

@@ -1,0 +1,11 @@
+; A reader pins this dialect independently. The registrar must be @bank.
+(define accreditation (cbcl) @bank
+  (roles (registrar reader))
+  (extend accredit (to who) :from registrar :to reader
+    (tell to :who who))
+  (shape accredit (require :who string))
+  (protocol (then begin accredit))
+  (witness cast
+    (every r (role registrar) (= (key r) @bank)))
+  (state
+    (issuers (set-union accredit :who))))

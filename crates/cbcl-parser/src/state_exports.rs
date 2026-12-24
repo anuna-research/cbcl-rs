@@ -309,7 +309,7 @@ pub fn admit_with_evidence(
     evidence: &Evidence,
     profiles: &dyn Profiles,
 ) -> Admission {
-    if !d.witnesses.is_empty()
+    if (!d.witnesses.is_empty() || !d.threads.is_empty())
         && (act
             .message
             .innermost_simple()

@@ -15,12 +15,11 @@ use crate::message::{CausedBy, Message, WrapperType};
 use crate::projection::verify_structure;
 use crate::protocol::{CausalViolation, VerificationResult, BEGIN_KEYWORD};
 use crate::r6::{r6_instantiated_violations, r6_violations};
-use crate::role::{parse_wrapper_cast, AgentKey, Cast, CausalLocality, Endpoint};
+use crate::role::{AgentKey, Cast, CausalLocality, Endpoint};
 use crate::sexpr::{Atom, SExpr};
 use crate::store::{ContentHash, MessageStore, ThreadId, ThreadedMessageStore};
 use crate::witness::{self, Evidence, NoProfiles, Profiles};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
-use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -160,16 +159,7 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
         }) {
             return Err(context("every protocol step needs a base role annotation"));
         }
-        let Message::Wrapped {
-            wrapper: WrapperType::WithRoles,
-            params,
-            ..
-        } = &root
-        else {
-            return Err(context("root must be the outer with-roles wrapper"));
-        };
-        let cast = parse_wrapper_cast(params, &dialect.roles)
-            .map_err(|e| AdmissionError::Context(format!("{e}")))?;
+        let cast = crate::threads::parse_root(&dialect, &root).map_err(AdmissionError::Context)?;
         let pin = dialect_hash(&dialect);
         if dialect.hash.as_deref() != Some(pin.as_str())
             || cast.dialect_pin.as_deref() != Some(pin.as_str())
@@ -202,6 +192,11 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
         let root_hash = gate
             .authenticate(&root)
             .map_err(AdmissionError::Authentication)?;
+        if !dialect.threads.is_empty() && root_hash.0 != crate::state::wire_address(&root) {
+            return Err(context(
+                "thread bindings require a canonical sealed root address",
+            ));
+        }
         let mut monitor = Self {
             profiles,
             evidence: Evidence::default(),
@@ -229,6 +224,58 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
         );
         monitor.pending.push_back(root_hash);
         Ok(monitor)
+    }
+
+    /// Export the authenticated nomination, including when dependencies are
+    /// still pending. Consumers independently replay the complete root graph.
+    pub fn thread_root(&self) -> Result<crate::threads::ThreadRoot, String> {
+        let message = &self.received[&self.root].message;
+        if self.root.0 != crate::state::wire_address(message) {
+            return Err("source root must have its canonical address".into());
+        }
+        Ok(crate::threads::ThreadRoot {
+            message: message.clone(),
+            dialect: self.dialect.clone(),
+            cast: self.cast.clone(),
+        })
+    }
+
+    /// Fold only authenticated, accepted acts of this monitor. Addresses
+    /// must follow the state identity convention for all causal references.
+    pub fn thread_snapshot(&self, field: &str) -> Result<witness::StateSnapshot, String> {
+        if !matches!(self.state(&self.root), Some(AdmissionState::Accepted)) {
+            return Err("thread root is not accepted".into());
+        }
+        let mut acts = Vec::new();
+        for (hash, candidate) in &self.received {
+            if candidate.state != AdmissionState::Accepted {
+                continue;
+            }
+            let m = &candidate.message;
+            let signer = witness::signer(&self.dialect, m).ok_or("ambiguous source signer")?;
+            let act = crate::state::Act::from_message(m.clone(), signer)?;
+            if act.address != hash.0 {
+                return Err("source gate must return canonical state addresses".into());
+            }
+            acts.push(act);
+        }
+        let mut projection = witness::state_snapshot(&self.dialect, &self.thread.0, &acts, field)?;
+        projection.source = Some((
+            self.root.0.clone(),
+            dialect_hash(&self.dialect),
+            field.into(),
+        ));
+        Ok(projection)
+    }
+
+    /// Pin a trusted source type by name before accepting its instances.
+    pub fn trust_thread_dialect(&mut self, d: &Dialect) -> Result<(), String> {
+        self.evidence.trust_thread_dialect(d)
+    }
+
+    /// Deliver source nominations in any order, then call drain_ready.
+    pub fn provide_thread(&mut self, root: crate::threads::ThreadRoot) -> Result<(), String> {
+        self.evidence.insert_thread(root)
     }
 
     /// Supply a missing object and call drain_ready to reconsider pending acts.
@@ -405,8 +452,10 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
                     params,
                     content,
                 } => {
-                    if *wrapper == WrapperType::WithRoles
-                        && !(is_root && core::ptr::eq(cur, message))
+                    if (*wrapper == WrapperType::WithThreads
+                        && !(is_root && core::ptr::eq(cur, message)))
+                        || (*wrapper == WrapperType::WithRoles
+                            && !(is_root && core::ptr::eq(cur, crate::threads::split(message).0)))
                     {
                         return Err(error("only the pinned outer root may carry a cast"));
                     }
@@ -435,7 +484,7 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
         }
         let signer = signer.ok_or_else(|| error("authenticated signed wrapper required"))?;
         if is_root {
-            if message.wrapper_type() != Some(WrapperType::WithRoles)
+            if !crate::threads::is_root(message)
                 || !matches!(simple.caused_by(), Some(CausedBy::Begin))
             {
                 return Err(error("root must be predecessor-free with-roles nomination"));

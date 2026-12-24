@@ -137,6 +137,11 @@ jobs:
           cargo test -p cbcl-core --lib --locked witness::syntax::tests -- --include-ignored
           cargo test -p cbcl-parser --test witness --locked -- --include-ignored
 
+      - name: Compare cross-thread verification with Lean on every graph up to three vertices
+        run: |
+          cargo test --locked -p cbcl-core --lib threads::graph -- --include-ignored
+          cargo test --locked -p cbcl-parser --test threads
+
       - name: Compare the pinned Spindle Lean closure with CBCL witness admission
         run: |
           scripts/check-spindle-bridge.sh

@@ -170,7 +170,7 @@ cargo test -p cbcl-parser --test witness
 cargo test -p cbcl-vc --test peer_review
 ```
 
-Rust callers constructing a `Dialect` struct literal must add `witnesses: Vec::new()` for existing dialects. Serde defaults the field for old records. Exhaustive matches on `CausalViolation` must cover the new `Witness` variant.
+Rust callers constructing a `Dialect` struct literal must add `threads: Vec::new()` and `witnesses: Vec::new()` for existing dialects. Serde defaults the field for old records. Exhaustive matches on `CausalViolation` must cover the new `Witness` variant.
 
 ## Evaluation
 
@@ -184,7 +184,7 @@ Rust callers constructing a `Dialect` struct literal must add `witnesses: Vec::n
 ## Construct and replay
 
 1. Install the agreed dialect. Sign and pin its canonical hash. Trust in the dialect, its issuer policy and the agreed profile implementations is a prerequisite.
-2. Build the proposed message including its signer identity, recipients, thread, content, causal references and any application nonce. Compute `witness::statement` for each scope before attaching evidence. The challenge is the native address of `(cbcl-witness-v1 "dialect-hash" scope signer anchor simple)`. The cast root uses `(cast bindings)` as its anchor. Later acts use `(root "completed-root-address")`. A role-free opener uses `begin`. The simple message omits the witness pair. The scope symbol is `cast` or `act`.
+2. Build the proposed message including its signer identity, recipients, thread, content, causal references and any application nonce. Compute `witness::statement` for each scope before attaching evidence. The challenge is the native address of `(cbcl-witness-v1 "dialect-hash" scope signer anchor simple)`. The cast root uses `(cast bindings)` as its anchor. A thread-bound cast uses `(cast bindings (threads thread-bindings))`. Later acts use `(root "completed-root-address")`. A role-free opener uses `begin`. The simple message omits the witness pair. The scope symbol is `cast` or `act`.
 3. Collect evidence bound to that proposal. Attach it and authenticate the completed representation. Only the completed message address can be cited by a successor.
 4. Use `AdmissionMonitor::with_profiles` with an authenticated transport gate and a fixed implementation of `Profiles`. Call `provide_evidence` or `provide_snapshot` as dependencies arrive and run `drain_ready`. Pending roots block descendants. `AdmissionMonitor::new` uses `NoProfiles`, which can check built-in rules and leaves external checks undecided. The parser's `state_exports::admit_with_evidence` supports authenticated acts and accepted histories, including role-free threads. Context-free execution cannot supply this authentication.
 5. Archive dependencies with the transcript. Historical verification uses signed inputs. A requirement about the receipt of a completed signed act needs a later confirmation citing it. A check of eligibility at a fixed date cannot date the act itself.
@@ -263,6 +263,84 @@ verdict, reservation, effects and cancellation certificates, rights and
 headroom, and recovers a validator after each step. These tests exercise the
 Rust implementation on concrete inputs. The universal equivalence theorem
 ranges over the two Lean transition functions.
+
+## Typed thread bindings
+
+A dialect declares which other threads an instance depends on. Its root chooses the instances. For example, every treasury depends on an accreditation registry, but different treasuries can use different registry roots.
+
+```lisp
+(threads (registry accreditation))
+```
+
+At nomination, put the bindings outside the cast. The addresses below are abbreviated. The string beside `registry` is the canonical address of the source nomination. The string beside `:dialect` is the receiving dialect's hash.
+
+```lisp
+(with-threads ((registry "f1220…registry-root"))
+  (with-roles ((issuer @alice) (holder @bob))
+    :dialect "f1220…treasury-dialect"
+    (signed @alice (hello :thread "coin" :caused-by begin))))
+```
+
+A thread declaration has one to 32 unique local names. Its second column is an installed dialect name or an exact dialect digest. Use a name with a trusted name-to-hash mapping or put the required hash directly in the declaration. Receiving a root never establishes that mapping. A name alone cannot distinguish two issuers of different dialects with the same spelling. The source cast must also enforce the intended authority. The [accreditation example](../../crates/cbcl-spindle/examples/accreditation.cbcl) requires the registrar to be `@bank`.
+
+The implementation uses authenticated, role-bearing roots. Each declared alias must appear exactly once. The receiver rejects missing, extra, repeated, misplaced or malformed bindings. A source reference uses the full address of a sealed nomination, including any upstream bindings. A transport label such as `"registry-42"` cannot identify the source. Changing a binding changes the instance address and the cast's proposal challenge. Existing dialects with no thread declarations retain their encoding.
+
+### Supplying roots and reading state
+
+Construct each `AdmissionMonitor` with a gate that authenticates the entire envelope and returns the canonical state address. A source monitor can export its authenticated nomination before all dependencies arrive. The consuming monitor rechecks the source's own witness obligations against its evidence and installed profiles. Provide every reachable nomination, including transitive dependencies. The order of delivery is immaterial.
+
+```rust
+treasury.trust_thread_dialect(&accreditation)?;
+treasury.provide_thread(registry.thread_root()?)?;
+let root_events = treasury.drain_ready();
+```
+
+The equivalent methods for standalone and quorum replay are `Evidence::trust_thread_dialect` and `Evidence::insert_thread`. A whole thread graph uses one fixed set of verifier implementations and trusted dialect pins. Missing evidence or a missing name resolution yields `Unknown`. A mismatched type or failed required obligation yields `Invalid`. If the treasury root is pending, its descendants wait too. Only the reachable closure is checked. Shared dependencies are evaluated once per traversal. The limit is 256 distinct roots including the receiver and unresolved addresses.
+
+Both `Check` and `LanguageCheck` expose `threads.address(name)`, `threads.root(name)` and `threads.snapshot(name, field, pin)`. A verifier can access only aliases declared by its own dialect. These operations do no network I/O. A root reference establishes identity. A state read additionally requires an exact historical cut. After admitting the source messages, the host can export a projection.
+
+```rust
+let cut = registry.thread_snapshot("issuers")?;
+let pin = cut.pin().to_owned();
+treasury.provide_snapshot(&pin, cut)?;
+let events = treasury.drain_ready();
+```
+
+A monitor folds its accepted messages only. Use the state convention for addresses, including the full sealed root and the simple-message address of each later act. A raw `state_snapshot` is sufficient for the legacy pinned set API below. It cannot attest monitor admission for a thread read. Only a monitor can attach that provenance. A verifier can reproduce it by authenticating and replaying the source transcript.
+
+### Spindle across threads
+
+The [treasury example](../../crates/cbcl-spindle/examples/thread-treasury.cbcl) checks an issuer against the set of accreditations in the bound registry. The local name `registry`, source field `issuers` and choice of selector are all part of the signed policy.
+
+```lisp
+(threads (registry accreditation))
+(lang spindle
+  (import-keys accredited (thread registry issuers (content :cut)))
+  (normally permit (accredited ?holder) (may (mint ?holder))))
+(witness (act mint)
+  (lang spindle (may (mint ?sender))))
+```
+
+The mint specifies `:cut "f1220…snapshot" :witness ()`. The verifier checks the projection's root, source dialect, field and pin. `import-keys` translates key strings to symbols. `import` preserves the original scalar types supported by Spindle. An unavailable projection keeps the query pending. A supplied projection from another field or thread fails even if it has the same members.
+
+**A sender-selected cut is historical.** In this example, membership in a grow-only set establishes that accreditation occurred. It cannot establish current eligibility. For a specific decision point the policy can require an exact digest, for example `(thread registry issuers "f1220…snapshot")`. Neither form establishes freshness, quorum finality or the absence of later revocations. No live registry is consulted during replay.
+
+### Well-founded verification
+
+The [Lean model](../../lean-cbcl/LeanCbcl/Threads.lean) specifies acceptance by accessibility of the required dependency relation and successful checks at every reachable vertex. A digest describing the subject of a claim is data. An edge represents reliance on an established verification result.
+
+The [Rust evaluator](../../crates/cbcl-core/src/threads/graph.rs) starts with a vector of `Invalid` verdicts. Each round recomputes each vertex from its local check and the previous round's required children. After as many rounds as vertices, every acyclic path has been covered. Unavailable roots are explicit `Unknown` leaves. A reachable cycle can never justify itself. The algorithm has no recursive host callbacks for resolving the graph.
+
+`native_iff` proves both acceptance and non-rejection equivalent to this specification on every finite indexed graph. `well_founded_acts` extends the result to any combination of earlier accepted local predecessors and evidence in a directly bound thread. Admission indices decrease along local edges. Structural dependencies decrease along external edges. The proof needs no global clock. The [live comparison](../../lean-cbcl/ThreadsOracle.lean) exercises all 13,974 directed graphs with one to three vertices and all local verdict assignments, including self-loops. Rust also checks a 256-vertex chain and cycle.
+
+The proof assumes a faithful graph, authenticated immutable records, correct local admission and fixed verifier semantics. Typed syntax, graph construction, the compiler and transport authentication remain implementation boundaries. Run the following commands from the workspace root.
+
+```sh
+make proof
+cargo test --locked -p cbcl-core --lib threads::graph -- --include-ignored
+cargo test --locked -p cbcl-parser --test threads
+cargo test --locked -p cbcl-spindle --test threads
+```
 
 ## Sets from another thread
 

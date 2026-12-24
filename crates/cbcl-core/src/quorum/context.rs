@@ -222,7 +222,7 @@ impl Context {
         auth: &A,
     ) -> Result<Verdict> {
         let d = &self.dialect;
-        if d.witnesses.is_empty() {
+        if d.witnesses.is_empty() && d.threads.is_empty() {
             // Preserve plain operations and reject undeclared cast attachments
             // exactly as the standalone verifier does.
             return Ok(witness::verify(
@@ -237,7 +237,7 @@ impl Context {
         let sealed = &self.genesis[0];
         if act.simple().thread() != Some(self.thread.0.as_str())
             || witness::signer(d, &act.message) != Some(act.signer.as_str())
-            || (act.message.wrapper_type() == Some(crate::message::WrapperType::WithRoles)) != root
+            || crate::threads::is_root(&act.message) != root
         {
             return Ok(Verdict::Invalid);
         }

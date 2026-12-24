@@ -90,6 +90,9 @@ impl<'a> Instance<'a> {
 
 /// Read the cast from a root message's `with-roles` wrapper.
 pub fn cast_of(root: &Message, dialect: &Dialect) -> Result<Cast, String> {
+    if !dialect.threads.is_empty() || crate::threads::hidden(root) {
+        return crate::threads::parse_root(dialect, root);
+    }
     let mut cur = root;
     loop {
         match cur {
@@ -452,7 +455,7 @@ fn intend_impl(
     }
     for k in fields.keys() {
         if ROUTING_KEYWORDS.contains(&k.as_str())
-            || (k == "witness" && !d.witnesses.is_empty())
+            || (k == "witness" && (!d.witnesses.is_empty() || !d.threads.is_empty()))
             || k == RESERVED_REPLACES
             || k == crate::escrow::PREV
             || k == crate::escrow::DEPS
@@ -731,7 +734,7 @@ fn intend_impl(
     let empty = crate::witness::Evidence::default();
     let (objects, profiles): (_, &dyn crate::witness::Profiles) = match &author {
         Some(a) => {
-            if d.witnesses.is_empty() || inst.cast.is_none() {
+            if (d.witnesses.is_empty() && d.threads.is_empty()) || inst.cast.is_none() {
                 return Err(Reject::Resource("no sealed witness policy".into()));
             }
             if crate::witness::requires_attachment(d, verb).map_err(Reject::Resource)? {

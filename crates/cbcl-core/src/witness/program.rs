@@ -85,10 +85,11 @@ pub(super) fn bounded(xs: &[SExpr], mut nodes: usize, mut bytes: usize) -> bool 
 
 impl<'a> Program<'a> {
     pub fn parse(d: &'a Dialect) -> Result<Self> {
+        crate::threads::validate(d)?;
         if !bounded(&d.witnesses, 2048, 131072) {
             return Err("resource-limit: witness declaration size".into());
         }
-        if !d.witnesses.is_empty()
+        if (!d.witnesses.is_empty() || !d.threads.is_empty())
             && d.shapes.iter().any(|shape| {
                 shape.rules.iter().any(|rule| {
                     matches!(rule,
@@ -249,6 +250,8 @@ impl<'a> Program<'a> {
                     Language {
                         name,
                         declarations,
+                        scope,
+                        threads: &d.threads,
                         goal,
                     },
                     inputs,

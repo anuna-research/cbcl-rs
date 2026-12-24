@@ -53,7 +53,8 @@ Append optional segments after `examples` in the following order. Compare names 
 4. **Causal locality**, for derive mode. Emit `(causal-locality derive)`. Default reject mode contributes zero children.
 5. **State**, when present. Emit `(state entry ...)` in declaration order, using the projections below.
 6. **State bounds**, when present. Emit `(state-bounds max-string max-list max-number max-fields)` with all four resolved integer values.
-7. **Witnesses**, when present. Append `(witness-v1 clause ...)` containing the `set`, `predicate`, `lang` and `witness` clauses as typed trees in relative source order. Both the language declarations and the goal template contribute to the hash. Runtime bindings are supplied by the authenticated proposal. The role declaration spellings `roles` and `:roles` both produce the same roles segment above. Dialects without witness declarations retain their form 8 bytes.
+7. **Thread declarations**, when present. Append `(threads (alias dialect) ...)` in declaration order with symbolic names and a symbolic spelling for exact digest types. Instance addresses appear only on the sealed root.
+8. **Witnesses**, when present. Append `(witness-v1 clause ...)` containing the `set`, `predicate`, `lang` and `witness` clauses as typed trees in relative source order. Both the language declarations and the goal template contribute to the hash. Runtime bindings are supplied by the authenticated proposal. The role declaration spellings `roles` and `:roles` both produce the same roles segment above. Dialects without witness declarations retain their form 8 bytes.
 
 See [witness statements and evidence](witnesses.md) for the separate proposal challenge.
 
@@ -133,4 +134,4 @@ Verify using the declared discipline. The v1 full-bytes discipline takes the sup
 
 ### Address used by a state act
 
-For a state predecessor reference, first select the identity subtree, then compute its message address. Inspect the innermost simple message. An act with a predecessor address uses that simple message. For a root (absent causal reference, `begin`, or an internally constructed empty predecessor list), walk inward from the outer message through dialect and wrapper nodes. Use the first `with-roles` subtree encountered, including its cast and inner message. If there is no such wrapper, use the simple message. Consequently, a cast-bearing root and its unwrapped simple message can have different addresses even when they carry the same content.
+For a state predecessor reference, first select the identity subtree, then compute its message address. Inspect the innermost simple message. An act with a predecessor address uses that simple message. For a root (absent causal reference, `begin`, or an internally constructed empty predecessor list), walk inward from the outer message through dialect and wrapper nodes. Use the first `with-threads` or `with-roles` subtree encountered, including any thread bindings, the cast and the inner message. If there is no such wrapper, use the simple message. Consequently, a cast-bearing root and its unwrapped simple message can have different addresses even when they carry the same content.

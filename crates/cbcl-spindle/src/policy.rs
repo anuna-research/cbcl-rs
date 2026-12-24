@@ -228,10 +228,73 @@ struct Clause<'a> {
     vars: Vars<'a>,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Source<'a> {
+    Set(&'a str),
+    Thread {
+        alias: &'a str,
+        field: &'a str,
+        at: &'a SExpr,
+    },
+}
+
+impl<'a> Source<'a> {
+    fn parse(s: &'a SExpr, lang: &Language<'_>) -> Result<Self> {
+        if let SExpr::List(_) = s {
+            let ("thread", [t, f, at]) = form(s)? else {
+                return Err("expected (thread name field snapshot-pin)".into());
+            };
+            let alias = name(t)?;
+            let field = name(f)?;
+            if !lang.threads.iter().any(|t| t.name == alias) {
+                return Err(format!("undeclared thread {alias}"));
+            }
+            match at {
+                SExpr::Atom(Atom::Str(pin)) if cbcl_core::multihash::decode(pin).is_some() => {}
+                _ if lang.scope == cbcl_core::witness::Scope::Act
+                    && matches!(unary(at,"content"),Some(SExpr::Atom(Atom::Keyword(k)))
+                        if k!="witness" && !cbcl_core::state::ROUTING_KEYWORDS.contains(&k.as_str())) =>
+                    {}
+                _ => return Err("expected pinned snapshot digest or application field".into()),
+            }
+            return Ok(Self::Thread { alias, field, at });
+        }
+        Ok(Self::Set(name(s)?))
+    }
+
+    fn resolve<'r>(
+        self,
+        request: &'r LanguageCheck<'_>,
+    ) -> std::result::Result<Box<dyn ExactSizeIterator<Item = &'r Atom> + 'r>, Verdict> {
+        match self {
+            Self::Set(s) => request.set(s),
+            Self::Thread { alias, field, at } => {
+                let selected;
+                let pin = match at {
+                    SExpr::Atom(Atom::Str(pin)) => pin,
+                    _ => {
+                        let Some(SExpr::Atom(Atom::Keyword(k))) = unary(at, "content") else {
+                            return Err(Verdict::Invalid);
+                        };
+                        selected = request.application_field(k);
+                        let Some(SExpr::Atom(Atom::Str(pin))) = &selected else {
+                            return Err(Verdict::Invalid);
+                        };
+                        pin
+                    }
+                };
+                Ok(Box::new(
+                    request.threads.snapshot(alias, field, pin)?.iter(),
+                ))
+            }
+        }
+    }
+}
+
 pub(super) struct Policy<'a> {
     rules: Vec<Clause<'a>>,
     prefer: Vec<(&'a str, &'a str)>,
-    pub imports: Vec<(&'a str, &'a str, bool)>,
+    pub imports: Vec<(&'a str, Source<'a>, bool)>,
     goal: Pattern<'a>,
     inputs: Vars<'a>,
     sig: Signature<'a>,
@@ -263,7 +326,7 @@ impl<'a> Policy<'a> {
                     if sorts.len() != 1 || (op == "import-keys" && sorts[0] == Sort::Integer) {
                         return Err("set imports require a compatible unary predicate".into());
                     }
-                    imports.push((p, name(s)?, op == "import-keys"));
+                    imports.push((p, Source::parse(s, lang)?, op == "import-keys"));
                     continue;
                 }
                 ("given", [fact]) => (None, RuleType::Fact, vec![], fact),
@@ -349,7 +412,7 @@ impl<'a> Policy<'a> {
         let imports = self
             .imports
             .iter()
-            .map(|&(pred, set, keys)| Ok((pred, keys, request.set(set)?)))
+            .map(|&(pred, set, keys)| Ok((pred, keys, set.resolve(request)?)))
             .collect::<std::result::Result<Vec<_>, Verdict>>()?;
         let mut bindings = BTreeMap::new();
         for (&slot, sort) in &self.inputs {

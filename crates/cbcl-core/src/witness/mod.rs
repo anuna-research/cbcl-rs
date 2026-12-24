@@ -88,7 +88,10 @@ pub fn validate(d: &Dialect) -> Result<(), String> {
 /// proofs. Route applicable messages to admission, even under a permissive
 /// causal policy. A pinned, unrelated dialect can still use the same agent.
 pub fn requires_admission(d: &Dialect, msg: &Message) -> bool {
-    if d.witnesses.is_empty() {
+    if crate::threads::hidden(msg) {
+        return true;
+    }
+    if d.witnesses.is_empty() && d.threads.is_empty() {
         return false;
     }
     let mut cursor = msg;
@@ -133,6 +136,10 @@ pub fn requires_admission(d: &Dialect, msg: &Message) -> bool {
 /// Require exactly one signed identity, an unambiguous scope, and the
 /// correct dialect. The host remains responsible for authenticating it.
 pub fn signer<'a>(d: &Dialect, mut msg: &'a Message) -> Option<&'a str> {
+    if msg.wrapper_type() == Some(WrapperType::WithThreads) {
+        crate::threads::parse_root(d, msg).ok()?;
+        msg = crate::threads::split(msg).0;
+    }
     let mut found = None;
     let mut outer = true;
     loop {
@@ -142,6 +149,9 @@ pub fn signer<'a>(d: &Dialect, mut msg: &'a Message) -> Option<&'a str> {
                 params,
                 content,
             } => {
+                if *wrapper == WrapperType::WithThreads {
+                    return None;
+                }
                 if *wrapper == WrapperType::Signed {
                     if found.is_some() {
                         return None;
@@ -178,8 +188,9 @@ pub fn address(value: &SExpr) -> String {
 /// Append-only, content-checked dependencies for deterministic replay.
 #[derive(Default)]
 pub struct Evidence {
+    pub(crate) sources: crate::threads::Sources,
     objects: BTreeMap<String, SExpr>,
-    snapshots: BTreeMap<String, StateSnapshot>,
+    pub(crate) snapshots: BTreeMap<String, StateSnapshot>,
 }
 
 impl Evidence {
@@ -196,7 +207,26 @@ impl Evidence {
         if pin != snapshot.pin() {
             return Err("wrong state snapshot".into());
         }
-        self.snapshots.entry(pin.into()).or_insert(snapshot);
+        // A monitor can add provenance to the same immutable projection.
+        // A raw snapshot can never erase this proof or replace the members.
+        let stored = self.snapshots.entry(pin.into());
+        match stored {
+            alloc::collections::btree_map::Entry::Vacant(v) => {
+                v.insert(snapshot);
+            }
+            alloc::collections::btree_map::Entry::Occupied(mut o) => {
+                if o.get().members != snapshot.members
+                    || (o.get().source.is_some()
+                        && snapshot.source.is_some()
+                        && o.get().source != snapshot.source)
+                {
+                    return Err("conflicting state snapshot".into());
+                }
+                if o.get().source.is_none() {
+                    o.get_mut().source = snapshot.source;
+                }
+            }
+        }
         Ok(())
     }
 
@@ -247,6 +277,8 @@ pub struct Language<'a> {
     pub name: &'a str,
     pub declarations: &'a [SExpr],
     pub goal: &'a SExpr,
+    pub scope: Scope,
+    pub threads: &'a [crate::threads::ThreadDecl],
 }
 
 /// The only dynamic inputs to a language verifier. Bindings are typed data
@@ -256,12 +288,25 @@ pub struct LanguageCheck<'a> {
     pub bindings: BTreeMap<&'a str, SExpr>,
     pub statement: &'a str,
     pub subject: &'a str,
+    pub threads: crate::threads::BoundThreads<'a>,
+    content: &'a eval::Content<'a>,
     attachment: Option<&'a SExpr>,
     sets: &'a BTreeMap<&'a str, Set<'a>>,
     objects: &'a Evidence,
 }
 
 impl LanguageCheck<'_> {
+    /// A top-level application parameter, using the same checks as named slots.
+    pub fn application_field(&self, name: &str) -> Option<SExpr> {
+        if self.language.scope != Scope::Act
+            || name == "witness"
+            || crate::state::ROUTING_KEYWORDS.contains(&name)
+        {
+            return None;
+        }
+        self.content.select(Some(name))
+    }
+
     /// A complete literal or pinned snapshot set. A missing snapshot must
     /// never be interpreted as an empty set.
     pub fn set(
@@ -300,6 +345,7 @@ pub struct Check<'a> {
     pub subject: &'a str,
     pub statement: &'a str,
     pub evidence: &'a SExpr,
+    pub threads: crate::threads::BoundThreads<'a>,
     sets: &'a BTreeMap<&'a str, Set<'a>>,
     objects: &'a Evidence,
 }
@@ -369,12 +415,19 @@ fn challenge(
     if simple.thread().is_none() {
         return Err(Invalid);
     }
-    let anchor = match msg {
+    let (nomination, bindings) = crate::threads::split(msg);
+    let anchor = match nomination {
         Message::Wrapped {
             wrapper: WrapperType::WithRoles,
             params,
             ..
-        } => SExpr::List(vec![symbol("cast"), params.first().ok_or(Invalid)?.clone()]),
+        } => {
+            let mut anchor = vec![symbol("cast"), params.first().ok_or(Invalid)?.clone()];
+            if let Some([rows]) = bindings {
+                anchor.push(SExpr::List(vec![symbol("threads"), rows.clone()]));
+            }
+            SExpr::List(anchor)
+        }
         _ if scope == Scope::Cast => return Err(Invalid),
         _ if d.roles.is_empty()
             && matches!(simple.caused_by(), Some(crate::message::CausedBy::Begin)) =>
@@ -413,7 +466,28 @@ pub fn verify(
     objects: &Evidence,
     profiles: &dyn Profiles,
 ) -> Verdict {
-    let wrapper = match msg {
+    let local = verify_local(d, msg, cast, root, objects, profiles);
+    if local == Invalid {
+        return Invalid;
+    }
+    crate::threads::verify(local, d, cast, root, objects, profiles)
+}
+
+pub(crate) fn verify_local(
+    d: &Dialect,
+    msg: &Message,
+    cast: &Cast,
+    root: &ContentHash,
+    objects: &Evidence,
+    profiles: &dyn Profiles,
+) -> Verdict {
+    if crate::threads::hidden(msg)
+        && (crate::threads::parse_root(d, msg).as_ref() != Ok(cast)
+            || crate::state::wire_address(msg) != root.0)
+    {
+        return Invalid;
+    }
+    let wrapper = match crate::threads::split(msg).0 {
         Message::Wrapped {
             wrapper: WrapperType::WithRoles,
             params,
@@ -422,7 +496,7 @@ pub fn verify(
         _ => None,
     };
     let outer = wrapper.and_then(|params| params.get(4));
-    if d.witnesses.is_empty() {
+    if d.witnesses.is_empty() && d.threads.is_empty() {
         return Verdict::check(outer.is_none());
     }
     let Ok(program) = Program::parse(d) else {
@@ -438,10 +512,8 @@ pub fn verify(
     if !d.roles.is_empty() && cast.dialect_pin.as_deref() != Some(dialect_hash(d).as_str()) {
         return Invalid;
     }
-    if let Some(params) = wrapper {
-        if crate::role::parse_wrapper_cast(params, &d.roles).as_ref() != Ok(cast) {
-            return Invalid;
-        }
+    if wrapper.is_some() && crate::threads::parse_root(d, msg).as_ref() != Ok(cast) {
+        return Invalid;
     }
     let Ok((simple, inner)) = split_act(msg) else {
         return Invalid;

@@ -76,6 +76,12 @@ pub struct Cast {
     /// warn-then-reject transition window).
     #[cfg_attr(feature = "serde", serde(default))]
     pub dialect_pin: Option<String>,
+    /// Local thread names and the immutable external root addresses they select.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "BTreeMap::is_empty")
+    )]
+    pub threads: BTreeMap<String, String>,
 }
 
 impl Cast {
@@ -384,6 +390,7 @@ pub fn parse_cast(bindings: &SExpr, roles: &[RoleDecl]) -> Result<Cast, R6Violat
     let mut cast = Cast {
         singleton: BTreeMap::new(),
         indexed: BTreeMap::new(),
+        threads: Default::default(),
         dialect_pin: None,
     };
     for item in items {

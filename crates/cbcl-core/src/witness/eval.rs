@@ -45,7 +45,7 @@ impl<'a> Content<'a> {
         }
     }
 
-    fn select(&self, key: Option<&str>) -> Option<SExpr> {
+    pub(super) fn select(&self, key: Option<&str>) -> Option<SExpr> {
         let value = match key {
             Some(k) => self.fields.get(k).copied().flatten()?,
             None => self.payload,
@@ -205,9 +205,11 @@ impl Run<'_> {
                 let subject = self.vars.last().expect("sender always bound");
                 self.ctx.profiles.verify_language(&LanguageCheck {
                     language: *language,
+                    content: &self.ctx.content,
                     bindings,
                     subject,
                     statement: self.ctx.challenge,
+                    threads: crate::threads::BoundThreads::new(self.ctx.cast, self.ctx.objects),
                     attachment: self
                         .rows
                         .get(subject)
@@ -246,6 +248,7 @@ impl Run<'_> {
                     arguments: &arguments,
                     subject,
                     statement: self.ctx.challenge,
+                    threads: crate::threads::BoundThreads::new(self.ctx.cast, self.ctx.objects),
                     evidence,
                     sets: &self.ctx.program.sets,
                     objects: self.ctx.objects,

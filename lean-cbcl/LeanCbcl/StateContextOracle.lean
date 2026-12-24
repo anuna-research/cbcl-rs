@@ -72,6 +72,7 @@ def messageLayer (j : Json) : Check (CBCL.StateContextMessage.Message → CBCL.S
     | "signed" => pure .signed
     | "with-limits" => pure .withLimits
     | "with-roles" => pure .withRoles
+    | "with-threads" => pure .withThreads
     | _ => throw "unknown message wrapper"
   let raw ← CBCL.parse (← (← j.getObjVal? "params").getStr?)
   let .list params := raw | throw "message wrapper params must be a list"

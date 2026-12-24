@@ -1,6 +1,7 @@
 import LeanCbcl.WitnessSyntaxTests
 import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessLanguage
+import LeanCbcl.Threads
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.StateAuthoredConditionConvergence
@@ -3690,3 +3691,20 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.Language.missing_imports
 #print axioms CBCL.Witness.Language.replay
 #print axioms CBCL.Witness.Language.final_language
+
+-- Well-founded cross-thread verification.
+#print axioms CBCL.Threads.sweep_iff
+#print axioms CBCL.Threads.no_return
+#print axioms CBCL.Threads.sound
+#print axioms CBCL.Threads.native_iff
+#print axioms CBCL.Threads.valid_iff
+#print axioms CBCL.Threads.invalid_iff
+#print axioms CBCL.Threads.unknown_iff
+#print axioms CBCL.Threads.cycle_rejected
+#print axioms CBCL.Threads.well_founded_acts
+#print axioms CBCL.Threads.child_valid
+#print axioms CBCL.Threads.missing_blocks
+#print axioms CBCL.Threads.rust_min_eq
+#print axioms CBCL.Threads.reachable_cycle
+#print axioms CBCL.Threads.read_iff
+#print axioms CBCL.Threads.read_stable

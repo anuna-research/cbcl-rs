@@ -1,5 +1,12 @@
 # Lean proof status
 
+[Threads](LeanCbcl/Threads.lean) proves that the Rust graph algorithm's
+three verdicts agree with the accessibility specification for every finite
+graph. It covers chains of local predecessors and cross-thread evidence.
+[ThreadsOracle](ThreadsOracle.lean) generates the comparison cases.
+See [well-founded verification](../docs/reference/witnesses.md#well-founded-verification)
+for the trust boundary and reproduction commands.
+
 [Witness rules and proof-carrying acts](../docs/reference/witnesses.md#machine-checked-guarantees)
 have machine-checked verdict, binding, admission and replay theorems in
 [`Witness`](LeanCbcl/Witness.lean) and [`WitnessAdmission`](LeanCbcl/WitnessAdmission.lean).

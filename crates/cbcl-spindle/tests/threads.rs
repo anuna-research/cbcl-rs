@@ -1,0 +1,159 @@
+//! Replay source and consumer from their wire messages. The fixture gate
+//! uses state addresses. In deployment it must also authenticate signatures.
+use cbcl_core::{
+    admission::{
+        AdmissionGate, AdmissionMonitor,
+        AdmissionState::{Accepted, Pending, Rejected},
+    },
+    canonical::dialect_hash,
+    dialect::Dialect,
+    message::Message,
+    role::Endpoint,
+    state::Act,
+    store::ContentHash,
+    witness::{self, StateSnapshot},
+};
+use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
+use cbcl_spindle::Spindle;
+struct Gate;
+impl AdmissionGate for Gate {
+    fn authenticate(&self, m: &Message) -> Result<ContentHash, String> {
+        Ok(ContentHash(
+            Act::from_message(m.clone(), "fixture")?.address,
+        ))
+    }
+}
+fn msg(s: &str) -> Message {
+    parse_message(&parse(s).unwrap()).unwrap()
+}
+fn install(src: &str) -> Dialect {
+    parse_and_install_dialect(&parse(src).unwrap())
+        .unwrap()
+        .get(1)
+        .unwrap()
+        .clone()
+}
+fn endpoint(role: &str) -> Endpoint {
+    Endpoint {
+        role: role.into(),
+        occupant: None,
+    }
+}
+const SOURCE: &str = include_str!("../examples/accreditation.cbcl");
+const CONSUMER: &str = include_str!("../examples/thread-treasury.cbcl");
+fn registry(d: &Dialect, id: &str) -> AdmissionMonitor<Gate> {
+    let r = msg(&format!(
+        r#"(with-roles ((registrar @bank) (reader @alice))
+       :dialect "{}" :witness () (signed @bank (hello :thread "{id}" :caused-by begin)))"#,
+        dialect_hash(d)
+    ));
+    let mut monitor = AdmissionMonitor::new(d.clone(), endpoint("registrar"), r, Gate).unwrap();
+    assert!(monitor.thread_snapshot("issuers").is_err());
+    assert_eq!(monitor.step().unwrap().state, Accepted);
+    let issue = msg(&format!(
+        r#"(signed @bank (lang accreditation
+      (accredit @alice :who "@alice" :thread "{id}" :caused-by {})))"#,
+        monitor.root().0
+    ));
+    monitor.receive(issue).unwrap();
+    assert_eq!(monitor.step().unwrap().state, Accepted);
+    monitor
+}
+fn treasury(
+    d: &Dialect,
+    source: &AdmissionMonitor<Gate>,
+    policy: &str,
+) -> AdmissionMonitor<Gate, Spindle> {
+    let t = install(policy);
+    let root = msg(&format!(
+        r#"(with-threads ((registry "{}"))
+      (with-roles ((issuer @alice) (holder @bob)) :dialect "{}"
+       (signed @alice (hello :thread "coin" :caused-by begin))))"#,
+        source.root().0,
+        dialect_hash(&t)
+    ));
+    let mut monitor =
+        AdmissionMonitor::with_profiles(t, endpoint("issuer"), root, Gate, Spindle::new()).unwrap();
+    monitor.trust_thread_dialect(d).unwrap();
+    monitor
+        .provide_thread(source.thread_root().unwrap())
+        .unwrap();
+    assert_eq!(monitor.step().unwrap().state, Accepted);
+    monitor
+}
+fn mint(root: &ContentHash, pin: &str) -> Message {
+    msg(&format!(
+        r#"(signed @alice (lang treasury (mint @bob :amount 100 :cut "{pin}"
+      :thread "coin" :caused-by {} :witness ())))"#,
+        root.0
+    ))
+}
+
+#[test]
+fn spindle_requires_the_bound_source_field_and_admission_provenance() {
+    // Add an identically populated projection to isolate the field-name check.
+    let d = install(&SOURCE.replace("(state", "(state (other (set-union accredit :who))"));
+    let r = registry(&d, "season");
+    let foreign = registry(&d, "elsewhere");
+    let cut = r.thread_snapshot("issuers").unwrap();
+    let mut t = treasury(&d, &r, CONSUMER);
+    let deliver = |t: &mut AdmissionMonitor<Gate, Spindle>, s: StateSnapshot| {
+        let pin = s.pin().to_string();
+        t.provide_snapshot(&pin, s).unwrap();
+        t.receive(mint(t.root(), &pin)).unwrap();
+        t.step().unwrap().state
+    };
+    assert!(matches!(
+        deliver(&mut t, foreign.thread_snapshot("issuers").unwrap()),
+        Rejected(_)
+    ));
+    assert!(matches!(
+        deliver(&mut t, r.thread_snapshot("other").unwrap()),
+        Rejected(_)
+    ));
+    let pin = cut.pin().to_string();
+    let id = t.receive(mint(t.root(), &pin)).unwrap();
+    assert_eq!(t.step().unwrap().state, Pending);
+    // Even identical bytes folded outside admission cannot assert provenance.
+    let root = r.received_message(r.root()).unwrap().clone();
+    let a = msg(&format!(
+        r#"(signed @bank (lang accreditation
+      (accredit @alice :who "@alice" :thread "season" :caused-by {})))"#,
+        r.root().0
+    ));
+    let acts = [root, a].map(|m| Act::from_message(m, "@bank").unwrap());
+    let raw = witness::state_snapshot(&d, "season", &acts, "issuers").unwrap();
+    assert_eq!(raw.pin(), pin);
+    t.provide_snapshot(&pin, raw).unwrap();
+    assert_eq!(t.step().unwrap().state, Pending);
+    t.provide_snapshot(&pin, cut).unwrap();
+    assert_eq!(t.drain_ready().len(), 1);
+    assert_eq!(t.state(&id), Some(&Accepted));
+}
+
+#[test]
+fn signed_literal_cut_and_static_language_checks() {
+    let d = install(SOURCE);
+    let r = registry(&d, "season");
+    let cut = r.thread_snapshot("issuers").unwrap();
+    let pin = cut.pin().to_string();
+    let pinned = CONSUMER.replace("(content :cut)", &format!("\"{pin}\""));
+    let mut t = treasury(&d, &r, &pinned);
+    t.receive(mint(t.root(), "irrelevant")).unwrap();
+    assert_eq!(t.step().unwrap().state, Pending);
+    t.provide_snapshot(&pin, cut).unwrap();
+    assert_eq!(t.step().unwrap().state, Accepted);
+    for bad in [
+        "(thread undeclared issuers (content :cut))",
+        "(thread registry issuers (content :thread))",
+        "(thread registry issuers (content :witness))",
+        "(thread registry issuers \"bad\")",
+        "(thread registry issuers)",
+    ] {
+        let invalid = install(&CONSUMER.replace("(thread registry issuers (content :cut))", bad));
+        assert!(
+            witness::validate_with_profiles(&invalid, &Spindle::new()).is_err(),
+            "{bad}"
+        );
+    }
+}

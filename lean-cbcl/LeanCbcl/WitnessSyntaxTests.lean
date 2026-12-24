@@ -23,6 +23,7 @@ private def env : List Dialect :=
 #guard !check env none "(with-roles ((a @a)) :dialect d :witness (inline ()))"
 #guard check env none "(with-roles ((a @a)) :dialect d :witness () (hello))"
 #guard check env none "(with-roles ((a @a)) (hello))"
+#guard check env none "(with-threads ((registry r)) (with-roles ((a @a)) :dialect d (signed @a (hello))))"
 #guard check env (some .evidence) "(ref \"pin\")"
 #guard !check env (some .evidence) "(ref pin)"
 #guard !check env (some .obligation) "(= (content :x) 1) (= #t #f)"

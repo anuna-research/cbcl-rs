@@ -83,6 +83,7 @@ pub mod splice;
 pub mod state;
 pub mod store;
 pub mod template;
+pub mod threads;
 pub mod typed_addr;
 pub mod witness;
 

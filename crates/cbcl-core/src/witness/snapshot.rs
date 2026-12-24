@@ -6,7 +6,10 @@ use crate::state::{fold, Act, Value};
 #[derive(Debug, PartialEq, Eq)]
 pub struct StateSnapshot {
     pin: String,
-    pub(super) members: BTreeSet<Atom>,
+    // Only admission can attach provenance to a snapshot. A raw fold
+    // over host-supplied acts cannot attest acceptance by a monitor.
+    pub(crate) source: Option<(String, String, String)>,
+    pub(crate) members: BTreeSet<Atom>,
 }
 
 impl StateSnapshot {
@@ -73,6 +76,7 @@ pub fn state_snapshot(
     ]);
     Ok(StateSnapshot {
         pin: address(&projection),
+        source: None,
         members,
     })
 }

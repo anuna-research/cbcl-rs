@@ -160,6 +160,7 @@ fn fixture(seed: usize) -> (Dialect, Endpoint, Option<Cast>) {
             cardinality: RoleCardinality::Indexed,
         }],
         state: None,
+        threads: Default::default(),
         witnesses: Default::default(),
         state_bounds: None,
         causal_locality: if seed % 2 == 0 {
@@ -184,6 +185,7 @@ fn fixture(seed: usize) -> (Dialect, Endpoint, Option<Cast>) {
             "r0".into(),
             BTreeSet::from([AgentKey("@a".into()), AgentKey("@b".into())]),
         )]),
+        threads: Default::default(),
         dialect_pin: None,
     });
     (d, endpoint, cast)

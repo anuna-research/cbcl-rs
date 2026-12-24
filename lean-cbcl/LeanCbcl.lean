@@ -406,5 +406,6 @@ import LeanCbcl.BoundaryCanonicalOracle
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessLanguage
+import LeanCbcl.Threads
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessSyntaxTests

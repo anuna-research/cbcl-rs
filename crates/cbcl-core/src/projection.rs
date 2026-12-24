@@ -26,7 +26,9 @@ use crate::message::{CausedBy, Message, WrapperType};
 use crate::protocol::{
     verify_causal, CausalProtocol, CausalViolation, NodeRef, VerificationResult,
 };
-use crate::role::{parse_wrapper_cast, AgentKey, Cast, Endpoint, R6Violation, RoleAnnotation};
+#[cfg(test)]
+use crate::role::parse_wrapper_cast;
+use crate::role::{AgentKey, Cast, Endpoint, R6Violation, RoleAnnotation};
 use crate::sexpr::{Atom, SExpr};
 use crate::store::{ContentHash, MessageStore, ThreadId};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -217,9 +219,9 @@ pub fn verify_role_with_evidence<S: MessageStore>(
     let mut result = structural.meet(check(msg));
     // The standalone verifier does not own an accepted-history monitor.
     // Require the original root and replay its obligations as well.
-    if !d.witnesses.is_empty() && msg.wrapper_type() != Some(WrapperType::WithRoles) {
+    if (!d.witnesses.is_empty() || !d.threads.is_empty()) && !crate::threads::is_root(msg) {
         result = result.meet(match store.lookup_in_thread(root, thread) {
-            Some(m) if m.wrapper_type() == Some(WrapperType::WithRoles) => {
+            Some(m) if crate::threads::is_root(m) => {
                 verify_cast_wrapper(m, d, cast, store, thread, root).meet(check(m))
             }
             Some(_) => role_violation(String::from("missing sealed witness root")),
@@ -266,7 +268,7 @@ pub(crate) fn verify_structure<S: MessageStore>(
 
     // REQ-613: a with-roles wrapper is legal only as the thread's root,
     // carrying the thread's one cast.
-    if msg.wrapper_type() == Some(WrapperType::WithRoles) {
+    if crate::threads::is_root(msg) {
         return verify_cast_wrapper(msg, d, cast, store, thread, root);
     }
 
@@ -332,18 +334,20 @@ fn verify_cast_wrapper<S: MessageStore>(
     root: &ContentHash,
 ) -> VerificationResult {
     let Message::Wrapped {
-        params, content, ..
-    } = msg
+        wrapper: WrapperType::WithRoles,
+        content,
+        ..
+    } = crate::threads::split(msg).0
     else {
-        unreachable!("guarded by wrapper_type");
+        return role_violation("missing sealed cast".into());
     };
     // Exact shape (CON-601, REQ-628): the wrapper is `(with-roles
     // (<bindings>) [:dialect f1220<hex64> [:witness evidence]] <signed-form>)`.
     // A malformed pin
     // is a parse rejection, never repaired (LangSec principle 4).
-    let parsed = match parse_wrapper_cast(params, &d.roles) {
+    let parsed = match crate::threads::parse_root(d, msg) {
         Ok(c) => c,
-        Err(v) => return role_violation(format!("{v}")),
+        Err(v) => return role_violation(v),
     };
     if &parsed != cast {
         return role_violation(String::from(
@@ -634,6 +638,7 @@ mod tests {
             types: Default::default(),
             roles: parse_roles(&roles_src.parse::<SExpr>().unwrap()).unwrap(),
             state: None,
+            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),

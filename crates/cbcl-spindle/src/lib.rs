@@ -34,6 +34,9 @@ impl<P: Profiles> Profiles for Spindle<P> {
         }
         let policy = Policy::parse(language)?;
         for (_, set, _) in &policy.imports {
+            let policy::Source::Set(set) = set else {
+                continue;
+            };
             if !has_set(set) {
                 return Err(format!("undeclared Spindle input set {set}"));
             }

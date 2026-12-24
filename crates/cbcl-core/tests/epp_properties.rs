@@ -97,6 +97,7 @@ impl ChainProtocol {
         Dialect {
             types: Default::default(),
             state: None,
+            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -476,6 +477,7 @@ fn test_637_operation_count_within_bound() {
         Dialect {
             types: Default::default(),
             state: None,
+            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -571,6 +573,7 @@ fn test_635_converse_witness() {
         Dialect {
             types: Default::default(),
             state: None,
+            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),

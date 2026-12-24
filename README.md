@@ -220,6 +220,12 @@ The [DCFL certificates](docs/reference/witnesses.md#dcfl-preservation-and-rust-e
 cover witness syntax and local trace gates. Lean checks the Rust grammar
 table and proves its model agrees with the pushdown recogniser on every parsed forest.
 
+A [thread declaration](docs/reference/witnesses.md#typed-thread-bindings) such as
+`(threads (registry accreditation))` leaves the registry instance to the
+authenticated `with-threads` root. A witness can read a verified projection
+from that source. Run `cargo test --locked -p cbcl-spindle --test threads`
+for the [treasury example](crates/cbcl-spindle/examples/thread-treasury.cbcl).
+
 ## Message store
 
 Each agent keeps a local, content-addressed message store. Messages belong to threads and cite predecessor content addresses through `:caused-by`. Each message’s address commits to those references. With authenticated content addresses and admission requiring already-accepted predecessors, accepted history forms a causal Merkle DAG; the raw store alone does not enforce these conditions. The store is an append-only, deduplicated set: exchanging messages merges knowledge by set union, without requiring a global delivery order. The core provides an in-memory implementation; transport and durable storage belong to the host.

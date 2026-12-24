@@ -81,6 +81,7 @@ pub fn parse_dialect(sexpr: &SExpr) -> Result<Dialect, String> {
 
     let mut types = alloc::collections::BTreeMap::new();
     let mut witnesses = Vec::new();
+    let mut threads = Vec::new();
     for clause in &items[4..] {
         if let SExpr::List(xs) = clause {
             if xs.first().is_some_and(|x| {
@@ -90,6 +91,13 @@ pub fn parse_dialect(sexpr: &SExpr) -> Result<Dialect, String> {
                     return Err("expected one roles clause with one list".into());
                 }
                 roles = parse_roles(&xs[1]).map_err(|v| alloc::format!("{v}"))?;
+                continue;
+            }
+            if xs.first().is_some_and(|x| x.is_symbol("threads")) {
+                if !threads.is_empty() {
+                    return Err("duplicate threads clause".into());
+                }
+                threads = cbcl_core::threads::parse_declaration(&xs[1..])?;
                 continue;
             }
             if xs.first().is_some_and(|x| {
@@ -149,6 +157,7 @@ pub fn parse_dialect(sexpr: &SExpr) -> Result<Dialect, String> {
         causal_locality,
         state,
         state_bounds,
+        threads,
         witnesses,
         name,
         extends,
