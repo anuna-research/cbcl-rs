@@ -212,6 +212,9 @@ three affiliations against separate sets of institutions and trusted issuers.
 Run `cargo test -p cbcl-vc --test peer_review` to replay signed presentations.
 The [Lean proofs](docs/reference/witnesses.md#machine-checked-guarantees)
 cover all three verdicts, evidence replay, admission and route optimality.
+The [DCFL certificates](docs/reference/witnesses.md#dcfl-preservation-and-rust-equivalence)
+cover witness syntax and local trace gates. Lean checks the Rust grammar
+table and proves its model agrees with the pushdown recogniser on every parsed forest.
 
 ## Message store
 

@@ -404,3 +404,5 @@ import LeanCbcl.StateExecutableCondition
 
 import LeanCbcl.BoundaryCanonicalOracle
 import LeanCbcl.WitnessAdmission
+import LeanCbcl.WitnessTrace
+import LeanCbcl.WitnessSyntaxTests

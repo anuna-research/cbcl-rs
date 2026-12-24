@@ -57,6 +57,7 @@ dist: build
 
 proof:
 	cd lean-cbcl && lake build
+	cd lean-cbcl && lake env lean --run WitnessTables.lean --check
 	cd lean-cbcl && lake exe runLinter LeanCbcl
 	./scripts/check-axioms.sh
 

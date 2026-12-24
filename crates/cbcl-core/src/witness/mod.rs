@@ -26,6 +26,7 @@ const MAX_SCALAR_BYTES: usize = 4096;
 mod eval;
 mod program;
 mod snapshot;
+mod syntax;
 use program::{bounded, list, sym, Program, Set};
 pub use snapshot::{state_snapshot, StateSnapshot};
 
@@ -381,7 +382,7 @@ pub fn verify(
         let Some(data) = attachment else {
             return Invalid;
         };
-        if !bounded(core::slice::from_ref(data), 16384, 1 << 20) {
+        if !bounded(core::slice::from_ref(data), 16384, 1 << 20) || !syntax::evidence(data) {
             return Invalid;
         }
         let Ok(challenge) = challenge(d, msg, &simple, signer, root, scope) else {

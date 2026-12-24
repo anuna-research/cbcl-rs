@@ -1,3 +1,5 @@
+import LeanCbcl.WitnessSyntaxTests
+import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.StateAuthoredConditionConvergence
 import LeanCbcl.StateAuthoredConditionPlain
@@ -3616,3 +3618,37 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.admitted_claim
 #print axioms CBCL.Witness.review_iff
 #print axioms CBCL.Witness.Routes.admitted_optimal
+
+-- Structural witness grammar, production table simulation and R6 trace gates.
+#print axioms CBCL.WitnessSyntax.witnessGrammarDCFL
+#print axioms CBCL.WitnessSyntax.Installed.tokenDCFL
+#print axioms CBCL.WitnessSyntax.Installed.environmentDCFL
+#print axioms CBCL.WitnessSyntax.Installed.acceptedInstallationDCFL
+#print axioms CBCL.WitnessSyntax.Installed.installation_equivalence
+#print axioms CBCL.WitnessSyntax.Installed.installation_projection
+#print axioms CBCL.WitnessSyntax.Installed.witnessInstallationDCFL
+#print axioms CBCL.WitnessSyntax.Installed.check_correct
+#print axioms CBCL.WitnessSyntax.Installed.erase_tree
+#print axioms CBCL.WitnessSyntax.Installed.erase_forest
+#print axioms CBCL.WitnessSyntax.Installed.raw_table_equivalence
+#print axioms CBCL.WitnessSyntax.Native.table_correct
+#print axioms CBCL.WitnessSyntax.Native.heads_file
+#print axioms CBCL.WitnessSyntax.Native.tag_correct
+#print axioms CBCL.WitnessSyntax.Native.row_correct
+#print axioms CBCL.WitnessSyntax.Native.accepts_correct
+#print axioms CBCL.WitnessSyntax.Native.atom_correct
+#print axioms CBCL.WitnessSyntax.Native.list_correct
+#print axioms CBCL.WitnessSyntax.Native.initial_correct
+#print axioms CBCL.WitnessSyntax.Native.tree_correct
+#print axioms CBCL.WitnessSyntax.Native.forest_correct
+#print axioms CBCL.WitnessSyntax.Native.rustGrammarEquivalence
+#print axioms CBCL.WitnessSyntax.Native.check_correct
+#print axioms CBCL.Witness.witnessLocality
+#print axioms CBCL.Witness.ready_iff
+#print axioms CBCL.Witness.witnessTraceLocality
+#print axioms CBCL.Witness.gate_run
+#print axioms CBCL.Witness.gateRegular
+#print axioms CBCL.Witness.witnessTraceRegular
+#print axioms CBCL.Witness.witnessTraceDCFL
+#print axioms CBCL.Witness.witnessStoreRegular
+#print axioms CBCL.Witness.witnessStoreDCFL

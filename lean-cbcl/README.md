@@ -4,7 +4,11 @@
 have machine-checked verdict, binding, admission and replay theorems in
 [`Witness`](LeanCbcl/Witness.lean) and [`WitnessAdmission`](LeanCbcl/WitnessAdmission.lean).
 [`RouteCertificate`](LeanCbcl/RouteCertificate.lean) proves shortest-path optimality.
-The linked proof guide covers the model assumptions and Rust comparison.
+[Witness DCFL preservation and Rust equivalence](../docs/reference/witnesses.md#dcfl-preservation-and-rust-equivalence)
+covers the [installed grammar](LeanCbcl/WitnessInstalled.lean),
+[finite trace gates](LeanCbcl/WitnessTrace.lean) and [native table simulation](LeanCbcl/WitnessRefinement.lean).
+The native certificate uses the actual Rust table and a model of its traversal over parsed expressions.
+The correspondence of the raw lexers remains an explicit premise.
 
 The recursive token and raw Unicode-scalar installation theorems for
 [[SPEC-018-dcfl-installation]] are implemented and independently reviewed.

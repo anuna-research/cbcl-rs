@@ -128,6 +128,11 @@ jobs:
       - name: Compare real Rust projection with kernel-reduced Lean
         run: cargo test -p cbcl-core --test projection_refinement -- --ignored
 
+      - name: Check the Rust witness grammar against the Lean transition matrix
+        run: |
+          cargo test -p cbcl-core --lib --locked witness::syntax::tests -- --include-ignored
+          cargo test -p cbcl-parser --test witness --locked -- --include-ignored
+
       - name: Compare proof-carrying acts with the Lean witness evaluator
         run: cargo test -p cbcl-parser --example proof_carrying_act --locked -- --include-ignored
 

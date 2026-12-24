@@ -487,3 +487,48 @@ fn selection_bounds_and_missing_fields_are_checked_per_alternative() {
         assert!(matches!(test(&value), Admission::Rejected(_)));
     }
 }
+
+#[test]
+#[ignore = "requires lake build in lean-cbcl"]
+fn raw_syntax_agrees_with_lean() {
+    let run = std::process::Command::new("lake")
+        .args(["env", "lean", "--run", "WitnessSyntaxOracle.lean"])
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean-cbcl"))
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{} {}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let cases = String::from_utf8(run.stdout).unwrap();
+    let d = dialect("(witness cast (= 1 1))");
+    let mut accepted = 0;
+    for line in cases.lines() {
+        let mut items = line.split('\t');
+        let kind = items.next().unwrap();
+        let expected = items.next().unwrap().parse::<bool>().unwrap();
+        let input = items.next().unwrap();
+        assert!(items.next().is_none());
+        let got = match kind {
+            "declaration" => {
+                let extra = if input.starts_with("(witness") {
+                    ""
+                } else {
+                    "(witness cast (= 1 1))"
+                };
+                let source = format!(
+                    "{PREFIX} (set accepted 9) (predicate valid (x) (test)) {input} {extra})"
+                );
+                parse(&source).is_ok_and(|tree| parse_dialect(&tree).is_ok())
+            }
+            "evidence" => result(&d, &format!(":witness {input}")) == AdmissionState::Accepted,
+            _ => panic!("unknown fixture {kind}"),
+        };
+        assert_eq!(got, expected, "{line}");
+        accepted += usize::from(got);
+    }
+    assert_eq!(cases.lines().count(), 123);
+    assert!(accepted > 0 && accepted < cases.lines().count());
+}

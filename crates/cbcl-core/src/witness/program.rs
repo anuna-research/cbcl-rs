@@ -88,6 +88,9 @@ impl<'a> Program<'a> {
         let mut program = Self::default();
         let mut scopes = BTreeMap::new();
         for declaration in &d.witnesses {
+            if !syntax::declaration(declaration) {
+                return Err("invalid witness declaration syntax".into());
+            }
             match form(declaration)? {
                 ("set", [name, values @ ..]) => {
                     let name = sym(name)?;

@@ -155,3 +155,43 @@ cargo test -p cbcl-parser --example proof_carrying_act --locked -- --include-ign
 ```
 
 The [Lean case generator](../../lean-cbcl/WitnessOracle.lean) varies the graph, answer, vertex labels, path and evidence delivery mode across 540 cases. Rust independently parses and authenticates each act and checks admission. Each side constructs its own challenge. This comparison tests verdict agreement on these cases. A general proof of Rust equivalence and cryptographic correctness remains outside the model.
+
+## DCFL preservation and Rust equivalence
+
+A reader can determine the **shape** of a witness with one deterministic pushdown automaton (DPDA). This makes the structural language deterministic context-free (DCFL). For example, the recogniser can decide that `(verify researcher (key p))` is a predicate application. The installer still has to find the predicate, check its declared arity and resolve `p`. Establishing the credential's authenticity is a separate step.
+
+### Which languages are covered?
+
+| Language | Lean certificate | Scope |
+| --- | --- | --- |
+| Witness syntax | [`witnessGrammarDCFL`](../../lean-cbcl/LeanCbcl/WitnessSyntax.lean) | One declaration, obligation or evidence attachment. Includes malformed token words and arbitrarily nested lists. |
+| Installed messages | [`witnessInstallationDCFL`](../../lean-cbcl/LeanCbcl/WitnessInstalled.lean) | Raw Unicode-scalar input under the SPEC-018 lexical rules, after any finite sequence of witness-bearing packages. Also covers standalone witness entry points. |
+| Arrival-order traces | [`witnessTraceRegular` and `witnessTraceDCFL`](../../lean-cbcl/LeanCbcl/WitnessTrace.lean) | R6 causal traces with witness checks on each authenticated act. |
+| Completed stores | `witnessStoreRegular` and `witnessStoreDCFL` | R6 replay against the complete set of verbs, with the same local checks. |
+
+For installed messages, the machine saves both the message and witness summaries on the **same stack** when a list opens. Closing the list updates both summaries. The surrounding context determines whether the list is an attachment, a nested message or opaque content. For example, `(tell :field :witness)` uses the keyword as a value. In `(tell :witness ())` it introduces evidence. An exact spelling added for lexical recognition grants no permission to invoke a new performative. The proof treats a package as the installed names paired with its witness clauses. `installation_equivalence` allows either structural recogniser for the entire sequence under an identical host policy.
+
+The trace proof is over **abstract acts**, with one input letter per act, using R6's existing name abstraction for causal checks. `witnessLocality` and `witnessTraceLocality` show that agreement on the referenced objects suffices when policy, grounding and profile inputs are fixed. One Boolean flag records whether all letters so far passed. Pairing that flag with the existing protocol automaton preserves its finite state space. A new evidence store can be used for another replay. These results assume a fixed cast, pinned snapshots, deterministic profiles and an immutable store for each run. They exclude checks that inspect the evolving trace, consult a live clock or change their own policy.
+
+### What connects Rust and Lean?
+
+The [Rust recogniser](../../crates/cbcl-core/src/witness/syntax.rs) runs on bounded syntax trees before declaration binding and evidence evaluation. It reads the [same matrix](../../crates/cbcl-core/src/witness/grammar.table) and [symbol spellings](../../crates/cbcl-core/src/witness/heads.in) as Lean. Each row describes the state after a sequence of siblings. A nested list starts at row zero and returns a child state to its parent.
+
+1. [`table_correct`](../../lean-cbcl/LeanCbcl/WitnessTable.lean) checks all 67 rows with kernel reduction. Each row contains an acceptance mask, 24 atom transitions and 67 completed-list transitions. Every one of the 6,097 transitions stays in bounds and implements the specified update.
+2. [`rustGrammarEquivalence`](../../lean-cbcl/LeanCbcl/WitnessRefinement.lean) lifts those finite checks by induction to **every finite parsed forest**. The model of the table traversal and the pushdown recogniser agree for each entry point.
+3. `raw_table_equivalence` connects the scalar recogniser to the table whenever the front ends produce the same classified forest. Rust tests exercise each transition with concrete trees and compare 123 text fixtures through the parser and admission paths. These checks supplement the separate 540 computation cases.
+
+The trusted boundary includes Rust execution of byte indexing, symbol comparison and tree traversal. Lexical agreement is an explicit premise. The SPEC-018 lexer covers signed integer syntax. The Rust structural classifier groups its additional floating-point and decimal atoms with other scalar literals. The proof does not establish general lexer, compiler, resource-limit, binding, verifier or cryptographic equivalence.
+
+### Reproducing the checks
+
+Run from the repository root.
+
+```sh
+make proof
+cargo test -p cbcl-core --lib --locked witness::syntax::tests -- --include-ignored
+cargo test -p cbcl-parser --test witness --locked -- --include-ignored
+cargo test -p cbcl-parser --example proof_carrying_act --locked -- --include-ignored
+```
+
+After changing the productions, rebuild `LeanCbcl.WitnessSyntax` and run [the generator](../../lean-cbcl/WitnessTables.lean) from `lean-cbcl/`. The default output is the matrix. `--heads` prints the Rust symbol array, `--states` prints the row interpretation, and `--check` checks both production files. If the reachable state set changes, update the decoder, table dimensions and row checks together. The proof checks each cell independently of the generation algorithm.
