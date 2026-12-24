@@ -20,13 +20,24 @@ rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknow
 scripts/build-witness-modules.sh --check
 ```
 
-The checked-in module is the replay artifact. A toolchain version alone does
-not guarantee identical output across build hosts. If `--check` reports a
-difference, compare the files and their semantics pins before publishing.
-Keep the original bytes for existing dialects.
+The checked-in module is the replay artifact. The [build script](../../scripts/build-witness-modules.sh)
+builds the [guest](guest/src/lib.rs) from source in a fresh directory,
+remaps source paths and compares both packed modules byte for byte.
 
-The [build script](../../scripts/build-witness-modules.sh) remaps source paths
-and builds the [guest](guest/src/lib.rs) with its locked dependencies.
+Cargo can give a Wasm crate different `-C metadata` values when its build
+scripts or procedural macros target different hosts. That changes generated
+code even with the same toolchain and `Cargo.lock`. The [compiler wrapper](../../tools/witness-pack/guest-rustc.sh)
+applies the [original v1 metadata values](../../tools/witness-pack/guest-metadata.txt)
+only to Wasm target crates. Host tools keep Cargo's defaults. The build
+fails if a guest crate and version have no unique entry.
+
+When updating dependencies, retain the entries for unchanged crates. For
+each new crate and package version, record the `-C metadata` value from
+the corresponding `--target wasm32-unknown-unknown` compiler command in
+a verbose build with the pinned toolchain. The values are compiler inputs.
+`Cargo.lock` still pins the sources and `--check` still compares every byte.
+Verify the result on both macOS arm64 and Linux x86-64 before publishing.
+
 The [packer](../../tools/witness-pack/src/main.rs) strips unused JavaScript
 exports, replaces the linked JavaScript throw hook with a trap, and traps
 floating-point arithmetic outside the supported Spindle fragment.

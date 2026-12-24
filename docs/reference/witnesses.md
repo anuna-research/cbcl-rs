@@ -125,6 +125,12 @@ Every expanded goal reserves its entire allowance before resolving inputs. An `e
 
 A host that cannot run the profile leaves it unavailable. Local timeouts or interruptions supply no evidence of invalidity. Hosts remain responsible for their registry, physical resources and scheduling. Ordinary predicate profiles invoked by `verify` remain a separate trusted interface.
 
+#### What does fuel guarantee?
+
+A call with allowance `F` consumes at most `F` units of metered guest work. If the guest needs more, the invocation returns `Invalid`. A solver that explores every subset of `n` facts can still need exponential work to reach an answer. Fuel stops that search even if the solver would eventually find a proof.
+
+To guarantee an answer for every permitted input, an adapter needs a separate worst-case cost bound in terms of input size and a proof that the allowed inputs fit its budget. The [Lean fuel model](#checking-execution-against-lean) proves the cutoff. It gives no wall-clock deadline or single limit for an entire thread. Host work such as resolving evidence and encoding the request falls outside guest fuel.
+
 ### Binding language inputs
 
 Use `(from <source> <local-name>)` in any language block. CBCL reads the source and supplies the resulting typed set under the chosen name. In the example above, `eligible` sees the members of `accredited`. The adapter decides what those members mean in its language.
