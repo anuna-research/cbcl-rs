@@ -64,6 +64,7 @@ struct Run<'a> {
     occupants: Vec<(&'a str, &'a str)>,
     vars: Vec<&'a str>,
     remaining: usize,
+    fuel: u64,
 }
 
 impl<'a> Context<'a> {
@@ -120,6 +121,7 @@ impl<'a> Context<'a> {
             occupants,
             vars: vec![self.signer],
             remaining: 65536,
+            fuel: MAX_PASS_FUEL,
         };
         run.rule(rule)
     }
@@ -195,6 +197,7 @@ impl Run<'_> {
             },
             Rule::Language(goal, slots) => {
                 let language = goal.language(self.ctx.program);
+                self.fuel = self.fuel.checked_sub(language.fuel).ok_or(Invalid)?;
                 self.spend(256 + slots.len() + language.input_names().len())?;
                 let Some(bindings) = slots
                     .iter()
@@ -210,19 +213,21 @@ impl Run<'_> {
                     Err(verdict) => return Ok(verdict),
                 };
                 let subject = self.vars.last().expect("sender always bound");
-                self.ctx.profiles.verify_language(&LanguageCheck {
-                    language,
-                    inputs,
-                    bindings,
-                    subject,
-                    statement: self.ctx.challenge,
-                    attachment: self
-                        .rows
-                        .get(subject)
-                        .and_then(|row| row.get(language.name))
-                        .copied(),
-                    objects: self.ctx.objects,
-                })
+                language.execute(
+                    self.ctx.profiles,
+                    Some(&LanguageCheck {
+                        inputs,
+                        bindings,
+                        subject,
+                        statement: self.ctx.challenge,
+                        attachment: self
+                            .rows
+                            .get(subject)
+                            .and_then(|row| row.get(language.name))
+                            .copied(),
+                        objects: self.ctx.objects,
+                    }),
+                )
             }
             Rule::Verify(predicate, args) => {
                 self.spend(64 + args.len())?;

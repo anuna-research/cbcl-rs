@@ -278,14 +278,47 @@ impl<'a> Program<'a> {
     }
 }
 
+impl Program<'_> {
+    pub(super) fn validate_languages(&self, profiles: &dyn Profiles) -> Result<Verdict> {
+        let mut fuel = MAX_PASS_FUEL;
+        let mut result = Valid;
+        for rule in self.rules.values() {
+            rule.validate_languages(profiles, self, &mut fuel, &mut result)?;
+        }
+        Ok(result)
+    }
+}
+
 impl Rule<'_> {
-    pub fn validate_languages(&self, profiles: &dyn Profiles, program: &Program<'_>) -> Result<()> {
+    fn validate_languages(
+        &self,
+        profiles: &dyn Profiles,
+        program: &Program<'_>,
+        fuel: &mut u64,
+        result: &mut Verdict,
+    ) -> Result<()> {
         match self {
             Self::Combine(_, rules) => rules
                 .iter()
-                .try_for_each(|r| r.validate_languages(profiles, program)),
-            Self::Every(_, rule) => rule.validate_languages(profiles, program),
-            Self::Language(goal, _) => profiles.validate_language(&goal.language(program)),
+                .try_for_each(|r| r.validate_languages(profiles, program, fuel, result)),
+            Self::Every(_, rule) => rule.validate_languages(profiles, program, fuel, result),
+            Self::Language(goal, _) => {
+                let language = goal.language(program);
+                *fuel = fuel
+                    .checked_sub(language.fuel)
+                    .ok_or("language validation budget exhausted")?;
+                match language.execute(profiles, None) {
+                    Invalid => {
+                        return Err(format!(
+                            "invalid or over-budget {} language declaration",
+                            language.name
+                        ))
+                    }
+                    Unknown => *result = Unknown,
+                    Valid => (),
+                }
+                Ok(())
+            }
             _ => Ok(()),
         }
     }

@@ -1758,6 +1758,7 @@ pub(crate) fn threshold_read(
 
 /// Scalar types of state-bearing fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ScalarType {
     Str,
     AgentKey,

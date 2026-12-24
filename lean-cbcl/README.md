@@ -1,5 +1,10 @@
 # Lean proof status
 
+[WitnessBudget](LeanCbcl/WitnessBudget.lean) connects bounded execution to
+finite derivations, pinned interpreter agreement and typed input dispatch.
+[WitnessBudgetOracle](WitnessBudgetOracle.lean) supplies cases for the
+[real Wasm execution tests](../crates/cbcl-spindle/tests/metered.rs).
+
 [WitnessFrom](LeanCbcl/WitnessFrom.lean) proves how shared `from` bindings
 resolve, supply exactly the declared local names and preserve settled results
 under delivery. [WitnessState](LeanCbcl/WitnessState.lean) connects these

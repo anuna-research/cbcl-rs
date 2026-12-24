@@ -56,6 +56,7 @@ The issuer can publish rules in the dialect and use them to decide who may perfo
 (set accredited @alice @bob)
 (set frozen @bob)
 (lang spindle
+  (semantics "f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3" 20000000)
   (from accredited eligible)
   (from frozen suspended)
   (normally permit (eligible ?h) (may (mint ?h)))
@@ -68,6 +69,29 @@ The issuer can publish rules in the dialect and use them to decide who may perfo
 Both signers are accredited. Alice can mint. Bob is suspended, and the dialect gives the prohibition priority. Run `cargo run --locked -p cbcl-spindle --example mint` to see both decisions. The [complete treasury dialect](../../crates/cbcl-spindle/examples/treasury.cbcl) derives accreditation from the issuer's explicit statements about a bank. These statements are assertions by the dialect issuer. To require a credential signed by the bank itself, add a credential predicate under `all` alongside the language goal.
 
 A dialect has at most one declaration block per language. Each goal must refer to a block and may appear under `all`, `any` or `every`. The existing message wrapper `(lang treasury (mint ...))` still selects the message dialect. It cannot add a rule or change the query.
+
+### Pinning execution
+
+Every language declaration starts with exactly one `(semantics "digest" fuel)`. The signed dialect commits to the module, runtime profile and allowance. A goal uses the declared name. Unpinned declarations fail installation. To migrate a policy, insert the header, reissue the dialect and bind new roots to its updated hash. Existing messages provide no way to infer a missing pin.
+
+The digest is the canonical lowercase SHA2-256 multihash of a domain prefix followed by the exact Wasm bytes. The prefix is ASCII `cbcl-witness-wasm-v1`, `wasmi-0.46.0` and `postcard-1.1.3`, each followed by a zero byte. Use `cbcl_spindle::module().semantics()` for the bundled module. Archive the matching bytes and execution profile with the transcript. An incompatible change to the ABI, fuel costs, interpreter or resource rules requires a new profile.
+
+The [runtime](../../crates/cbcl-core/src/witness/runtime.rs) accepts only locally registered modules. It recomputes the pin from the registered bytes. It never downloads code from the thread. Each invocation gets fresh memory, globals and fuel. The only host input is the encoded request. The guest has no imports, clock, random source or network. The profile excludes start functions, memory64, multiple memories, SIMD and floating-point operations with platform-dependent NaN results.
+
+| Resource | v1 limit |
+|---|---|
+| Module and encoded request | 2 MiB each |
+| Linear memory | One memory with declared maximum of at most 256 pages (16 MiB) |
+| Table | One table of up to 4,096 elements |
+| Interpreter | Wasmi 0.46.0 default costs and stack limits with eight-byte registers |
+| Signed fuel | 1 through 20,000,000 per call, covering guest allocation and execution together |
+| Total reserved fuel | 100,000,000 for validation, then 100,000,000 per evaluated scope |
+
+Structural installation checks the header and binding syntax. Profile-aware validation checks every referenced goal, including alternatives under `any`. A missing or mismatched module leaves validation pending. A known invalid declaration rejects the dialect. This prevents an unsupported alternative from concealing a declaration that another participant rejects.
+
+Every expanded goal reserves its entire allowance before resolving inputs. An `every` over six occupants at 20 million each exceeds the scope cap, even when some inputs are missing. Exceeding a pass cap fails the pass. Within a valid pass, guest traps, fuel exhaustion and invalid return codes fail that invocation. After successful validation, a goal returning `Unknown` participates in the usual three-valued logic. Each replayed source root has its own passes.
+
+A host that cannot run the profile leaves it unavailable. Local timeouts or interruptions supply no evidence of invalidity. Hosts remain responsible for their registry, physical resources and scheduling. Ordinary predicate profiles invoked by `verify` remain a separate trusted interface.
 
 ### Binding language inputs
 
@@ -110,7 +134,7 @@ In a language goal, CBCL reserves `?sender` and `?subject`. Every other slot sel
 
 ### Spindle semantics
 
-Use `cbcl_spindle::Spindle::new()` with `AdmissionMonitor::with_profiles` or `Spindle(existing_provider)` to retain other languages and ordinary predicates. The [adapter](../../crates/cbcl-spindle/src/policy.rs) implements a bounded, single-head fragment of SPL. The [manifest](../../crates/cbcl-spindle/Cargo.toml) pins the upstream reasoner. An incompatible interpretation needs a new language identifier.
+Use `cbcl_spindle::Spindle::new()` with `AdmissionMonitor::with_profiles` or `Spindle(existing_provider)` to retain other languages and ordinary predicates. The [adapter](../../crates/cbcl-spindle/guest/src/policy.rs) implements a bounded, single-head fragment of SPL. The [manifest](../../crates/cbcl-spindle/guest/Cargo.toml) pins the upstream reasoner. A changed executable needs a new semantics pin.
 
 * Use `(given fact)` for a ground fact. Use `(always label body head)` for a strict rule, `normally` for a default and `except` for a defeater. A body can be a literal, `(and ...)` or `()`. Every head variable must occur in the body. `(prefer stronger weaker)` refers to named rules. Priorities must be acyclic.
 * Literals support `not`, `may`, `must` and `forbidden`. Use `(predicate pay ((from symbol) (to symbol) (amount integer)))` to constrain arguments. The inferred sort `any` permits symbols and integers. Arity must agree across uses. The adapter excludes arithmetic, nested terms, live time and external calls.
@@ -120,11 +144,26 @@ Use `cbcl_spindle::Spindle::new()` with `AdmissionMonitor::with_profiles` or `Sp
 
 ### Implementing a language adapter
 
-Implement `Profiles::validate_language` and `Profiles::verify_language`. During validation, [Language](../../crates/cbcl-core/src/witness/language.rs) provides the goal, scope, language-specific declarations and `input_names()`. CBCL has already separated the top-level `from` forms. The adapter can check each local name against its own declarations.
+Enable `witness-abi` in a Rust guest. Implement `fn run(request: Request) -> Verdict` and use `cbcl_core::witness_adapter!(run)` in a wasm32 library. The [Spindle guest](../../crates/cbcl-spindle/guest/src/lib.rs) and [test adapters](../../crates/cbcl-spindle/guest/examples/witness_fixture.rs) show both paths.
 
-During verification, [LanguageCheck](../../crates/cbcl-core/src/witness/mod.rs) supplies `inputs` under those local names, independently of the `?slots` in `bindings`. The adapter also receives the subject, challenge and a resolver for the subject's language-specific attachment. It has no direct access to other sets, thread lookups or arbitrary application fields.
+The [ABI](../../crates/cbcl-core/src/witness/abi.rs) encodes a Postcard request in field order. CBCL supplies the language name, parsed declarations, goal, scope and ordered local names. It removes the shared `semantics` and `from` forms first.
 
-A literal set arrives as `SetInput::Literal`. A pinned set or thread projection arrives as `SetInput::Snapshot`. Use [StateSnapshot](../../crates/cbcl-core/src/witness/snapshot.rs) methods `element_type()` and `values()` to read the schema and original state values. For example, a language with a text sort can accept a string column directly. Keep implementations deterministic and bounded. An unsupported language returns `Unknown`. An invalid declaration for an installed language fails validation.
+* During validation, `call` is absent. Check the private declarations and goal. Only `Valid` succeeds.
+* During evaluation, `call` supplies slot bindings, typed inputs, statement, subject and optional resolved evidence. Literal sets contain atoms. Snapshots retain their declared scalar type even when empty. The guest decides how to convert them.
+* Other guest toolchains can export `memory`, `cbcl_buffer(i32) -> i32` and `cbcl_run() -> i32`. CBCL passes the request size, copies the request to the returned byte offset, then calls the runner. Return 0 for `Invalid`, 1 for `Unknown` or 2 for `Valid`.
+
+On the host, enable `witness-runtime` (Rust 1.83 or newer). Register a `LanguageModule::new(bytes)` through `Profiles::language`. Registry lookup is trusted host code. It supplies a module for the requested name, pin and phase. The host validates the digest independently. Keep the registry stable throughout replay.
+
+### Checking execution against Lean
+
+[WitnessBudget](../../lean-cbcl/LeanCbcl/WitnessBudget.lean) proves that a charged machine finishes successfully exactly when a finite derivation fits its fuel. Exhaustion includes machines that loop forever. The model also covers exact reservation, pin selection, validation, typed input resolution, replay and agreement under a simulation of charged transitions.
+
+The [Rust probes](../../crates/cbcl-spindle/tests/metered.rs) compare actual Wasm execution with the [Lean oracle](../../lean-cbcl/WitnessBudgetOracle.lean). They exercise matching, absent and substituted modules across fuel boundaries. The oracle fixes the charges for these small test programs. The proof assumes correct VM instrumentation, deterministic transitions, faithful encoding and digest binding. It does not verify Wasmi or the Rust compiler.
+
+```sh
+scripts/build-witness-modules.sh --check
+cargo test --locked -p cbcl-spindle --test metered -- --include-ignored
+```
 
 ### Checking shared bindings against Lean
 
@@ -352,6 +391,7 @@ The [treasury example](../../crates/cbcl-spindle/examples/thread-treasury.cbcl) 
 ```lisp
 (threads (registry accreditation))
 (lang spindle
+  (semantics "f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3" 20000000)
   (from (thread registry issuers (content :cut)) accredited)
   (normally permit (accredited ?holder) (may (mint ?holder))))
 (witness (act mint)
@@ -393,6 +433,7 @@ For example, suppose an independent registry records suspended keys in the set-v
 ```lisp
 (set frozen (snapshot "f1220…"))
 (lang spindle
+  (semantics "f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3" 20000000)
   (given (accredited @alice))
   (from frozen suspended)
   (normally permit (accredited ?h) (may (mint ?h)))
@@ -461,7 +502,7 @@ The trace proof is over **abstract acts**, with one input letter per act, using 
 
 ### What connects Rust and Lean?
 
-The structural grammar accepts language forms as symbol-headed lists. CBCL checks the arity, names and selectors of `from` at installation. The [Rust recogniser](../../crates/cbcl-core/src/witness/syntax.rs) runs on bounded syntax trees before declaration binding and evidence evaluation. It reads the [same matrix](../../crates/cbcl-core/src/witness/grammar.table) and [symbol spellings](../../crates/cbcl-core/src/witness/heads.in) as Lean. Each row describes the state after a sequence of siblings. A nested list starts at row zero and returns a child state to its parent.
+The structural grammar accepts language forms as symbol-headed lists. Installation checks the `semantics` header and the arity, names and selectors of `from`. The DCFL theorem concerns structural recognition. Execution terminates by fuel descent, independently of the guest's language class. The [Rust recogniser](../../crates/cbcl-core/src/witness/syntax.rs) runs on bounded syntax trees before declaration binding and evidence evaluation. It reads the [same matrix](../../crates/cbcl-core/src/witness/grammar.table) and [symbol spellings](../../crates/cbcl-core/src/witness/heads.in) as Lean. Each row describes the state after a sequence of siblings. A nested list starts at row zero and returns a child state to its parent.
 
 1. [`table_correct`](../../lean-cbcl/LeanCbcl/WitnessTable.lean) checks all 72 rows with kernel reduction. Each row contains an acceptance mask, 25 atom transitions and 72 completed-list transitions. Every one of the 6,984 transitions stays in bounds and implements the specified update.
 2. [`rustGrammarEquivalence`](../../lean-cbcl/LeanCbcl/WitnessRefinement.lean) lifts those finite checks by induction to **every finite parsed forest**. The model of the table traversal and the pushdown recogniser agree for each entry point.

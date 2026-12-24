@@ -4,7 +4,10 @@
 use cbcl_core::{
     sexpr::{Atom, SExpr},
     state::{ScalarType, Value},
-    witness::{Language, LanguageCheck, SetInput, Verdict},
+    witness::{
+        abi::{Call, Input, Request},
+        Verdict,
+    },
 };
 use spindle_core::{
     literal::Literal,
@@ -240,9 +243,9 @@ pub(super) struct Policy<'a> {
 }
 
 impl<'a> Policy<'a> {
-    pub fn parse(lang: &Language<'a>) -> Result<Self> {
+    pub fn parse(lang: &'a Request) -> Result<Self> {
         let mut sig = Signature::new();
-        for &x in lang.declarations {
+        for x in &lang.declarations {
             if let ("predicate", args) = form(x)? {
                 signature(args, &mut sig)?;
             }
@@ -252,13 +255,13 @@ impl<'a> Policy<'a> {
         let mut prefer = Vec::new();
         // Every CBCL input becomes a unary Spindle predicate. No source
         // names, selectors or evidence lookups are exposed to this adapter.
-        for local in lang.input_names() {
+        for local in &lang.input_names {
             let pred = check_predicate(local)?;
             if sig.entry(pred).or_insert_with(|| vec![Sort::Any]).len() != 1 {
                 return Err("from requires a unary predicate".into());
             }
         }
-        for &x in lang.declarations {
+        for x in &lang.declarations {
             let mut vars = Vars::new();
             let (label, kind, body, head) = match form(x)? {
                 ("predicate", _) => continue,
@@ -325,7 +328,7 @@ impl<'a> Policy<'a> {
         }
         let mut slots = Vars::new();
         let count = sig.len();
-        let goal = pattern(lang.goal, &mut sig, &mut slots)?;
+        let goal = pattern(&lang.goal, &mut sig, &mut slots)?;
         if sig.len() != count {
             return Err("undeclared Spindle goal".into());
         }
@@ -340,7 +343,7 @@ impl<'a> Policy<'a> {
 
     pub fn instantiate(
         &self,
-        request: &LanguageCheck<'_>,
+        request: &'a Call,
     ) -> std::result::Result<(Theory, Literal), Verdict> {
         use Verdict::Invalid;
         let mut bindings = BTreeMap::new();
@@ -357,7 +360,8 @@ impl<'a> Policy<'a> {
         let goal = ground.literal(&self.goal, &bindings);
         let mut domain: BTreeSet<Atom> = bindings.into_values().collect();
         let mut theory = Theory::new();
-        for (&pred, rows) in &request.inputs {
+        for (pred, rows) in &request.inputs {
+            let pred = pred.as_str();
             let sort = self.sig[pred][0];
             let mut add = |value: Atom| {
                 if theory.rule_count() >= MAX_RULES || !sort.accepts(&value) {
@@ -369,20 +373,20 @@ impl<'a> Policy<'a> {
                 Ok(())
             };
             match rows {
-                SetInput::Literal(atoms) => {
-                    for &atom in *atoms {
+                Input::Literal(atoms) => {
+                    for atom in atoms {
                         add(atom.clone())?;
                     }
                 }
-                SetInput::Snapshot(set) => {
+                Input::Snapshot(ty, values) => {
                     // Check the schema even when there are no facts. In
                     // particular, a text column cannot supply key exceptions.
-                    match set.element_type() {
+                    match ty {
                         ScalarType::AgentKey if sort != Sort::Integer => {}
                         ScalarType::Int if sort != Sort::Symbol => {}
                         _ => return Err(Invalid),
                     }
-                    for value in set.values() {
+                    for value in values {
                         add(match value {
                             Value::AgentKey(key) => Atom::Symbol(key.0.clone()),
                             Value::Int(n) => Atom::Num((*n).try_into().map_err(|_| Invalid)?),

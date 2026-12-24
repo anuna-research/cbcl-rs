@@ -9,8 +9,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-cbcl-core.workspace = true
-spindle-core = { git = "https://git.anuna.io/anuna-research/spindle-rust.git", rev = "76d1f6cb16e4fda94f7f5319173ab4735d819589" }
+cbcl-core = { workspace = true, features = ["witness-runtime"] }
 
 [dev-dependencies]
 cbcl-parser.workspace = true
+wat = "1"

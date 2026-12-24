@@ -23,12 +23,30 @@ use sha2::{Digest, Sha256};
 // scalar copies independently from the size allowed for opaque evidence.
 const MAX_SCALAR_BYTES: usize = 4096;
 
+#[cfg(feature = "witness-abi")]
+pub mod abi;
 mod eval;
 mod language;
 mod program;
 mod snapshot;
 mod syntax;
-pub use language::Language;
+use language::Language;
+#[cfg(feature = "witness-runtime")]
+mod runtime;
+#[cfg(feature = "witness-runtime")]
+pub use runtime::LanguageModule;
+/// Without an interpreter this host cannot register language modules.
+#[cfg(not(feature = "witness-runtime"))]
+pub enum LanguageModule {}
+pub const MAX_LANGUAGE_FUEL: i64 = 20_000_000;
+/// Reserve the entire signed allowance before each request, even if its
+/// evidence is missing. Neither delivery order nor local speed affects it.
+pub const MAX_PASS_FUEL: u64 = 100_000_000;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Validate,
+    Verify,
+}
 use program::{bounded, list, sym, Program, Set};
 pub use snapshot::{state_snapshot, SetInput, StateSnapshot};
 
@@ -67,10 +85,7 @@ impl Verdict {
 /// and return Unknown when evaluated.
 pub fn validate_with_profiles(d: &Dialect, profiles: &dyn Profiles) -> Result<(), String> {
     let program = Program::parse(d)?;
-    program
-        .rules
-        .values()
-        .try_for_each(|r| r.validate_languages(profiles, &program))
+    program.validate_languages(profiles).map(|_| ())
 }
 
 pub(crate) fn requires_attachment(d: &Dialect, verb: &str) -> Result<bool, String> {
@@ -255,15 +270,10 @@ pub trait Profiles {
         Unknown
     }
 
-    /// Check the signed declaration block and goal before admitting any act.
-    fn validate_language(&self, _language: &Language<'_>) -> Result<(), String> {
-        Ok(())
-    }
-
-    /// Interpret one goal under its pinned language semantics. Unsupported
-    /// languages never fall back to a profile or a CBCL message handler.
-    fn verify_language(&self, _request: &LanguageCheck<'_>) -> Verdict {
-        Unknown
+    /// Trusted local registry lookup only. CBCL checks the returned module's
+    /// computed digest and executes its bytecode in a fresh metered instance.
+    fn language(&self, _name: &str, _semantics: &str, _phase: Phase) -> Option<&LanguageModule> {
+        None
     }
 }
 
@@ -272,8 +282,8 @@ impl Profiles for NoProfiles {}
 
 /// A language receives only its declared inputs. CBCL resolves the whole
 /// block before dispatch, keeping goal slots separate from local names.
-pub struct LanguageCheck<'a> {
-    pub language: Language<'a>,
+#[cfg_attr(not(feature = "witness-runtime"), allow(dead_code))]
+struct LanguageCheck<'a> {
     /// The goal's authenticated ?slots.
     pub bindings: BTreeMap<&'a str, SExpr>,
     /// Complete typed sets under the local names declared by `from`.
@@ -284,11 +294,25 @@ pub struct LanguageCheck<'a> {
     objects: &'a Evidence,
 }
 
-impl LanguageCheck<'_> {
-    /// Optional subject evidence under the language's own keyword. The
-    /// verifier must establish its meaning before trusting any of these bytes.
-    pub fn evidence(&self) -> Result<Option<&SExpr>, Verdict> {
-        self.attachment.map(|x| self.objects.resolve(x)).transpose()
+impl Language<'_> {
+    fn execute(&self, profiles: &dyn Profiles, request: Option<&LanguageCheck<'_>>) -> Verdict {
+        let phase = if request.is_some() {
+            Phase::Verify
+        } else {
+            Phase::Validate
+        };
+        let Some(module) = profiles.language(self.name, self.semantics, phase) else {
+            return Unknown;
+        };
+        #[cfg(feature = "witness-runtime")]
+        {
+            if module.semantics() != self.semantics {
+                return Unknown;
+            }
+            module.execute(self, request)
+        }
+        #[cfg(not(feature = "witness-runtime"))]
+        match *module {}
     }
 }
 
@@ -408,6 +432,7 @@ fn challenge(
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Scope {
     Cast,
     Act,
@@ -460,11 +485,10 @@ pub(crate) fn verify_local(
     let Ok(program) = Program::parse(d) else {
         return Invalid;
     };
-    if program
-        .rules
-        .values()
-        .any(|r| r.validate_languages(profiles, &program).is_err())
-    {
+    // An unavailable validator cannot certify the dialect, even if the
+    // goal is under an otherwise satisfied disjunction.
+    let validation = program.validate_languages(profiles).unwrap_or(Invalid);
+    if validation == Invalid {
         return Invalid;
     }
     if !d.roles.is_empty() && cast.dialect_pin.as_deref() != Some(dialect_hash(d).as_str()) {
@@ -482,7 +506,7 @@ pub(crate) fn verify_local(
     let Some(signer) = signer(d, msg) else {
         return Invalid;
     };
-    let mut result = Valid;
+    let mut result = validation;
     for (scope, key, attachment) in [
         (Scope::Cast, None, outer),
         (Scope::Act, Some(verb.name()), inner),

@@ -19,8 +19,9 @@ enum Source<'a> {
 }
 
 /// Compile once per language, independently of the number of goals.
-#[derive(Default)]
 pub(super) struct Block<'a> {
+    semantics: &'a str,
+    fuel: u64,
     declarations: Vec<&'a SExpr>,
     sources: BTreeMap<&'a str, Source<'a>>,
 }
@@ -39,9 +40,26 @@ impl<'a> Block<'a> {
         d: &Dialect,
         sets: &BTreeMap<&str, Set<'_>>,
     ) -> Result<Self, String> {
-        let mut block = Self::default();
+        let (header, forms) = forms.split_first().ok_or("missing language semantics")?;
+        let ("semantics", [SExpr::Atom(Atom::Str(pin)), SExpr::Atom(Atom::Num(fuel))]) =
+            form(header)?
+        else {
+            return Err("expected (semantics digest fuel) first in language block".into());
+        };
+        if multihash::decode(pin).is_none() || !(1..=MAX_LANGUAGE_FUEL).contains(fuel) {
+            return Err("invalid language semantics digest or fuel".into());
+        }
+        let mut block = Self {
+            semantics: pin,
+            fuel: *fuel as u64,
+            declarations: Vec::new(),
+            sources: BTreeMap::new(),
+        };
         for x in forms {
             let (head, args) = form(x)?;
+            if head == "semantics" {
+                return Err("duplicate language semantics".into());
+            }
             if head != "from" {
                 block.declarations.push(x);
                 continue;
@@ -87,6 +105,8 @@ impl Goal<'_> {
         let block = &program.languages[self.name];
         Language {
             name: self.name,
+            semantics: block.semantics,
+            fuel: block.fuel,
             declarations: &block.declarations,
             sources: &block.sources,
             scope: self.scope,
@@ -98,7 +118,10 @@ impl Goal<'_> {
 /// Adapter view of a signed language block and one judgement. Source
 /// selectors remain private to CBCL. The adapter sees their local names.
 #[derive(Clone, Copy)]
-pub struct Language<'a> {
+#[cfg_attr(not(feature = "witness-runtime"), allow(dead_code))]
+pub(super) struct Language<'a> {
+    pub semantics: &'a str,
+    pub fuel: u64,
     pub name: &'a str,
     pub declarations: &'a [&'a SExpr],
     pub goal: &'a SExpr,
@@ -107,7 +130,7 @@ pub struct Language<'a> {
 }
 
 impl<'a> Language<'a> {
-    pub fn input_names(&self) -> impl ExactSizeIterator<Item = &'a str> {
+    pub fn input_names(&self) -> impl ExactSizeIterator<Item = &'a str> + Clone {
         self.sources.keys().copied()
     }
 

@@ -3,7 +3,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
-revision=$(sed -n 's/^spindle-core = .*rev = "\([0-9a-f]*\)".*/\1/p' crates/cbcl-spindle/Cargo.toml)
+revision=$(sed -n 's/^spindle-core = .*rev = "\([0-9a-f]*\)".*/\1/p' crates/cbcl-spindle/guest/Cargo.toml)
 test "${#revision}" -eq 40
 # A prebuilt sibling tree may be used if its Lean sources match the Cargo pin.
 if [ -z "${SPINDLE_ROOT:-}" ]; then

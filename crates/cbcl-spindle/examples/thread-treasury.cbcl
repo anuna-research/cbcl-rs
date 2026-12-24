@@ -8,6 +8,7 @@
   (shape mint (require :amount integer) (require :cut string))
   (protocol (then begin mint))
   (lang spindle
+    (semantics "f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3" 5000000)
     (from (thread registry issuers (content :cut)) accredited)
     (normally permit (accredited ?holder) (may (mint ?holder))))
   (witness (act mint)

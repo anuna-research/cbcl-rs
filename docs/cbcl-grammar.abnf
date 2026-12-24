@@ -352,9 +352,11 @@ role-decl       = role-name ; singleton role
 witness-set = list-open %s"set" ws symbol
             ( *( ws atom ) / ( ws list-open %s"snapshot" ws string list-close ) )
             list-close
-witness-lang = list-open %s"lang" ws symbol 1*( ws language-decl ) list-close
+witness-lang = list-open %s"lang" ws symbol ws semantics *( ws language-decl ) list-close
+semantics = list-open %s"semantics" ws string ws positive-number list-close
+; Canonical SHA2-256 multihash of the runtime profile and guest. Fuel 1..20000000.
 language-decl = from-binding / language-form
-; The head "from" is reserved at this level. Local names are unique per block.
+; The heads "semantics" and "from" are reserved at this level. Local names are unique per block.
 from-binding = list-open %s"from" ws input-source ws input-name list-close
 input-source = input-name / ( list-open %s"thread" ws input-name ws input-name ws cut-selector list-close )
 input-name = symbol ; 1 to 256 bytes, excluding names beginning with "?"

@@ -1,0 +1,18 @@
+[package]
+name = "cbcl-spindle-guest"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.87"
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[example]]
+name = "witness_fixture"
+crate-type = ["cdylib"]
+
+[dependencies]
+cbcl-core = { workspace = true, features = ["witness-abi"] }
+spindle-core = { git = "https://git.anuna.io/anuna-research/spindle-rust.git", rev = "76d1f6cb16e4fda94f7f5319173ab4735d819589" }

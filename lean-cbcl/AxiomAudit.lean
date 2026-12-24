@@ -4,6 +4,7 @@ import LeanCbcl.WitnessLanguage
 import LeanCbcl.Threads
 import LeanCbcl.WitnessState
 import LeanCbcl.WitnessFrom
+import LeanCbcl.WitnessBudget
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.StateAuthoredConditionConvergence
@@ -3740,3 +3741,18 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.From.resolve_stable
 #print axioms CBCL.Witness.From.stable
 #print axioms CBCL.Witness.From.replay
+#print axioms CBCL.Witness.Budget.sound
+#print axioms CBCL.Witness.Budget.complete
+#print axioms CBCL.Witness.Budget.run_iff
+#print axioms CBCL.Witness.Budget.exhausted_iff
+#print axioms CBCL.Witness.Budget.infinite_loop
+#print axioms CBCL.Witness.Budget.agreement
+#print axioms CBCL.Witness.Budget.unavailable
+#print axioms CBCL.Witness.Budget.pinned_agreement
+#print axioms CBCL.Witness.Budget.valid_iff
+#print axioms CBCL.Witness.Budget.reserve_iff
+#print axioms CBCL.Witness.Budget.dispatch_iff
+#print axioms CBCL.Witness.Budget.replay
+#print axioms CBCL.Witness.Budget.admission_agreement
+#print axioms CBCL.Witness.Budget.validate_iff
+#print axioms CBCL.Witness.Budget.checked_iff

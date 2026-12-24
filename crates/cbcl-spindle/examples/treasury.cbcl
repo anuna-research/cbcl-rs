@@ -6,6 +6,7 @@
   (protocol (then begin mint))
   (set frozen @bob)
   (lang spindle
+    (semantics "f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3" 20000000)
     (predicate accredited ((holder symbol)))
     (predicate mint ((holder symbol)))
     (given (trusted @bank))

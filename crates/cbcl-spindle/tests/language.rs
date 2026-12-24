@@ -13,6 +13,7 @@ use cbcl_parser::{
 use cbcl_spindle::Spindle;
 use Admission::*;
 
+mod fixture;
 const TREASURY: &str = include_str!("../examples/treasury.cbcl");
 
 fn install(src: &str) -> Dialect {
@@ -27,7 +28,7 @@ fn theory(forms: &str, goal: &str) -> Dialect {
         "(define treasury (cbcl) @council
         (extend mint (to amount) (tell to :amount amount))
         (protocol (then begin mint))
-        (lang spindle {forms})
+        (lang spindle (semantics \"f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3\" 5000000) {forms})
         (witness (act mint) (lang spindle {goal})))"
     ))
 }
@@ -138,7 +139,7 @@ fn invalid_programs_are_rejected_even_in_unused_branches() {
     ] {
         let d = install(&format!(
             "(define treasury (cbcl) @council (extend mint (to) (tell to))
-           (protocol (then begin mint)) (set data @alice) (lang spindle {bad})
+           (protocol (then begin mint)) (set data @alice) (lang spindle (semantics \"f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3\" 5000000) {bad})
            (witness (act mint) (any (= 1 1) (lang spindle (accredited ?sender)))))"
         ));
         assert!(
@@ -181,17 +182,18 @@ fn language_composition_and_terminal_conflict() {
         "(may (mint ?sender))",
     );
     assert!(matches!(result(&d, "@alice"), Rejected(_)));
-    for (op, expected) in [("all", Pending), ("any", Accepted)] {
+    // An unknown module cannot validate its part of the signed dialect.
+    for op in ["all", "any"] {
         let src = TREASURY
             .replace(
                 "(witness (act mint)",
-                "(lang other (given ready)) (witness (act mint)",
+                "(lang other (semantics \"f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3\" 5000000) (given ready)) (witness (act mint)",
             )
             .replace(
                 "(lang spindle (may (mint ?sender)))",
                 &format!("({op} (lang other (ready)) (lang spindle (may (mint ?sender))))"),
             );
-        assert_eq!(result(&install(&src), "@alice"), expected);
+        assert_eq!(result(&install(&src), "@alice"), Pending);
     }
 }
 
@@ -242,7 +244,7 @@ fn pinned_suspensions_must_arrive_before_a_decision() {
     let mixed = install(&format!(
         "(define treasury (cbcl) @council (extend mint (to) (tell to))
          (protocol (then begin mint)) (set malformed 7) (set frozen (snapshot \"{first}\"))
-         (lang spindle (predicate mint ((who symbol))) (from malformed mint) (from frozen suspended))
+         (lang spindle (semantics \"f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3\" 5000000) (predicate mint ((who symbol))) (from malformed mint) (from frozen suspended))
          (witness (act mint) (lang spindle (mint ?sender))))"
     ));
     assert_eq!(eval(&mixed, &db), Pending);
@@ -328,7 +330,7 @@ fn scoped_cast_and_two_language_dispatch() {
         role::Endpoint,
         state::wire_address,
         store::ContentHash,
-        witness::LanguageCheck,
+        witness::{LanguageModule, Phase},
     };
     struct Auth;
     impl AdmissionGate for Auth {
@@ -338,15 +340,8 @@ fn scoped_cast_and_two_language_dispatch() {
     }
     struct Council;
     impl Profiles for Council {
-        fn verify_language(&self, req: &LanguageCheck<'_>) -> Verdict {
-            if req.language.name != "council" {
-                return Verdict::Unknown;
-            }
-            Verdict::check(
-                req.subject == "@a"
-                    && req.language.goal == &parse("(authorised ?sender)").unwrap()
-                    && req.bindings.get("?sender") == Some(&parse("@a").unwrap()),
-            )
+        fn language(&self, name: &str, _: &str, _: Phase) -> Option<&LanguageModule> {
+            (name == "council").then(fixture::module)
         }
     }
     let evaluate = |second: &str| {
@@ -355,8 +350,8 @@ fn scoped_cast_and_two_language_dispatch() {
             (roles (author (* reviewer)))
             (extend submit (to) :from author :to reviewer (tell to))
             (protocol (then begin submit))
-            (lang spindle (given (eligible @b)) (given (eligible @c)))
-            (lang council (authority @a))
+            (lang spindle (semantics \"f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3\" 5000000) (given (eligible @b)) (given (eligible @c)))
+            (lang council (semantics \"f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1\" 5000000) (authority @a))
             (witness cast (all (lang council (authorised ?sender))
               (every r (role reviewer) (lang spindle (eligible ?subject))))))",
         );
@@ -458,7 +453,7 @@ fn typed_cases(mut compare: impl FnMut(&str, char)) {
                         (extend mint (to amount) (tell to :amount amount))
                         (protocol (then begin mint))
                         (set data (snapshot "{pin}"))
-                        (lang spindle (predicate eligible ((who {sort}))) (from data eligible) {rule})
+                        (lang spindle (semantics "f122094c35312699db4fedc451c4e752e70f89d43d88b1c0fd32eb9b84c4f9f817cf3" 5000000) (predicate eligible ((who {sort}))) (from data eligible) {rule})
                         (witness (act mint) (lang spindle (approved ?sender))))"#
                     ));
                     for (present, db) in [(false, &Evidence::default()), (true, &supplied)] {
@@ -516,4 +511,13 @@ fn typed_state_matches_live_lean() {
     });
     assert_eq!(count, 384);
     assert_eq!(expected.next(), None);
+}
+
+#[test]
+fn unpinned_language_cannot_be_installed() {
+    let src = "(define treasury (cbcl) @council
+        (extend mint (to amount) (tell to :amount amount))
+        (protocol (then begin mint))
+        (lang spindle (given ok)) (witness (act mint) (lang spindle (ok))))";
+    assert!(parse_and_install_dialect(&parse(src).unwrap()).is_err());
 }

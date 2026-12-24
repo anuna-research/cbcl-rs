@@ -305,7 +305,7 @@ fn from_is_checked_by_cbcl_before_language_dispatch() {
         "(from (thread missing names (content :cut)) x)",
     ] {
         let src = format!(
-            "{PREFIX} (threads (registry accreditation)) (lang custom {invalid})
+            "{PREFIX} (threads (registry accreditation)) (lang custom (semantics \"f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1\" 5000000) {invalid})
             (set names @a) (witness cast (any (= 1 1) (lang custom (ok)))))"
         );
         assert!(
@@ -314,16 +314,16 @@ fn from_is_checked_by_cbcl_before_language_dispatch() {
         );
     }
     // Even a completely unused language cannot hide an unbound source.
-    let bad = format!("{PREFIX} (lang custom (from missing x)) (witness cast (= 1 1)))");
+    let bad = format!("{PREFIX} (lang custom (semantics \"f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1\" 5000000) (from missing x)) (witness cast (= 1 1)))");
     assert!(parse_and_install_dialect(&parse(&bad).unwrap()).is_err());
     // Forward references are legal and each block has its own local names.
     let d = dialect(
-        "(lang a (from names x)) (lang b (from people x))
+        "(lang a (semantics \"f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1\" 5000000) (from names x)) (lang b (semantics \"f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1\" 5000000) (from people x))
         (set names @a) (set people @b) (witness cast (any (lang a (ok)) (lang b (ok))))",
     );
     assert_eq!(result(&d, ":witness ()"), AdmissionState::Pending);
     let changed = dialect(
-        "(lang a (from people x)) (lang b (from people x))
+        "(lang a (semantics \"f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1\" 5000000) (from people x)) (lang b (semantics \"f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1\" 5000000) (from people x))
         (set names @a) (set people @b) (witness cast (any (lang a (ok)) (lang b (ok))))",
     );
     assert_ne!(dialect_hash(&d), dialect_hash(&changed));
@@ -331,27 +331,13 @@ fn from_is_checked_by_cbcl_before_language_dispatch() {
 
 #[test]
 fn snapshot_membership_and_language_inputs_preserve_the_source_type() {
-    use cbcl_core::state::{ScalarType, Value};
-    use cbcl_core::witness::{LanguageCheck, SetInput};
+    use cbcl_core::witness::{LanguageModule, Phase};
 
-    // A second language can implement its own text semantics with the same
-    // snapshot API. This fixture accepts only a single literal string.
-    struct Text;
+    // The independent text adapter is built from guest/examples/witness_fixture.rs.
+    struct Text(LanguageModule);
     impl Profiles for Text {
-        fn verify_language(&self, request: &LanguageCheck<'_>) -> Verdict {
-            assert_eq!(
-                request.language.input_names().collect::<Vec<_>>(),
-                ["names"]
-            );
-            assert!(request.language.declarations.is_empty());
-            assert_eq!(request.inputs.len(), 1);
-            match request.inputs.get("names") {
-                None | Some(SetInput::Literal(_)) => Invalid,
-                Some(SetInput::Snapshot(s)) => Verdict::check(
-                    s.element_type() == ScalarType::Str
-                        && s.values().eq([&Value::Str("@a".into())]),
-                ),
-            }
+        fn language(&self, name: &str, _: &str, _: Phase) -> Option<&LanguageModule> {
+            (name == "text").then_some(&self.0)
         }
     }
 
@@ -372,7 +358,7 @@ fn snapshot_membership_and_language_inputs_preserve_the_source_type() {
             ("(witness cast (member @a entries))", ty == "agent-key"),
             ("(witness cast (member \"@a\" entries))", ty == "string"),
             (
-                "(lang text (from entries names)) (witness cast (lang text (contains name)))",
+                "(lang text (semantics \"f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1\" 5000000) (from entries names)) (witness cast (lang text (contains name)))",
                 ty == "string",
             ),
         ] {
@@ -381,7 +367,7 @@ fn snapshot_membership_and_language_inputs_preserve_the_source_type() {
             let pin = cut.pin().to_owned();
             let d = dialect(&format!("(set entries (snapshot \"{pin}\")) {policy}"));
             let r = root(&d, ":witness ()");
-            let mut m = AdmissionMonitor::with_profiles(d, endpoint(), r, Gate, Text).unwrap();
+            let mut m = AdmissionMonitor::with_profiles(d, endpoint(), r, Gate, Text(LanguageModule::new(include_bytes!("witness_fixture.wasm")).unwrap())).unwrap();
             assert_eq!(m.step().unwrap().state, AdmissionState::Pending);
             m.provide_snapshot(&pin, cut).unwrap();
             let state = m.step().unwrap().state;
@@ -624,7 +610,7 @@ fn raw_syntax_agrees_with_lean() {
                     "(witness cast (= 1 1))"
                 };
                 let language = if input.starts_with("(witness") && input.contains("(lang ") {
-                    "(lang spindle (given ok))"
+                    "(lang spindle (semantics \"f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1\" 5000000) (given ok))"
                 } else {
                     ""
                 };

@@ -4,6 +4,7 @@ members = [
     "crates/cbcl-core",
     "crates/cbcl-vc",
     "crates/cbcl-spindle",
+    "crates/cbcl-spindle/guest",
     "crates/cbcl-checkpoint",
     "crates/cbcl-parser",
     "crates/cbcl-cli",

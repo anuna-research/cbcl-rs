@@ -30,7 +30,7 @@ def main : IO Unit := do
       "(predicate z (arg) ())", "(witness (act review) (= 1 1)",
       "(witness cast (= 1 1)) (witness cast (= 1 1))"] do
     declaration s
-  for src in ["(lang spindle (given x))", "(lang spindle (given x) (normally p x y))",
+  for src in ["(lang spindle (semantics \"f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1\" 5000000) (given x))", "(lang spindle (semantics \"f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1\" 5000000) (given x) (normally p x y))",
       "(lang spindle)", "(lang 1 (given x))", "(lang spindle 1)", "(lang spindle ())",
       "(witness cast (lang spindle (accredited ?subject)))",
       "(witness (act review) (any (= 1 2) (lang spindle (may (pay ?sender ?amount)))))",

@@ -33,5 +33,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-rust-
 
+      - name: Reproduce the pinned witness modules
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknown
+          scripts/build-witness-modules.sh --check
+
       - name: Run formatting, clippy, no_std and workspace tests
         run: make check

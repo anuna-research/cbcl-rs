@@ -212,6 +212,8 @@ three affiliations against separate sets of institutions and trusted issuers.
 Run `cargo test -p cbcl-vc --test peer_review` to replay signed presentations.
 A dialect can also carry [Spindle rules](docs/reference/witnesses.md#in-band-witness-languages)
 and ask `(lang spindle (may (mint ?sender)))` inside a witness.
+Each language declaration signs a [Wasm semantics pin and fuel allowance](docs/reference/witnesses.md#pinning-execution).
+CBCL meters validation and verification in separate fresh instances.
 Run `cargo run --locked -p cbcl-spindle --example mint` to compare an accredited
 signer with one whose permission is suspended.
 The [Lean proofs](docs/reference/witnesses.md#machine-checked-guarantees)

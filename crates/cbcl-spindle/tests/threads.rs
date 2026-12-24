@@ -11,7 +11,7 @@ use cbcl_core::{
     role::Endpoint,
     state::{Act, ScalarType, Value},
     store::ContentHash,
-    witness::{self, Language, LanguageCheck, Profiles, SetInput, StateSnapshot, Verdict},
+    witness::{self, LanguageModule, Phase, Profiles, StateSnapshot},
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
 use cbcl_spindle::Spindle;
@@ -205,29 +205,16 @@ fn matching_text_cannot_authorise_a_mint() {
 // The provider sees two local names, a typed goal slot and one private form.
 struct Difference<'a>(&'a std::cell::Cell<usize>);
 
+mod fixture;
 impl Profiles for Difference<'_> {
-    fn validate_language(&self, lang: &Language<'_>) -> Result<(), String> {
-        assert_eq!(lang.name, "difference");
-        assert_eq!(lang.input_names().collect::<Vec<_>>(), ["left", "right"]);
-        assert_eq!(lang.declarations, [&parse("(exclude right)").unwrap()]);
-        Ok(())
-    }
-
-    fn verify_language(&self, request: &LanguageCheck<'_>) -> Verdict {
-        self.0.set(self.0.get() + 1);
-        assert_eq!(request.inputs.len(), 2);
-        assert_eq!(request.bindings["?sender"], parse("@alice").unwrap());
-        let contains = |name: &str| match &request.inputs[name] {
-            SetInput::Literal(atoms) => atoms
-                .iter()
-                .any(|a| matches!(a,cbcl_core::sexpr::Atom::Symbol(k) if k == "@alice")),
-            SetInput::Snapshot(s) => {
-                assert_eq!(s.element_type(), ScalarType::AgentKey);
-                s.values()
-                    .any(|v| matches!(v,Value::AgentKey(k) if k.0 == "@alice"))
-            }
-        };
-        Verdict::check(contains("left") && !contains("right"))
+    fn language(&self, name: &str, pin: &str, phase: Phase) -> Option<&LanguageModule> {
+        assert_eq!(name, "difference");
+        let module = fixture::module();
+        assert_eq!(module.semantics(), pin);
+        if phase == Phase::Verify {
+            self.0.set(self.0.get() + 1);
+        }
+        Some(module)
     }
 }
 
@@ -263,7 +250,7 @@ fn binding_cases(mut compare: impl FnMut(&str, char, usize)) {
                         let obligation = goal.replace("GOAL", "(lang difference (allows ?sender))");
                         let policy = format!(
                             r#"{header}
-                            (lang difference {} (exclude right) {})
+                            (lang difference (semantics "f1220745883282d9f38738f7b462fc9dbd1767701e80eb646bb4466c2cf6f9dd26da1" 5000000) {} (exclude right) {})
                             (set people @alice) (set empty)
                             (set historical (snapshot "{pin}"))
                             (set unavailable (snapshot "{absent}"))

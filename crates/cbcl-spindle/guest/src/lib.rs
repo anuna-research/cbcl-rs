@@ -1,0 +1,105 @@
+//! Isolated Spindle adapter. Validation, grounding and reasoning all run under fuel.
+use cbcl_core::witness::{
+    abi::{Call, Request},
+    Verdict,
+};
+use spindle_core::{conclusion::ConclusionType, literal::Literal, reason::reason};
+mod policy;
+use policy::Policy;
+cbcl_core::witness_adapter!(run);
+
+pub fn run(request: Request) -> Verdict {
+    let Ok(policy) = Policy::parse(&request) else {
+        return Verdict::Invalid;
+    };
+    let Some(call) = &request.call else {
+        return Verdict::Valid;
+    };
+    verify(policy, call).unwrap_or_else(|v| v)
+}
+
+fn verify(policy: Policy<'_>, request: &Call) -> Result<Verdict, Verdict> {
+    if request.evidence.is_some() {
+        return Err(Verdict::Invalid);
+    }
+    let (theory, goal) = policy.instantiate(request)?;
+    let conclusions = reason(&theory).map_err(|_| Verdict::Invalid)?;
+    Ok(decide(
+        &goal,
+        conclusions.iter().map(|c| (c.conclusion_type, &c.literal)),
+    ))
+}
+
+fn decide<'a>(
+    goal: &Literal,
+    conclusions: impl Iterator<Item = (ConclusionType, &'a Literal)>,
+) -> Verdict {
+    use ConclusionType::*;
+    let goal = goal.deontic_normalized();
+    let mut flags = 0;
+    for (tag, literal) in conclusions {
+        let l = literal.deontic_normalized();
+        if l == goal {
+            flags |= match tag {
+                DefinitelyProvable => 1,
+                DefeasiblyProvable => 2,
+                DefeasiblyNotProvable => 4,
+                // A lack of strict proof is compatible with a default.
+                DefinitelyNotProvable => 0,
+            };
+        } else if tag.is_positive() && goal.opposes(&l) {
+            flags |= 8;
+        }
+    }
+    decision(flags)
+}
+
+// Index bits: +D, +d, -d, positive opposing conclusion. The Lean proof
+// checks this exact table, including inconsistent and incomplete inputs.
+fn decision(flags: usize) -> Verdict {
+    match include_bytes!("../../src/decision.table")[flags] {
+        b'V' => Verdict::Valid,
+        b'U' => Verdict::Unknown,
+        _ => Verdict::Invalid,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_native_mask_and_reordering() {
+        use ConclusionType::*;
+        let mut goal = Literal::simple("mint");
+        goal.mode = spindle_core::mode::Mode::permission();
+        let mut opponent = goal.clone();
+        opponent.mode = spindle_core::mode::Mode::forbidden();
+        for bits in 0..16 {
+            let mut conclusions = vec![(DefinitelyNotProvable, &goal)];
+            for (bit, tag, literal) in [
+                (1, DefinitelyProvable, &goal),
+                (2, DefeasiblyProvable, &goal),
+                (4, DefeasiblyNotProvable, &goal),
+                (8, DefinitelyProvable, &opponent),
+            ] {
+                if bits & bit != 0 {
+                    conclusions.push((tag, literal));
+                }
+            }
+            let expected = if bits & 12 != 0 {
+                Verdict::Invalid
+            } else if bits & 3 != 0 {
+                Verdict::Valid
+            } else {
+                Verdict::Unknown
+            };
+            assert_eq!(decision(bits), expected);
+            assert_eq!(decide(&goal, conclusions.iter().copied()), expected);
+            assert_eq!(
+                decide(&goal, conclusions.into_iter().rev().cycle().take(12)),
+                expected
+            );
+        }
+    }
+}

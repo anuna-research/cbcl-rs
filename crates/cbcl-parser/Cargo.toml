@@ -31,7 +31,7 @@ ed25519-dalek = "=2.1.1"
 sha2 = { version = "0.10", default-features = false }
 proptest = "1"
 serde_json = "1"
-cbcl-core = { workspace = true, features = ["serde"] }
+cbcl-core = { workspace = true, features = ["serde", "witness-runtime"] }
 criterion.workspace = true
 
 [[bench]]
