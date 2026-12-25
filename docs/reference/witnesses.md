@@ -225,18 +225,18 @@ Two participants can both support Wasm binary format 1 and still run different v
 
 | Layer | How the version is identified |
 |---|---|
-| Wasm binary format | Both bundled modules start with `00 61 73 6d 01 00 00 00`. The last four bytes encode version 1. The [WebAssembly specification](https://webassembly.github.io/spec/core/binary/modules.html#binary-module) permits new features without changing that field. |
-| CBCL execution profile | `cbcl-witness-wasm-v1` fixes the guest interface, allowed features, resource limits and fuel accounting. This implementation uses Wasmi `0.46.0` and Postcard `1.1.3`. |
+| Wasm binary format | All bundled modules start with `00 61 73 6d 01 00 00 00`. The last four bytes encode version 1. The [WebAssembly specification](https://webassembly.github.io/spec/core/binary/modules.html#binary-module) permits new features without changing that field. |
+| CBCL execution profile | `cbcl-witness-wasm-v1` and `cbcl-witness-wasm-v2` identify the request format and runner. Both use the same resource limits, allowed instructions and fuel accounting. This implementation uses Wasmi `0.46.0` and Postcard `1.1.3`. |
 | Language adapter | The pin covers the exact compiled `.wasm` file, including the solver linked into it. Different bytes produce a different pin even if the package version stays the same. |
 
-The [runtime](../../crates/cbcl-witness-wasm/src/runtime.rs) implements one execution profile. It derives the pin using the following byte sequence. Each `\0` represents one zero byte. The prefix is ASCII and the digest is lowercase hexadecimal.
+The [runtime](../../crates/cbcl-witness-wasm/src/runtime.rs) selects v1 for `cbcl_run` or v2 for `cbcl_run_v2`. A module exporting both runners is ambiguous and fails registration. The runner and its execution profile are committed in the pin. Each `\0` represents one zero byte. The prefix is ASCII and the digest is lowercase hexadecimal.
 
 ```text
-prefix = "cbcl-witness-wasm-v1\0wasmi-0.46.0\0postcard-1.1.3\0"
+prefix = "cbcl-witness-wasm-v<N>\0wasmi-0.46.0\0postcard-1.1.3\0"
 pin    = "f1220" + hex(SHA256(prefix || wasm_bytes))
 ```
 
-Use `cbcl_spindle::module().semantics()` to obtain the pin for the bundled [Spindle module](../../crates/cbcl-spindle/src/spindle.wasm). A plain file checksum omits the profile prefix. The pin alone cannot tell a reader which executable to download. CBCL performs no version negotiation or automatic upgrades.
+Replace `<N>` with `1` or `2`. Use `cbcl_spindle::module().semantics()` to obtain the pin for the bundled [Spindle module](../../crates/cbcl-spindle/src/spindle.wasm). A plain file checksum omits the profile prefix. The pin alone cannot tell a reader which executable to download. CBCL performs no version negotiation or automatic upgrades.
 
 #### Upgrades and historical replay
 
@@ -255,7 +255,7 @@ Archive the exact module, its execution profile, the signed dialect and the auth
 
 CBCL accepts only locally registered modules and checks the pin computed from their bytes. Each invocation gets fresh memory, globals and fuel. The only host input is the encoded request. The guest has no imports, clock, random source or network. The profile excludes start functions, memory64, multiple memories, SIMD and floating-point operations with platform-dependent NaN results.
 
-| Resource | v1 limit |
+| Resource | v1 and v2 limit |
 |---|---|
 | Module and encoded request | 2 MiB each |
 | Linear memory | One memory with declared maximum of at most 256 pages (16 MiB) |
@@ -339,7 +339,8 @@ For a theory the ABI `goal` is the proposition and binding keys are slots such a
 
 * During validation, `call` is absent. Check the private declarations and goal. Only `Valid` succeeds.
 * During evaluation, `call` supplies slot bindings, typed inputs, statement, subject and optional resolved evidence. Literal sets contain atoms. Snapshots retain their declared scalar type even when empty. The guest decides how to convert them.
-* Other guest toolchains can export `memory`, `cbcl_buffer(i32) -> i32` and `cbcl_run() -> i32`. CBCL passes the request size, copies the request to the returned byte offset, then calls the runner. Return 0 for `Invalid`, 1 for `Unknown` or 2 for `Valid`.
+* V2 appends a Postcard `Option<String>` to the v1 request. It must be absent during validation and present during evaluation. The signer comes from the authenticated envelope. The subject comes from the innermost participant binding and can differ inside `every`. Use `abi::SignedRequest` and `witness_adapter!(v2, run)` when the verifier needs the signer independently of its arguments.
+* Other guest toolchains can export `memory`, `cbcl_buffer(i32) -> i32` and one runner, either `cbcl_run() -> i32` or `cbcl_run_v2() -> i32`. CBCL passes the request size, copies the request to the returned byte offset, then calls the runner. Return 0 for `Invalid`, 1 for `Unknown` or 2 for `Valid`.
 
 On the host, enable `cbcl-witness/wasm` (Rust 1.83 or newer). Register a `LanguageModule::new(bytes)` through `Profiles::language`. Registry lookup is trusted host code. It supplies a module for the requested name, pin and phase. The host validates the digest independently. Keep the registry stable throughout replay.
 
@@ -416,59 +417,73 @@ The addresses and proofs above are abbreviated. Authenticate the whole message, 
 
 ### Require a credential for each review
 
-In the [journal dialect](../../crates/cbcl-vc/examples/credentialed-review.cbcl), the editor first names the reviewer with `with-roles`. The credential is checked when the reviewer sends a decision. The dialect reuses the researcher predicate above.
+In the [journal dialect](../../crates/cbcl-vc/examples/credentialed-review.cbcl) the editor nominates the reviewer. Each review requires an issuer-signed credential for the key that signed the act. **The act signature is the proof of possession.**
 
 ```lisp
-(roles (editor reviewer))
-(extend review (decision) :from reviewer :to editor
-  (tell @editor decision))
-(shape review (require :organisation string))
-(protocol (then begin review))
+(define journal (cbcl) @publisher
+  (roles (editor reviewer))
+  (extend review (decision) :from reviewer :to editor
+    (tell @editor decision))
+  (shape review (require :organisation string))
+  (protocol (then begin review))
 
-(witness review
-  (researcher (context act signer) :organisation))
+  (set accreditation-authorities
+    "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
+  (predicate researcher (key organisation)
+    (lang w3c-researcher-same-key-v1
+      :pin "f12208e0a14ba1efb43e81cb4c8d9fdf1fc9717b4217f4786cbae596a0dd3c2749906"
+      :fuel 20000000
+      (from accreditation-authorities issuers)
+      (at "2026-07-01T00:00:00Z")))
+
+  (witness review
+    (researcher (context act signer) :organisation)))
 ```
 
-The [runnable example](../../crates/cbcl-vc/examples/credentialed_review/main.rs) uses separate keys for the issuer, the credential holder and the CBCL actor. An issuer attests to the link between the last two keys in a single signed credential. The following excerpt shortens the identifiers.
+[The example](../../crates/cbcl-vc/examples/credentialed_review/main.rs) uses one Ed25519 key for the actor and the credential subject. The issuer signs a compact `vc+jwt` with this subject. The key below is abbreviated.
 
 ```json
 {
   "credentialSubject": {
-    "id": "did:key:z6MkvRXN…",
-    "cbclKey": "@z6Mko9hT…",
+    "id": "did:key:z6Mko9hT…",
     "organisation": "Sydney",
     "accredited": true
   }
 }
 ```
 
-1. **Editor.** The host trusts the editor key and verifies its signature on the nomination. That nomination pins the dialect and binds the reviewer role to the actor key.
-2. **Issuer.** The researcher adapter verifies the `vc+jwt` signature against an issuer accepted by the dialect. The signed subject names both the wallet DID and the actor key. The profile also checks accreditation, organisation and validity at the fixed instant in the dialect.
-3. **Holder.** The wallet signs a `vp+jwt` containing that credential. Its signing DID must match `credentialSubject.id`. Its presentation ID must equal `urn:cbcl:witness:<challenge>`. The act challenge commits to the dialect, scope, signer, thread root and proposed message, including the decision and causal references. CBCL omits the attachment when computing the challenge so the wallet can sign first.
-4. **Reviewer.** The actor signs the complete CBCL message, including the reference to the presentation. The host verifies this signature using the Ed25519 public key encoded in the actor name. Role conformance checks that the signer occupies `reviewer`. The predicate compares `credentialSubject.cbclKey` with that same authenticated signer and the disclosed organisation with the act field.
+The CBCL actor name is `@z6Mko9hT…`. Both spellings must contain the same complete canonical Ed25519 Multikey. The profile accepts a single raw credential and rejects `cbclKey` claims and `vp+jwt` presentations.
 
-The example uses a profile-specific `cbclKey` claim. An arbitrary credential that names only a subject DID cannot establish an independent CBCL key by itself. If the issuer cannot attest to that link, use a profile that derives the actor from the holder key or verifies a separately authorised binding. A caller-supplied `:sender` field provides no such proof.
+1. The host verifies the trusted editor's signature on the nomination. This pins the dialect and binds the reviewer role to a key.
+2. The reviewer attaches the credential to the review, either inline or by reference. For example, `:witness ((@z6Mko9hT… :researcher (ref "f1220…")))` commits to the credential by address. The reviewer signs the entire act including that commitment, the decision, the thread and the causal references.
+3. The host verifies the **complete signed envelope** using the key in the actor name before witness evaluation. CBCL checks the signer against the reviewer role. A host that supplies an unchecked actor name has not established possession.
+4. The [same-key guest](../../crates/cbcl-vc/guest/examples/same_key.rs) verifies the issuer signature, accepted issuer set, accreditation, organisation and validity interval at the dialect's fixed instant. It checks that the credential subject, the supplied key argument and the evidence row all identify the authenticated signer. Even inside `every`, the participant cannot substitute for that signer.
+
+Only an act can use this profile. A nomination signed by the editor cannot establish possession of each participant's key. For a cast or a separate wallet key, use the [presentation profile](#w3c-researcher-profile).
 
 ### Golden vectors for act admission
 
-Run the [fixed vectors](../../crates/cbcl-vc/vectors/credentialed-review.json) offline from the repository root.
+Replay the [fixed vectors](../../crates/cbcl-vc/vectors/credentialed-review.json) offline from the repository root.
 
 ```sh
 cargo run --locked -p cbcl-vc --example credentialed_review
 cargo test --locked -p cbcl-vc
 ```
 
-Each row starts from the same accepted nomination in a fresh monitor. The referenced presentation is initially missing, so the act stays pending. All signatures in these vectors verify.
+Each row starts from the same nomination in a fresh monitor. A valid act signature permits the monitor to wait for the referenced credential. An invalid signature fails before the evidence is consulted.
 
-| Signed review | Challenge matches | Actor matches the credential | After evidence arrives |
+| Decision | Evidence | Act signature | Result |
 | --- | --- | --- | --- |
-| Original decision | Yes | Yes | Accepted |
-| Changed decision with the original presentation | No | Yes | Rejected |
-| Original decision with a credential naming the editor | Yes | No | Rejected |
+| Accept | Reviewer's VC | Original | Pending → Accepted |
+| Reject | Same VC | Fresh signature on the new decision | Pending → Accepted |
+| Reject | Same VC | Copied from the original decision | Authentication failed |
+| Accept | Editor's VC | Fresh reviewer signature | Pending → Rejected |
 
-The file contains the root, three reviews and two proofs indexed by evidence address. Each `message` is the wire text. Decode `signingInput` and `signature` as unpadded base64url. The Ed25519 signing input is the canonical encoding of the parsed message converted to an S-expression. The address identifies the act. Each `challenge` is computed before attaching the proof. The evidence address commits to the compact `vpJwt` as a CBCL string atom. Each `vcJwt` is also included separately for inspection. Verification uses the original compact credential inside the presentation.
+The credential can be reused across acts. Each changed message requires a fresh signature. The vectors model independent admission attempts. The protocol determines whether multiple reviews can coexist.
 
-The [test generator](../../crates/cbcl-vc/examples/credentialed_review/vectors.rs) compares its output with the committed vectors and exercises signature, issuer, holder and role failures. The fixture keys are public. This [closed profile](#w3c-researcher-profile) checks historical eligibility and does not check live revocation.
+The JSON contains a root, four review attempts and two compact credentials indexed by evidence address. Decode `signingInput` and `signature` as unpadded base64url. The signing input is the canonical encoding of the parsed CBCL message converted to an S-expression. The evidence address commits to the exact `vc+jwt` as a CBCL string atom. The standard witness `challenge` is included for comparison. This profile requires no wallet signature over it.
+
+The [test generator](../../crates/cbcl-vc/examples/credentialed_review/vectors.rs) compares generated data against the committed vectors. Its signing keys are public test material. This profile checks historical eligibility and does not check live revocation.
 
 ## Running the peer review example
 
@@ -912,6 +927,8 @@ let events = monitor.drain_ready();
 Missing data yields `Unknown`. Supplying a later snapshot under the earlier pin fails. Once the correct snapshot arrives, the reader can decide whether Alice was suspended at the chosen point. A pin identifies a projection by its contents. Source discovery and transport belong to the host. This interface currently exposes set-valued fields only.
 
 ## W3C researcher profile
+
+The [same-key act profile](#require-a-credential-for-each-review) uses `w3c-researcher-same-key-v1` with Wasm ABI v2. The actor signs the review and credential reference directly. The profile-specific name and execution ABI have independent versions.
 
 The separate [cbcl-vc adapter](../../crates/cbcl-vc/guest/src/lib.rs) implements the closed `w3c-researcher-jwt-v1` example using [W3C VC 2.0](https://www.w3.org/TR/vc-data-model-2.0/) and [VC JOSE](https://www.w3.org/TR/vc-jose-cose/). Run `cargo test -p cbcl-vc --test peer_review` for [working signatures and negative cases](../../crates/cbcl-vc/tests/peer_review.rs). The fixture keys are public test material.
 

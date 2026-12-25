@@ -44,13 +44,7 @@ pub enum Case {
     Unaccredited,
 }
 
-pub fn present(
-    who: &str,
-    org: &str,
-    holder: &SigningKey,
-    challenge: &str,
-    case: Case,
-) -> (String, String) {
+pub fn issue(holder: &SigningKey, org: &str, actor: Option<&str>, case: Case) -> String {
     let issuer = SigningKey::from_bytes(&[if case == Case::WrongIssuer { 99 } else { 11 }; 32]);
     let mut credential = json!({
         "@context":[VC_CONTEXT,{"@vocab":RESEARCH_VOCAB}],
@@ -59,11 +53,17 @@ pub fn present(
         "validUntil":if case==Case::Expired{"2026-07-01T00:00:00Z"}else{"2027-01-01T00:00:00Z"},
         "credentialSubject":{
             "id":did(holder),
-            "cbclKey":if case==Case::WrongKey{"@other"}else{who},
             "organisation":if case==Case::WrongOrg{"Unlisted"}else{org},
             "accredited":case!=Case::Unaccredited,
         }
     });
+    if let Some(key) = actor {
+        credential["credentialSubject"]["cbclKey"] = json!(if case == Case::WrongKey {
+            "@other"
+        } else {
+            key
+        });
+    }
     if case == Case::Revocable {
         credential["credentialStatus"] = json!({"type":"UnknownStatus"});
     }
@@ -73,6 +73,17 @@ pub fn present(
         let replace = if vc.as_bytes()[i] == b'a' { "b" } else { "a" };
         vc.replace_range(i..i + 1, replace);
     }
+    vc
+}
+
+pub fn present(
+    who: &str,
+    org: &str,
+    holder: &SigningKey,
+    challenge: &str,
+    case: Case,
+) -> (String, String) {
+    let vc = issue(holder, org, Some(who), case);
     let other = SigningKey::from_bytes(&[88; 32]);
     let signer = if case == Case::WrongHolder {
         &other

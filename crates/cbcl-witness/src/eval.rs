@@ -311,6 +311,7 @@ impl Run<'_> {
                         inputs,
                         bindings,
                         subject,
+                        signer: self.ctx.signer,
                         statement: self.ctx.challenge,
                         attachment,
                         objects: self.ctx.objects,

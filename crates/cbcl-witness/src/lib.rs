@@ -126,6 +126,7 @@ struct LanguageCheck<'a> {
     pub inputs: BTreeMap<&'a str, SetInput<'a>>,
     pub statement: &'a str,
     pub subject: &'a str,
+    pub signer: &'a str,
     attachment: Option<&'a SExpr>,
     objects: &'a Evidence,
 }

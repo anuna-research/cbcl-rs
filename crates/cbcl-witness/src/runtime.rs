@@ -34,7 +34,14 @@ pub(super) fn execute(
         call,
     );
     let mut buffer = vec![0; MAX_REQUEST];
-    let Ok(bytes) = postcard::to_slice(&data, &mut buffer) else {
+    // V2 appends the envelope signer independently of any quantified subject
+    // or predicate arguments. V1 input bytes and pins stay unchanged.
+    let encoded = if module.uses_signer() {
+        postcard::to_slice(&(data, request.map(|r| r.signer)), &mut buffer)
+    } else {
+        postcard::to_slice(&data, &mut buffer)
+    };
+    let Ok(bytes) = encoded else {
         return trace.invalid("encoded adapter request exceeds the ABI limit");
     };
     let (value, reason) = match module.run(bytes, lang.fuel) {

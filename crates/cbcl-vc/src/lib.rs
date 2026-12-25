@@ -1,9 +1,7 @@
-//! Fixed, offline W3C VC 2.0 JOSE profile for the peer review example.
-//!
-//! Each proof is a single compact vp+jwt with one enveloped vc+jwt.
-//! Both keys are Ed25519 did:key identifiers. The holder and issuer are
-//! independent. The signed dialect supplies the accepted issuer set and
-//! historical eligibility instant. No implicit network or wall clock.
+//! Offline researcher credential profiles. The act-only profile binds the
+//! credential DID to the authenticated actor. The presentation profile also
+//! permits a distinct wallet key and participants in a cast. Both evaluate
+//! the issuer set and eligibility instant supplied by the pinned dialect.
 #![forbid(unsafe_code)]
 
 include!("schema.rs");
@@ -15,6 +13,21 @@ pub struct Researcher;
 impl Profiles for Researcher {
     fn language(&self, name: &str, _: &str, _: Phase) -> Option<&LanguageModule> {
         static MODULE: OnceLock<LanguageModule> = OnceLock::new();
+        static SAME_KEY: OnceLock<LanguageModule> = OnceLock::new();
+        if name == SAME_KEY_PROFILE {
+            return Some(SAME_KEY.get_or_init(|| {
+                LanguageModule::new(include_bytes!("same_key.wasm"))
+                    .expect("bundled same-key researcher module")
+                    .with_reasons(&[
+                        "expected an act-scoped researcher declaration",
+                        "invalid researcher credential or issuer signature",
+                        "credential must be checked for the authenticated act signer",
+                        "credential subject or organisation does not match the act",
+                        "credential is outside its eligibility interval",
+                        "credential issuer is outside the accepted set",
+                    ])
+            }));
+        }
         (name == PROFILE).then(|| {
             MODULE.get_or_init(|| {
                 LanguageModule::new(include_bytes!("researcher.wasm"))

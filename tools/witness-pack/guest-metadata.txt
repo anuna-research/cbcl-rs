@@ -36,6 +36,7 @@ regex_syntax 0.8.11 a71220e8f2939bb8
 route 0.3.1 dac9a87db1d64121
 rust_decimal 1.43.0 83d9e89d8549a787
 rustc_hash 2.1.5 76fa37918f9d1762
+same_key 0.3.1 e142e7a03fbf88de
 serde 1.0.228 e90865438e5eca51
 serde_core 1.0.228 a5d51c1e361f3c72
 serde_json 1.0.149 21518a8f3f16ebd1

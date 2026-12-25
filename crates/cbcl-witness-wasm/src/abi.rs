@@ -44,9 +44,16 @@ impl Request {
 /// Guest exports for a fresh single-use wasm32 instance. No host imports.
 #[macro_export]
 macro_rules! witness_adapter {
+    (v2, $run:path $(, $report:ident)?) => {
+        $crate::witness_adapter!(@exports $run, cbcl_run_v2, SignedRequest);
+        $($crate::witness_adapter!(@report $report);)?
+    };
     // Optionally publish a one-based local catalogue index to the host.
     ($run:path, $report:ident) => {
         $crate::witness_adapter!($run);
+        $crate::witness_adapter!(@report $report);
+    };
+    (@report $report:ident) => {
         fn $report(code: u32) {
             #[cfg(target_arch = "wasm32")]
             {
@@ -60,9 +67,12 @@ macro_rules! witness_adapter {
         }
     };
     ($run:path) => {
+        $crate::witness_adapter!(@exports $run, cbcl_run, Request);
+    };
+    (@exports $run:path, $entry:ident, $request:ident) => {
         #[cfg(target_arch = "wasm32")]
         mod exports {
-            use $crate::{abi::Request, Verdict};
+            use $crate::{abi::$request as Request, Verdict};
             use super::*;
             std::thread_local! {
                 static INPUT: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -75,7 +85,7 @@ macro_rules! witness_adapter {
                 })
             }
             #[no_mangle]
-            pub extern "C" fn cbcl_run() -> i32 {
+            pub extern "C" fn $entry() -> i32 {
                 let result = INPUT.with_borrow(|input| Request::decode(input).map($run));
                 match result {
                     Some(Verdict::Valid) => 2,
@@ -85,4 +95,20 @@ macro_rules! witness_adapter {
             }
         }
     };
+}
+
+/// ABI v2. Signer is absent during installation and mandatory for every call.
+/// The subject in a call may instead be a participant selected by `every`.
+#[derive(Deserialize)]
+pub struct SignedRequest {
+    pub request: Request,
+    pub signer: Option<String>,
+}
+
+impl SignedRequest {
+    #[inline]
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        let (r, tail) = postcard::take_from_bytes::<Self>(bytes).ok()?;
+        (tail.is_empty() && r.request.call.is_some() == r.signer.is_some()).then_some(r)
+    }
 }

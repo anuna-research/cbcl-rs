@@ -12,8 +12,10 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
   for a cast or an act. Hosts can replay the reference rules, verify pinned
   Wasm adapters and read typed state from authenticated source threads.
 - A [credential-gated review](docs/reference/witnesses.md#require-a-credential-for-each-review)
-  demonstrates issuer, holder and actor signatures with three offline
-  admission vectors.
+  uses the act signature as proof of possession of the credential subject
+  key. Four offline vectors cover reuse, tampering and subject mismatch.
+  The new Wasm v2 interface supplies the authenticated signer independently
+  of the current participant. Existing v1 modules retain their pins.
 - [Static coordination analysis](docs/reference/witnesses.md#static-coordination-analysis)
   reports the predecessor, evidence and quorum requirements of a dialect.
 - [Lean proofs and Rust comparisons](docs/reference/witnesses.md#machine-checked-guarantees)

@@ -1,8 +1,8 @@
-//! Replay a fixed journal thread using only public data. The JSON fixture
+//! Replay each decision independently against a fixed nomination. The JSON fixture
 //! supplies the trusted editor for this demo. A host pins it independently.
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use cbcl_core::{
-    admission::{AdmissionGate, AdmissionState},
+    admission::{AdmissionError, AdmissionGate, AdmissionState},
     canonical::{canonical_encode, dialect_hash},
     dialect::Dialect,
     message::{Message, WrapperType},
@@ -27,8 +27,10 @@ mod vectors;
 
 const GOLDEN: &str = include_str!("../../vectors/credentialed-review.json");
 
-fn journal() -> Dialect {
-    let source = parse(include_str!("../credentialed-review.cbcl")).unwrap();
+const SOURCE: &str = include_str!("../credentialed-review.cbcl");
+
+fn install(text: &str) -> Dialect {
+    let source = parse(text).unwrap();
     parse_and_install_dialect(&source)
         .unwrap()
         .get(1)
@@ -87,11 +89,14 @@ fn transport<'a>(d: &'a Dialect, v: &'a Value, case: &'a Value) -> Transport<'a>
     }
 }
 
-fn replay(v: &Value, case: &Value) -> (AdmissionState, AdmissionState) {
-    let d = journal();
-    assert_eq!(v["dialect"], dialect_hash(&d));
+fn replay(
+    d: &Dialect,
+    v: &Value,
+    case: &Value,
+) -> Result<(AdmissionState, AdmissionState), AdmissionError> {
+    assert_eq!(v["dialect"], dialect_hash(d));
     let root = &v["root"];
-    let gate = transport(&d, v, case);
+    let gate = transport(d, v, case);
     let mut monitor = AdmissionMonitor::with_profiles(
         d.clone(),
         Endpoint {
@@ -109,30 +114,33 @@ fn replay(v: &Value, case: &Value) -> (AdmissionState, AdmissionState) {
     assert_eq!(monitor.cast().singleton["reviewer"].0, v["reviewer"]);
 
     let act = message(case["message"].as_str().unwrap());
-    let hash = monitor.receive(act.clone()).unwrap();
+    let hash = monitor.receive(act.clone())?;
     assert_eq!(case["address"], hash.0);
     assert_eq!(
         case["challenge"],
-        statement(&d, &act, monitor.root(), Scope::Act).unwrap()
+        statement(d, &act, monitor.root(), Scope::Act).unwrap()
     );
     let before = monitor.step().unwrap().state;
 
     let pin = case["evidence"].as_str().unwrap();
-    let jwt = v["proofs"][pin]["vpJwt"].as_str().unwrap();
+    // Resolve the exact VC named in the signed review. No holder presentation.
+    let jwt = v["credentials"][pin].as_str().unwrap();
     let proof = SExpr::Atom(Atom::Str(jwt.into()));
     assert_eq!(pin, address(&proof));
     monitor.provide_evidence(pin, proof).unwrap();
     monitor.drain_ready();
-    (before, monitor.state(&hash).unwrap().clone())
+    Ok((before, monitor.state(&hash).unwrap().clone()))
 }
 
 fn main() {
     let v: Value = serde_json::from_str(GOLDEN).unwrap();
+    let d = install(SOURCE);
     for case in v["reviews"].as_array().unwrap() {
-        let (before, after) = replay(&v, case);
-        println!(
-            "{}   {before:?} → {after:?}",
-            case["name"].as_str().unwrap()
-        );
+        let name = case["name"].as_str().unwrap();
+        match replay(&d, &v, case) {
+            Ok((before, after)) => println!("{name}   {before:?} → {after:?}"),
+            Err(AdmissionError::Authentication(_)) => println!("{name}   Authentication failed"),
+            Err(e) => panic!("unexpected review error {e:?}"),
+        }
     }
 }

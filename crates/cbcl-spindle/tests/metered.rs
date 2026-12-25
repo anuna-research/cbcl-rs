@@ -102,6 +102,23 @@ fn explain(d: &Dialect, registry: &Registry, rows: &str) -> witness::Verificatio
 }
 
 #[test]
+fn runner_selects_one_signed_abi() {
+    assert!(!compile("i32.const 2").uses_signer());
+    let module = wat::parse_str(
+        r#"(module
+        (func (export "cbcl_run_v2") (result i32) i32.const 2))"#,
+    )
+    .unwrap();
+    assert!(LanguageModule::new(&module).unwrap().uses_signer());
+    let ambiguous = wat::parse_str(
+        r#"(module
+        (func (export "cbcl_run") (export "cbcl_run_v2") (result i32) i32.const 2))"#,
+    )
+    .unwrap();
+    assert!(LanguageModule::new(&ambiguous).is_err());
+}
+
+#[test]
 fn canonical_pin_and_allowance_are_both_signed() {
     let yes = guest("i32.const 2");
     let no = guest("i32.const 0");

@@ -220,6 +220,10 @@ shortest-path certificate against the submitted graph and cost.
 The [peer review dialect](crates/cbcl-vc/examples/peer-review.cbcl) checks
 three affiliations against separate sets of institutions and trusted issuers.
 Run `cargo test -p cbcl-vc --test peer_review` to replay signed presentations.
+The [journal dialect](crates/cbcl-vc/examples/credentialed-review.cbcl) uses
+the reviewer's act signature as proof of possession of the credential subject
+key. Run `cargo run -p cbcl-vc --example credentialed_review` to replay the
+[same-key vectors](crates/cbcl-vc/vectors/credentialed-review.json).
 A dialect can also carry [Spindle rules](docs/reference/witnesses.md#in-band-witness-languages)
 in a named theory. Use `(mint-policy (may (mint ?sender)))` to query it.
 Several theories can choose the same interpreter and keep their facts private.

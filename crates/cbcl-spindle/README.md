@@ -12,8 +12,8 @@ cargo test --locked -p cbcl-spindle
 
 ## Rebuilding the guest
 
-Install the pinned Rust toolchain to reproduce the Spindle, researcher,
-route certificate and test modules.
+Install the pinned Rust toolchain to reproduce Spindle, both researcher profiles,
+the route certificate and the test module.
 
 ```sh
 rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknown
@@ -22,7 +22,7 @@ scripts/build-witness-modules.sh --check
 
 The checked-in module is the replay artifact. The [build script](../../scripts/build-witness-modules.sh)
 builds the [guest](guest/src/lib.rs) from source in a fresh directory,
-remaps source paths and compares all four packed modules byte for byte.
+remaps source paths and compares all five packed modules byte for byte.
 
 Cargo can give a Wasm crate different `-C metadata` values when its build
 scripts or procedural macros target different hosts. That changes generated

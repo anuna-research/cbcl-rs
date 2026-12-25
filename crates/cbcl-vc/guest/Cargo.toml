@@ -8,6 +8,10 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[[example]]
+name = "same_key"
+crate-type = ["cdylib"]
+
 [dependencies]
 cbcl-core.workspace = true
 cbcl-witness-wasm.workspace = true

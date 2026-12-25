@@ -17,12 +17,14 @@ use wasmi::{Config, Engine, Linker, Module, Store, StoreLimitsBuilder};
 const _: () = assert!(core::mem::size_of::<wasmi::core::UntypedVal>() == 8);
 
 const PROFILE: &[u8] = b"cbcl-witness-wasm-v1\0wasmi-0.46.0\0postcard-1.1.3\0";
+const PROFILE_V2: &[u8] = b"cbcl-witness-wasm-v2\0wasmi-0.46.0\0postcard-1.1.3\0";
 pub const MAX_REQUEST: usize = 2 << 20;
 
 /// A prevalidated executable whose identity includes the cost model and ABI.
 pub struct LanguageModule {
     semantics: String,
     module: Module,
+    uses_signer: bool,
     reasons: &'static [&'static str],
 }
 
@@ -44,13 +46,18 @@ impl LanguageModule {
         if module.imports().next().is_some() {
             return Err("witness modules cannot import host functions".into());
         }
+        let uses_signer = module.get_export("cbcl_run_v2").is_some();
+        if uses_signer && module.get_export("cbcl_run").is_some() {
+            return Err("ambiguous witness ABI version".into());
+        }
         let digest = Sha256::new()
-            .chain_update(PROFILE)
+            .chain_update(if uses_signer { PROFILE_V2 } else { PROFILE })
             .chain_update(bytes)
             .finalize();
         Ok(Self {
             semantics: multihash::encode(&digest.into()),
             module,
+            uses_signer,
             reasons: &[],
         })
     }
@@ -60,6 +67,11 @@ impl LanguageModule {
     pub fn with_reasons(mut self, reasons: &'static [&'static str]) -> Self {
         self.reasons = reasons;
         self
+    }
+
+    /// Whether the pinned ABI includes the independently authenticated signer.
+    pub fn uses_signer(&self) -> bool {
+        self.uses_signer
     }
 
     pub fn semantics(&self) -> &str {
@@ -102,7 +114,14 @@ impl LanguageModule {
             .get_typed_func::<u32, u32>(&store, "cbcl_buffer")
             .map_err(trap)?;
         let run = instance
-            .get_typed_func::<(), i32>(&store, "cbcl_run")
+            .get_typed_func::<(), i32>(
+                &store,
+                if self.uses_signer {
+                    "cbcl_run_v2"
+                } else {
+                    "cbcl_run"
+                },
+            )
             .map_err(trap)?;
         let offset = alloc.call(&mut store, bytes.len() as u32).map_err(trap)? as usize;
         if offset.checked_add(bytes.len()).ok_or(Trap::Execution)? > memory.data_size(&store) {
