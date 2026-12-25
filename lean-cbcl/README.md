@@ -5,7 +5,11 @@
 [replay](LeanCbcl/Witness.lean), [trace locality](LeanCbcl/WitnessTrace.lean) and
 [quorum counters](LeanCbcl/WitnessQuorum.lean). The [metering model](LeanCbcl/WitnessBudget.lean)
 assumes faithful instruction charging. The route certificate and Spindle verdict
-table have separate proofs. Rust tests compare concrete runs with Lean oracles.
+table have separate proofs. [Typed Spindle bindings](LeanCbcl/SpindleBindings.lean)
+preserve atom types and ignore parameter order. Given decoded inputs and faithful
+grounding, [typed_modal_admission](SpindleBridge.lean) characterises successful
+verification using the upstream modal closure. [Rust tests](../crates/cbcl-spindle/tests/bindings.rs)
+compare the bundled Wasm module with the [Lean oracle](SpindleBindingsOracle.lean).
 
 The recursive token and raw Unicode-scalar installation theorems for
 [[SPEC-018-dcfl-installation]] are implemented and independently reviewed.

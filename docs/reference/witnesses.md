@@ -98,9 +98,11 @@ The [treasury](../../crates/cbcl-spindle/examples/treasury.cbcl) contains a loca
 ```cbcl
   (witness mint
     (lang spindle
-      :pin "f1220749aa12477e24df4adc7d9565e78e3ee3888320e8a5009aa1b8f3be29730f1f0"
+      :pin "f12208fb0cad367f9394bd57d2264a43c55203209874cb66c4d8227810b1f5c782040"
       (predicate accredited ((holder symbol)))
-      (predicate mint ((holder symbol)))
+      (predicate mandate ((to symbol) (amount integer) (book string)))
+      (predicate mint ((holder symbol) (to symbol) (amount integer) (book string)))
+      (given (mandate @room 9 "t"))
       (given (trusted @bank))
       (given (attests @bank @alice))
       (given (attests @bank @bob))
@@ -108,13 +110,37 @@ The [treasury](../../crates/cbcl-spindle/examples/treasury.cbcl) contains a loca
       (always recognise
         (and (trusted ?issuer) (attests ?issuer ?holder))
         (accredited ?holder))
-      (normally permit (accredited ?holder) (may (mint ?holder)))
-      (normally freeze (suspended ?holder) (forbidden (mint ?holder)))
+      (normally permit
+        (and (accredited ?holder) (mandate ?to ?n ?book))
+        (may (mint ?holder ?to ?n ?book)))
+      (normally freeze
+        (and (suspended ?holder) (mandate ?to ?n ?book))
+        (forbidden (mint ?holder ?to ?n ?book)))
       (prefer freeze permit)
-      (query (may (mint ?signer)))))
+      (query (may (mint ?signer ?recipient ?amount ?thread)))))
 ```
 
-The [Spindle adapter](../../crates/cbcl-spindle/guest/src/policy.rs) binds `?signer` in the query. The rule variables are local. Alice qualifies. Bob also has accreditation, but the suspension rule takes priority. Each mint carries `:witness ()`. The adapter limits grounding to 256 rules and 2,048 priority pairs.
+An act signed by `@alice` with `(mint @room :amount 9 :thread t :caused-by begin :witness ())` satisfies the mandate. Changing the recipient, amount or thread removes that support. Bob has the same accreditation, but the suspension rule takes priority.
+
+Only the final query can read the act. The [adapter](../../crates/cbcl-spindle/guest/src/bindings.rs) resolves each variable once. Variables in a rule are local to that rule, even when their names match query variables.
+
+| Query variable | Source | Spindle sort |
+| --- | --- | --- |
+| `?signer` | Authenticated signer of the envelope | `symbol` |
+| `?recipient` | Single recipient in the act's address position, here `@room` | `symbol` |
+| `?thread` | Thread identifier, here `"t"` whether written as `t` or `"t"` | `string` |
+| `?amount` or `?field.amount` | Top-level application field `:amount` | Original atom type, here `integer` |
+| `?field.recipient` | Application field `:recipient`, independent of the address | Original atom type |
+
+Use `?name` for an application field `:name`. Use `?field.name` to resolve a name collision. The prefix is stripped once. Routing fields such as `:sender` and `:to`, compiler bookkeeping, `:signer` and `:witness` are never selectable as application fields. A cast check can read only `?signer`.
+
+Predicate parameters accept `symbol`, `integer`, `string`, `bool`, `keyword`, `decimal`, `float` or `any`. The default `any` preserves the tag. For example, `9`, `9m`, `9.0` and `"9"` are distinct. The adapter uses values as data and never parses them as rules. It limits variable-length atoms to 4,096 UTF-8 bytes, grounding to 256 rules and priorities to 2,048 pairs.
+
+A requested input that is missing, repeated, list-valued, oversized or of the wrong sort makes the witness invalid. A query using `?recipient` needs a single address. A recipient list, even one with a single member, cannot fill it. A well-typed query with neither support nor refutation yields `unknown`.
+
+Every participant can recompute the Spindle verdict from the authenticated act, signed dialect and exact verifier package. The act supplies `:witness ()`. The rules use no local clock, network or private state. The pin identifies the package, so peers still need its bytes. A peer missing it can replay once the package arrives. Ordinary admission also depends on having the required causal history.
+
+Run `cargo run --locked -p cbcl-spindle --example mint` to vary each input. The updated Spindle package has a new pin. Sign new dialects with that pin and retain earlier packages for replay.
 
 ### Computation receipts
 
@@ -140,12 +166,12 @@ Distribute the package alongside the dialect. A pin identifies code and semantic
 The v3 pin is the CBCL multihash of SHA-256 over the following concatenation.
 
 ```text
-cbcl-witness-wasm-v3 wasmi-0.46.0 postcard-1.1.3 
+cbcl-witness-wasm-v3\0wasmi-0.46.0\0postcard-1.1.3\0
 fuel as eight big-endian bytes
 exact Wasm bytes
 ```
 
-Each ` ` denotes one zero byte. No line breaks are included. The profile version fixes the [ABI](../../crates/cbcl-witness-wasm/src/abi.rs), instruction restrictions and resource limits. Change the version for incompatible semantics. The signed source contains no separate budget option.
+Each `\0` denotes one zero byte. No line breaks are included. The profile version fixes the [ABI](../../crates/cbcl-witness-wasm/src/abi.rs), instruction restrictions and resource limits. Change the version for incompatible semantics. The signed source contains no separate budget option.
 
 The core bounds all witness declarations together to 2,048 nodes and 128 KiB of atoms. Each attachment is limited to 16,384 nodes and 1 MiB of atoms. Both walks have a depth limit of 32. These are additional to ordinary parser limits.
 
@@ -159,7 +185,9 @@ Earlier unreleased witness dialects and Wasm ABIs require their original impleme
 
 The [installed grammar](../../lean-cbcl/LeanCbcl/WitnessInstalled.lean) is deterministic context-free. The [trace results](../../lean-cbcl/LeanCbcl/WitnessTrace.lean) assume fixed local checks on authenticated letters. These claims concern the CBCL framing and protocol language. A guest can perform arbitrary metered computation. The [budget model](../../lean-cbcl/LeanCbcl/WitnessBudget.lean) assumes faithful charging.
 
-Rust tests compare concrete headers, keywords, admission, route certificates, grounding plans and quorum traces against live Lean oracles. The [Spindle bridge](../../lean-cbcl/SpindleBridge.lean) checks the upstream modal closure. These comparisons are finite. Signature authentication, hash binding, Wasm execution, serialization and the example credential implementation remain trusted.
+Rust tests compare concrete headers, keywords, admission, route certificates, grounding plans and quorum traces against live Lean oracles. The [Spindle binding proofs](../../lean-cbcl/LeanCbcl/SpindleBindings.lean) establish exact types, scope, independence from field order and all-or-nothing binding on decoded inputs. The `participant_agreement` theorem shows that participants who agree on the selected inputs obtain the same verdict under the same policy. The [Spindle bridge](../../lean-cbcl/SpindleBridge.lean) connects successful binding to support in the upstream modal closure, assuming faithful grounding and completed evaluation.
+
+The [Rust admission tests](../../crates/cbcl-spindle/tests/bindings.rs) compare the pinned Wasm module with a [live Lean model](../../lean-cbcl/SpindleBindingsOracle.lean) on single-fact theories. They distinguish invalid inputs, unsupported queries and proven facts. These comparisons are finite. Signature authentication, hash binding, Wasm execution, serialization and the example credential implementation remain trusted.
 
 ```sh
 make check
@@ -168,5 +196,6 @@ scripts/build-witness-modules.sh --check
 scripts/check-spindle-bridge.sh
 cargo test --locked -p cbcl-parser --test witness --test witness_boundary --example proof_carrying_act -- --include-ignored
 cargo test --locked -p cbcl-parser --test quorum_runtime witness_quorum -- --include-ignored
+cargo test --locked -p cbcl-spindle -- --include-ignored
 cargo test --locked -p cbcl-spindle-guest --lib expansion_plan_matches_lean -- --ignored
 ```

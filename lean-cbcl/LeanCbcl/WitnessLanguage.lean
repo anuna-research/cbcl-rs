@@ -4,7 +4,7 @@ import LeanCbcl.WitnessQuorum
 # Language-scoped witness obligations
 
 The signed declaration fixes the theory and query. The adapter grounds the
-query against the authenticated signer and interprets the conclusion stream.
+query against the authenticated request and interprets the conclusion stream.
 This file proves the CBCL boundary independently of SPL inference.
 -/
 set_option autoImplicit false

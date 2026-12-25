@@ -1,6 +1,7 @@
 //! Ground a finite SPL fragment without serializing a user value as SPL.
 //! Predicate tuples are interned per evaluation. Only bounded local IDs
 //! reach Spindle's interner, so keys cannot inject terms, rules or modes.
+use crate::bindings::{bind, Sort};
 use cbcl_core::sexpr::{Atom, SExpr};
 use cbcl_witness_wasm::{abi::Request, Verdict};
 use spindle_core::{
@@ -40,21 +41,6 @@ fn form(x: &SExpr) -> Result<(&str, &[SExpr])> {
     Ok((name(head)?, rest))
 }
 
-#[derive(Copy, Clone, PartialEq, Eq)]
-enum Sort {
-    Symbol,
-    Integer,
-    Any,
-}
-impl Sort {
-    fn accepts(self, a: &Atom) -> bool {
-        match a {
-            Atom::Symbol(s) => self != Self::Integer && !s.is_empty() && s.len() <= 4096,
-            Atom::Num(_) => self != Self::Symbol,
-            _ => false,
-        }
-    }
-}
 type Signature<'a> = BTreeMap<&'a str, Vec<Sort>>;
 type Vars<'a> = BTreeMap<&'a str, Sort>;
 
@@ -130,12 +116,8 @@ fn signature<'a>(args: &'a [SExpr], sig: &mut Signature<'a>) -> Result<()> {
         if !names.insert(name(id)?) {
             return Err("duplicate SPL parameter".into());
         }
-        sorts.push(match sym(ty)? {
-            "symbol" => Sort::Symbol,
-            "integer" => Sort::Integer,
-            "any" => Sort::Any,
-            s => return Err(format!("unsupported Spindle sort {s}")),
-        });
+        let name = sym(ty)?;
+        sorts.push(Sort::parse(name).ok_or_else(|| format!("unsupported Spindle sort {name}"))?);
     }
     if sorts.len() > MAX_ARITY || sig.insert(pred, sorts).is_some() {
         return Err(format!("invalid or duplicate predicate {pred}"));
@@ -343,19 +325,17 @@ impl<'a> Policy<'a> {
         })
     }
 
+    pub fn bind(&self, request: &Request) -> Option<BTreeMap<&'a str, Atom>> {
+        self.slots
+            .iter()
+            .map(|(&slot, &sort)| Some((slot, bind(request, slot, sort)?)))
+            .collect()
+    }
+
     pub fn instantiate(
         &self,
-        request: &'a Request,
+        bindings: BTreeMap<&'a str, Atom>,
     ) -> std::result::Result<(Theory, Literal), Verdict> {
-        use Verdict::Invalid;
-        let mut bindings = BTreeMap::new();
-        for (&slot, sort) in &self.slots {
-            let a = Atom::Symbol(request.signer.clone());
-            if slot != "?signer" || !sort.accepts(&a) {
-                return Err(Invalid);
-            }
-            bindings.insert(slot, a);
-        }
         let mut ground = Ground::default();
         let goal = ground.literal(&self.goal, &bindings);
         let mut domain: BTreeSet<Atom> = bindings.into_values().collect();
@@ -370,16 +350,13 @@ impl<'a> Policy<'a> {
             }
         }
         // Plan the whole grounding before enumerating a single substitution.
-        // Each variable borrows one of three domains, independent of rule count.
-        let values = |sort: Sort| {
-            domain
-                .iter()
-                .filter(|x| sort.accepts(x))
-                .collect::<Vec<_>>()
-        };
-        let symbols = values(Sort::Symbol);
-        let integers = values(Sort::Integer);
-        let any = values(Sort::Any);
+        // Every value was checked on entry. Keep its exact type even in
+        // the shared domain of untyped variables.
+        let mut domains: BTreeMap<Sort, Vec<&Atom>> = BTreeMap::new();
+        for value in &domain {
+            domains.entry(Sort::of(value)).or_default().push(value);
+            domains.entry(Sort::Any).or_default().push(value);
+        }
         let mut remaining = MAX_RULES - theory.rule_count();
         let mut edges = MAX_EDGES;
         let mut counts = BTreeMap::new();
@@ -388,16 +365,7 @@ impl<'a> Policy<'a> {
             let choices: Vec<_> = c
                 .vars
                 .iter()
-                .map(|(&id, sort)| {
-                    (
-                        id,
-                        match sort {
-                            Sort::Symbol => &symbols,
-                            Sort::Integer => &integers,
-                            Sort::Any => &any,
-                        },
-                    )
-                })
+                .map(|(&id, sort)| (id, domains.get(sort).map(Vec::as_slice).unwrap_or_default()))
                 .collect();
             let widths = choices
                 .iter()

@@ -1,6 +1,7 @@
 //! Isolated Spindle adapter. Validation, grounding and reasoning all run under fuel.
 use cbcl_witness_wasm::{abi::Request, Verdict};
 use spindle_core::{conclusion::ConclusionType, literal::Literal, reason::reason};
+mod bindings;
 mod policy;
 use policy::Policy;
 cbcl_witness_wasm::witness_adapter!(run, report);
@@ -20,7 +21,11 @@ fn verify(policy: Policy<'_>, request: &Request) -> Result<Verdict, Verdict> {
         report(2);
         return Err(Verdict::Invalid);
     }
-    let (theory, goal) = policy.instantiate(request).inspect_err(|_| report(3))?;
+    let bindings = policy.bind(request).ok_or_else(|| {
+        report(8);
+        Verdict::Invalid
+    })?;
+    let (theory, goal) = policy.instantiate(bindings).inspect_err(|_| report(3))?;
     let conclusions = reason(&theory).map_err(|_| {
         report(4);
         Verdict::Invalid

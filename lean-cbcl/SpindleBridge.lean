@@ -1,5 +1,5 @@
 import Spindle.Modal.Reason
-import LeanCbcl.WitnessLanguage
+import LeanCbcl.SpindleBindings
 
 /-! Link the actual Spindle modal calculus with CBCL's native verdict proof.
 Build using scripts/check-spindle-bridge.sh, which checks the upstream revision.
@@ -51,6 +51,20 @@ theorem modal_admission (t : MTheory) (g : Lit) :
     step t.normalize (reason t) = reason t ∧
       (evaluate g (reason t) = valid ↔ Supports (reason t) g) :=
   ⟨close_fixedpoint t.normalize, supported_iff _ _⟩
+
+-- A grounder maps the checked values to a theory and goal. The upstream
+-- calculus supplies the conclusion stream used by the adapter's verdict.
+open CBCL.Witness.Spindle in
+theorem typed_modal_admission (ctx : Context) (slots : List Slot)
+    (theory : List Value → MTheory) (query : List Value → Lit) :
+    check ctx slots (fun vs => (reason (theory vs)).map (classify (query vs))) = valid ↔
+      ∃ vs, List.Forall₂ (Supplies ctx) slots vs ∧
+        Supports (reason (theory vs)) (query vs) := by
+  rw [check_iff]
+  apply exists_congr
+  intro vs
+  apply and_congr_right'
+  rw [← supported_iff, evaluate, rust_verdict_eq, verdict_iff]
 
 def profile : List (String × RuleType) :=
   [("always", .strict), ("normally", .defeasible), ("except", .defeater)]

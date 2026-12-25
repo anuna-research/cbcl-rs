@@ -5,7 +5,7 @@ use cbcl_parser::{
     state_exports::{admit, admit_with_verifier, Admission},
 };
 use Admission::*;
-const SPINDLE_PIN: &str = "f1220749aa12477e24df4adc7d9565e78e3ee3888320e8a5009aa1b8f3be29730f1f0";
+const SPINDLE_PIN: &str = "f12208fb0cad367f9394bd57d2264a43c55203209874cb66c4d8227810b1f5c782040";
 const TREASURY: &str = include_str!("../examples/treasury.cbcl");
 
 fn install(src: &str) -> Dialect {
@@ -66,6 +66,26 @@ fn signed_priority_binds_theory_and_query() {
         ),
         Pending
     );
+}
+
+#[test]
+fn participants_replay_the_same_act_with_independently_loaded_modules() {
+    use cbcl_witness_wasm::LanguageModule;
+    let thread = ThreadId("t".into());
+    let left = install(TREASURY);
+    let right = install(TREASURY);
+    let remote = LanguageModule::new(include_bytes!("../src/spindle.wasm")).unwrap();
+    assert_eq!(remote.semantics(), SPINDLE_PIN);
+    for (key, amount) in [("@alice", "9"), ("@bob", "9"), ("@alice", "10")] {
+        let data = format!(":amount {amount} :witness ()");
+        let first = mint(key, &data);
+        let replay = mint(key, &data);
+        let local = admit_with_verifier(&left, &thread, &[], &first, cbcl_spindle::module());
+        // A participant can receive the act before obtaining the package.
+        assert_eq!(admit(&right, &thread, &[], &replay), Pending);
+        let other = admit_with_verifier(&right, &thread, &[], &replay, &remote);
+        assert_eq!(local, other, "{key} {amount}");
+    }
 }
 
 #[test]

@@ -406,7 +406,7 @@ import LeanCbcl.BoundaryCanonicalOracle
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.WitnessGate
 import LeanCbcl.WitnessQuorum
-import LeanCbcl.WitnessLanguage
+import LeanCbcl.SpindleBindings
 import LeanCbcl.WitnessBudget
 import LeanCbcl.WitnessScope
 import LeanCbcl.WitnessTrace

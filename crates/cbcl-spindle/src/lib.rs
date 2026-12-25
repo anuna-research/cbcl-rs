@@ -17,6 +17,7 @@ pub fn module() -> &'static LanguageModule {
                 "the theory proves an opposing conclusion",
                 "the theory refutes the requested conclusion",
                 "the theory neither proves nor refutes the requested conclusion",
+                "Spindle query requires an available scalar of the declared sort for each variable",
             ])
     })
 }
