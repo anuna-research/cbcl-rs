@@ -196,12 +196,12 @@ fn language_composition_and_terminal_conflict() {
     for op in ["all", "any"] {
         let src = TREASURY
             .replace(
-                "(witness (act mint)",
-                &format!("(theory alternative (lang other (semantics \"{SPINDLE_PIN}\" 5000000) (given ready))) (witness (act mint)"),
+                "(witness mint",
+                &format!("(theory alternative (lang other :pin \"{SPINDLE_PIN}\" :fuel 5000000 (given ready))) (witness mint"),
             )
             .replace(
-                "(verify mint-policy (may (mint ?sender)))",
-                &format!("({op} (verify alternative (ready)) (verify mint-policy (may (mint ?sender))))"),
+                "(mint-policy (may (mint ?sender)))",
+                &format!("({op} (alternative (ready)) (mint-policy (may (mint ?sender))))"),
             );
         assert_eq!(result(&install(&src), "@alice"), Pending);
     }
@@ -255,7 +255,7 @@ fn pinned_suspensions_must_arrive_before_a_decision() {
         "(define treasury (cbcl) @council (extend mint (to) (tell to))
          (protocol (then begin mint)) (set malformed 7) (set frozen (snapshot \"{first}\"))
          (theory mint-policy (lang spindle (semantics \"{SPINDLE_PIN}\" 5000000) (predicate mint ((who symbol))) (from malformed mint) (from frozen suspended)))
-         (witness (act mint) (verify mint-policy (mint ?sender))))"
+         (witness mint (mint-policy (mint ?sender))))"
     ));
     assert_eq!(eval(&mixed, &db), Pending);
     assert_eq!(eval(&before, &db), Pending);

@@ -44,6 +44,15 @@ fn message(src: &str) -> Message {
 }
 
 fn fixture(clauses: &str, outer: &str, inner: &str) -> (Dialect, Message) {
+    fixture_with_payload(clauses, outer, "", inner)
+}
+
+fn fixture_with_payload(
+    clauses: &str,
+    outer: &str,
+    payload: &str,
+    inner: &str,
+) -> (Dialect, Message) {
     let d = install(&format!(
         "(define records (cbcl) @owner
         (roles (author reader))
@@ -54,12 +63,12 @@ fn fixture(clauses: &str, outer: &str, inner: &str) -> (Dialect, Message) {
     let m = message(&format!(
         r#"(with-roles ((author @alice) (reader @bob))
         :dialect "{pin}" {outer} (signed @alice "fixture"
-        (lang records (publish @bob :thread t :caused-by begin {inner}))))"#
+        (lang records (publish @bob {payload} :thread t :caused-by begin {inner}))))"#
     ));
     (d, m)
 }
 
-const RULE: &str = "(witness (act publish) (= sender @alice))";
+const RULE: &str = "(witness publish (= (context act signer) @alice))";
 const DATA: &str = ":witness ()";
 
 struct Probe(Verdict);
@@ -210,7 +219,7 @@ fn split_dispatch_matches_lean_and_the_combined_evaluator() {
                 let input = fixture(
                     &format!(
                         r#"(set pending (snapshot "{snapshot}"))
-                    (witness cast {cast}) (witness (act publish) {act})"#
+                    (witness cast {cast}) (witness publish {act})"#
                     ),
                     DATA,
                     DATA,
@@ -235,4 +244,57 @@ fn split_dispatch_matches_lean_and_the_combined_evaluator() {
         }
     }
     assert_eq!(lean.next(), None);
+}
+
+#[test]
+#[ignore = "compares source binding with Lean in proof CI"]
+fn source_selectors_match_lean_and_signed_replay() {
+    use cbcl_core::canonical::dialect_canonical_bytes;
+    let output = std::process::Command::new("lake")
+        .args(["env", "lean", "--run", "WitnessSurfaceOracle.lean"])
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean-cbcl"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let cases = String::from_utf8(output.stdout).unwrap();
+    let pending = witness::address(&parse("later").unwrap());
+    let policy = Policy {
+        evidence: Evidence::default(),
+        profiles: NoProfiles,
+    };
+    let fields = r#":amount 9 :signer @mallory :kind :draft :input (9) :witness ()"#;
+    let mut seen = std::collections::BTreeSet::new();
+    for case in cases.lines() {
+        let mut items = case.split('\t');
+        let source = items.next().unwrap();
+        let signed = items.next().unwrap();
+        let expected = items.next().unwrap();
+        assert!(items.next().is_none());
+        let make = |target: &str, rule: &str| {
+            fixture_with_payload(
+                &format!(r#"(set pending (snapshot "{pending}")) (witness {target} {rule})"#),
+                "",
+                r#""paper""#,
+                fields,
+            )
+        };
+        let new = make("publish", source);
+        let old = make("(act publish)", signed);
+        assert_eq!(new.0.witnesses, old.0.witnesses, "{case}");
+        assert_eq!(
+            dialect_canonical_bytes(&new.0),
+            dialect_canonical_bytes(&old.0),
+            "{case}"
+        );
+        for input in [&new, &old] {
+            assert_eq!(render(gate(input, &policy).admission()), expected, "{case}");
+        }
+        seen.insert(expected);
+    }
+    assert_eq!(cases.lines().count(), 243);
+    assert_eq!(seen.len(), 3);
 }

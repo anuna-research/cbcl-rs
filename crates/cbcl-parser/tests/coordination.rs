@@ -20,8 +20,8 @@ fn fixture(expr: &str) -> String {
       (protocol (then begin publish))
       (set first (snapshot "{a}"))
       (set second (snapshot "{b}"))
-      (predicate permit (who) (lang demo (semantics "{pin}" 1000) (from first sources)))
-      (witness (act publish) {expr}))"#
+      (predicate permit (who) (lang demo :pin "{pin}" :fuel 1000 (from first sources)))
+      (witness publish {expr}))"#
     )
 }
 
@@ -39,10 +39,10 @@ fn plan(expr: &str) -> EvidencePlan {
 const LEAVES: [&str; 6] = [
     "(= 1 1)",
     "(= 1 2)",
-    "(= sender @alice)",
-    "(member sender first)",
-    "(member sender second)",
-    "(verify permit sender)",
+    "(= (context act signer) @alice)",
+    "(member (context act signer) first)",
+    "(member (context act signer) second)",
+    "(permit (context act signer))",
 ];
 
 #[test]
@@ -124,7 +124,7 @@ fn projections_keep_pins_and_selectors_and_cast_is_not_charged_per_act() {
         }
     );
     let fixed = encode(&[8; 32]);
-    let text = text.replace("(at (content :cut))", &format!(r#"(at "{fixed}")"#));
+    let text = text.replace("(at :cut)", &format!(r#"(at "{fixed}")"#));
     let literal = analyse(&text, None).unwrap();
     assert!(literal.acts["mint"]
         .witness
@@ -164,7 +164,7 @@ fn per_subject_inputs_and_unresolved_cardinality_are_explicit() {
 #[test]
 fn report_never_uses_partial_expansion_or_a_forged_pin() {
     let terms: Vec<_> = (0..17)
-        .map(|i| format!("(any (= sender @a{i}) (= sender @b{i}))"))
+        .map(|i| format!("(any (= (context act signer) @a{i}) (= (context act signer) @b{i}))"))
         .collect();
     let text = fixture(&format!("(all {})", terms.join(" ")));
     let scope = &analyse(&text, None).unwrap().acts["publish"].witness;

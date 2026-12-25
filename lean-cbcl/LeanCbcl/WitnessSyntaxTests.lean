@@ -51,4 +51,12 @@ private def env : List Dialect :=
 #guard !check env (some .declaration) "(predicate p (a) (native))"
 #guard !check env (some .declaration) "(theory p (given x))"
 
+#guard check env (some .declaration) "(witness ship (delivery (context act signer) :id))"
+#guard check env (some .obligation) "(all (= :item (literal :fragile)) (delivery :id))"
+#guard check env (some .declaration) "(theory policy (lang spindle :pin \"pin\" :fuel 5000 (given ok)))"
+#guard check env (some .declaration) "(witness ship (policy (may (send ?sender))))"
+#guard !check env (some .obligation) "(delivery (context act signer) (context act))"
+#guard !check env (some .declaration) "(predicate p () (lang proof :pin \"pin\" :fuel))"
+#guard !check env (some .obligation) "(= (context thread signer) 1)"
+
 end CBCL.WitnessSyntax.Tests

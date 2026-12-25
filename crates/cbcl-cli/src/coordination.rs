@@ -54,13 +54,13 @@ fn describe(input: &Input) -> String {
         Input::Projection { alias, field, cut } => {
             let at = match cut {
                 Selector::Pin(pin) => pin.clone(),
-                Selector::Content(key) => format!("(content :{key})"),
+                Selector::Content(key) => format!(":{key}"),
             };
             format!("historical {alias}.{field} at {at}")
         }
         Input::Presentation { verifier, subject } => {
             let who = match subject {
-                Subject::Sender => "sender",
+                Subject::Sender => "signer",
                 Subject::Cast => "each participant",
                 Subject::Role(role) => role,
             };

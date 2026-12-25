@@ -57,13 +57,15 @@ impl<'a> Block<'a> {
             }
         }
         let ("lang", [adapter, forms @ ..]) = form(body)? else {
-            return Err("expected (lang adapter (semantics digest fuel) ...)".into());
+            return Err("expected (lang adapter :pin digest :fuel units ...)".into());
         };
-        let (header, forms) = forms.split_first().ok_or("missing language semantics")?;
+        let (header, forms) = forms
+            .split_first()
+            .ok_or("missing language :pin and :fuel")?;
         let ("semantics", [SExpr::Atom(Atom::Str(pin)), SExpr::Atom(Atom::Num(fuel))]) =
             form(header)?
         else {
-            return Err("expected (semantics digest fuel) first in language block".into());
+            return Err("expected :pin digest :fuel units first in language block".into());
         };
         if multihash::decode(pin).is_none() || !(1..=MAX_LANGUAGE_FUEL).contains(fuel) {
             return Err("invalid language semantics digest or fuel".into());
@@ -225,7 +227,9 @@ impl<'s> Source<'s> {
             SExpr::Atom(Atom::Str(pin)) if multihash::decode(pin).is_some() => Cut::Pinned(pin),
             _ => {
                 let ("content", [SExpr::Atom(Atom::Keyword(k))]) = form(selector)? else {
-                    return Err("expected snapshot digest or (content :field)".into());
+                    return Err(
+                        "expected snapshot digest or application keyword such as :cut".into(),
+                    );
                 };
                 if !application_field(k) {
                     return Err(format!(":{k} is not an application field"));

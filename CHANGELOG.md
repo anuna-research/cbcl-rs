@@ -18,6 +18,10 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 
 ### Changed
 
+- [Witness syntax](docs/reference/witnesses.md#migrating-draft-dialects)
+  supports direct predicate and theory calls, flat verb targets,
+  `(context act signer)`, keyword field selectors and explicit `:pin` and
+  `:fuel` options. Equivalent declarations retain their signed encoding.
 - [Rust migration](docs/reference/witnesses.md#migrating-rust-callers).
   Core checks the signed scope and proposal binding. Use `cbcl-witness`
   for the reference policy and enable its `wasm` feature for metered

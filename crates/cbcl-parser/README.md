@@ -15,9 +15,10 @@ let form = parse(r#"(tell @bob "hello")"#).unwrap();
 let message = parse_message(&form).unwrap();
 ```
 
-The default `witness` feature checks the reference policy language
-during dialect installation. Disabling it leaves only structural envelope
-checks. Guarded acts stay pending without an interpreter. Use
+Both builds translate `(witness pay (permit (context act signer) :amount))`
+to the same signed declaration. The default `witness` feature also checks
+the reference policy language during installation. With that feature
+disabled, core still checks the signed scopes and envelopes. Guarded acts stay pending without an interpreter. Use
 `state_exports::admit_with_verifier` to supply the agreed verifier.
 
 [API reference](https://docs.rs/cbcl-parser) · [CBCL project](https://github.com/anuna-research/cbcl-rs)

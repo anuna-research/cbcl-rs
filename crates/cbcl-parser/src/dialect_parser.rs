@@ -167,6 +167,7 @@ pub(crate) fn parse_definition(
         }
     }
 
+    crate::witness_syntax::lower(&mut witnesses)?;
     let mut d = Dialect {
         types,
         roles,

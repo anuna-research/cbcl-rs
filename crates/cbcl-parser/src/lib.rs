@@ -24,6 +24,7 @@ pub mod shape_exports;
 pub mod shape_parser;
 pub mod state_exports;
 pub mod state_parser;
+mod witness_syntax;
 
 #[cfg(feature = "std")]
 pub use contract::compile_contract_str;

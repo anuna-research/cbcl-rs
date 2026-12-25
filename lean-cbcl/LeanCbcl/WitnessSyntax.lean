@@ -6,7 +6,10 @@ import LeanCbcl.InstalledLexer
 The finite sibling state tracks the residual production of a list and its
 overlapping uses as a parameter list, profile form or evidence row. The stack
 alone retains enclosing lists. Names, arities of declared predicates, scope,
-binding, resource bounds, pin contents and truth are checked after recognition.
+binding, resource bounds, header keywords, context leaf names, pin contents
+and truth are checked after recognition. Both surface and canonical forms
+use this recogniser. A direct call has the same argument grammar as a named
+canonical call. An opaque theory proposition is a single headed list.
 -/
 set_option autoImplicit false
 namespace CBCL.WitnessSyntax
@@ -40,13 +43,15 @@ inductive Tag where
   | ref
   | lang
   | theory
+  | context
+  | literal
   deriving DecidableEq, Repr
 
 /-- All Tag constructors, in table order. -/
 def Tag.values : List Tag :=
   [.scalar, .text, .keyword, .symbol, .allOf, .anyOf, .every, .distinct, .verify, .member,
    .equal, .key, .field, .content, .count, .role, .cast, .act, .witness, .set, .predicate,
-   .snapshot, .inlineObj, .ref, .lang, .theory]
+   .snapshot, .inlineObj, .ref, .lang, .theory, .context, .literal]
 
 /-- The decoder retracts the finite representation on every constructor. -/
 def Tag.codec : FiniteCodec Tag where
@@ -108,6 +113,11 @@ inductive Phase where
   | language
   | theoryName
   | goalOrArgs
+  | contextArg
+  | actPath
+  | pinValue
+  | fuelKey
+  | fuelValue
   deriving DecidableEq, Repr
 
 /-- All Phase constructors, in table order. -/
@@ -117,7 +127,8 @@ def Phase.values : List Phase :=
    .left, .right, .keyArg, .fieldArg, .fieldKey, .contentKey, .collection, .roleArg, .actArg,
    .setArg, .setItems, .literals, .snapArg, .predName, .params, .options, .target, .condition,
    .inlineArg, .refArg, .domain, .scope, .term, .rule, .decl, .snap, .object, .soleRule,
-   .soleDecl, .soleData, .langName, .langBody, .language, .theoryName, .goalOrArgs]
+   .soleDecl, .soleData, .langName, .langBody, .language, .theoryName, .goalOrArgs,
+   .contextArg, .actPath, .pinValue, .fuelKey, .fuelValue]
 
 /-- The decoder retracts the finite representation on every constructor. -/
 def Phase.codec : FiniteCodec Phase where
@@ -173,7 +184,8 @@ def heads : List (String × Tag) :=
    ("snapshot", .snapshot),
    ("inline", .inlineObj),
    ("ref", .ref),
-   ("lang", .lang), ("theory", .theory)]
+   ("lang", .lang), ("theory", .theory),
+   ("context", .context), ("literal", .literal)]
 
 /-- Every remaining symbol, including a variable, has the same syntactic class. -/
 def classify : Atom → Tag
@@ -213,8 +225,8 @@ private def Child.domain : Child → Bool
   | _ => false
 
 private def Child.scope : Child → Bool
-  | .atom .cast | .node (.scope, _) => true
-  | _ => false
+  | .node (.scope, _) => true
+  | x => x.symbol
 
 private def Child.term : Child → Bool
   | .atom _ | .node (.term, _) | .node (.contentKey, _) => true
@@ -252,6 +264,9 @@ private def first : Child → Phase
   | .atom .every => .binderEvery
   | .atom .distinct => .binderDistinct
   | .atom .verify => .verifier
+  | .atom .symbol => .goalOrArgs
+  | .atom .context => .contextArg
+  | .atom .literal => .fieldKey
   | .atom .member => .memberTerm
   | .atom .equal => .left
   | .atom .key => .keyArg
@@ -292,6 +307,10 @@ private def next (s : Phase) (x : Child) : Phase :=
   | .keyArg => if x.symbol then .term else .bad
   | .fieldArg => if x.symbol then .fieldKey else .bad
   | .fieldKey | .contentKey => if x.keyword then .term else .bad
+  | .contextArg => match x with
+    | .atom .act => .actPath
+    | _ => .bad
+  | .actPath => if x.symbol then .term else .bad
   | .collection => if x.domain then .term else .bad
   | .roleArg => if x.symbol then .domain else .bad
   | .actArg => if x.symbol then .scope else .bad
@@ -315,7 +334,13 @@ private def next (s : Phase) (x : Child) : Phase :=
   | .inlineArg => .object
   | .refArg => if x.text then .object else .bad
   | .langName => if x.symbol then .langBody else .bad
-  | .langBody | .language => if x.profile then .language else .bad
+  | .langBody => if x.keyword then .pinValue else if x.profile then .language else .bad
+  | .pinValue => if x.text then .fuelKey else .bad
+  | .fuelKey => if x.keyword then .fuelValue else .bad
+  | .fuelValue => match x with
+    | .atom .scalar => .language
+    | _ => .bad
+  | .language => if x.profile then .language else .bad
   | _ => .bad
 
 /-- Consume one child with constant finite control. -/

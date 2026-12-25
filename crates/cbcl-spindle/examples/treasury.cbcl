@@ -7,7 +7,8 @@
   (set frozen @bob)
   (theory mint-policy
     (lang spindle
-      (semantics "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692" 20000000)
+      :pin "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692"
+      :fuel 20000000
       (predicate accredited ((holder symbol)))
       (predicate mint ((holder symbol)))
       (given (trusted @bank))
@@ -20,5 +21,5 @@
       (normally permit (accredited ?holder) (may (mint ?holder)))
       (normally freeze (suspended ?holder) (forbidden (mint ?holder)))
       (prefer freeze permit)))
-  (witness (act mint)
-    (verify mint-policy (may (mint ?sender)))))
+  (witness mint
+    (mint-policy (may (mint ?sender)))))

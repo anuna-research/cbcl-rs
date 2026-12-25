@@ -416,4 +416,5 @@ import LeanCbcl.WitnessBudget
 import LeanCbcl.WitnessScope
 import LeanCbcl.WitnessReport
 import LeanCbcl.WitnessTrace
+import LeanCbcl.WitnessSurface
 import LeanCbcl.WitnessSyntaxTests

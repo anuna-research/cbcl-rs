@@ -62,7 +62,9 @@ For the [treasury example](witnesses.md#typed-thread-bindings), the exact bytes 
 (8:Sthreads(9:Sregistry70:Sf1220718ee0733f5a1760578d9b89ea129cf9484c7ab3ea7f0afb1e6ba2ce792032f4))
 ```
 
-Each witness language block starts with a signed `(semantics "digest" fuel)` form. The [semantics digest](witnesses.md#wasm-versioning) covers the execution profile and Wasm bytes. Fuel is a separate integer. Changing either value changes the dialect preimage. The compiler never supplies an implicit local default.
+Witness source expands before signing. `(witness pay (permit (context act signer) :amount))` contributes `(witness (act pay) (verify permit sender (content :amount)))` to the canonical declaration list. The parser expands predicate arguments while keeping theory propositions intact. See [the complete mapping](witnesses.md#migrating-draft-dialects).
+
+The language header `:pin "digest" :fuel units` becomes the signed `(semantics "digest" units)` form. The [semantics digest](witnesses.md#wasm-versioning) covers the execution profile and Wasm bytes. Fuel is a separate integer. Changing either value changes the dialect preimage. The compiler never supplies an implicit local default.
 
 See [witness statements and evidence](witnesses.md) for the separate proposal challenge.
 

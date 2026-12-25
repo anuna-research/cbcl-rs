@@ -81,7 +81,10 @@ impl<'a> Program<'a> {
         for declaration in &d.witnesses {
             let declaration_form = form(declaration);
             if matches!(declaration_form, Ok(("lang", _))) {
-                return Err("name the language block with (theory name (lang ...)) and use (verify name goal)".into());
+                return Err(
+                    "name the language block with (theory name (lang ...)) and call (name goal)"
+                        .into(),
+                );
             }
             if !syntax::declaration(declaration) {
                 return Err("invalid witness declaration syntax".into());
@@ -117,6 +120,9 @@ impl<'a> Program<'a> {
                 }
                 (kind @ ("theory" | "predicate"), [name, rest @ ..]) => {
                     let name = language::name(name)?;
+                    if syntax::reserved(name) {
+                        return Err(format!("reserved witness operator {name}"));
+                    }
                     let (params, body) = match (kind, rest) {
                         ("theory", [body]) => (None, body),
                         ("predicate", [params, body]) => (Some(params), body),

@@ -94,6 +94,7 @@ fn invalid_syntax_is_rejected_before_admission() {
         "(set s a a)",
         &format!("(predicate p (x x) (lang fixture (semantics \"{FIXTURE_PIN}\" 5000000))) (witness cast (= 1 1))"),
         "(witness missing (= 1 1))",
+        "(witness cast (any (= 1 1) (broken)))",
         "(witness (act missing) (= 1 1))",
         "(witness cast (every p (role missing) (= 1 1)))",
         "(witness cast (any (= 1 1) (verify unknown)))",
@@ -218,7 +219,18 @@ impl Profiles for Fixture {
 
 #[test]
 fn act_challenge_binds_payload_thread_and_root_but_excludes_evidence() {
-    let d = dialect(&format!("(predicate receipt (key) (lang fixture (semantics \"{FIXTURE_PIN}\" 5000000))) (witness (act submit) (verify receipt sender))"));
+    let d = dialect(&format!(
+        r#"
+        (witness submit (receipt (context act signer)))
+        (predicate receipt (key) (lang fixture :pin "{FIXTURE_PIN}" :fuel 5000000))"#
+    ));
+    let canonical = dialect(&format!(
+        r#"
+        (witness (act submit) (verify receipt sender))
+        (predicate receipt (key) (lang fixture (semantics "{FIXTURE_PIN}" 5000000)))"#
+    ));
+    assert_eq!(d.hash, canonical.hash);
+    assert_eq!(d.witnesses, canonical.witnesses);
     let r = root(&d, "");
     let Message::Wrapped { params, .. } = &r else {
         panic!()
@@ -235,6 +247,10 @@ fn act_challenge_binds_payload_thread_and_root_but_excludes_evidence() {
         ))
     };
     let challenge = witness::statement(&d, &make("doc", ""), &id, witness::Scope::Act).unwrap();
+    assert_eq!(
+        challenge,
+        witness::statement(&canonical, &make("doc", ""), &id, witness::Scope::Act).unwrap()
+    );
     let fields = format!(r#":witness ((@a :receipt (inline "{challenge}")))"#);
     let good = make("doc", &fields);
     for wrong in [":fixture", ":evidence", ":someone-else"] {
@@ -661,17 +677,19 @@ fn raw_syntax_agrees_with_lean() {
         assert!(items.next().is_none());
         let got = match kind {
             "declaration" => {
+                let structural =
+                    parse(input).is_ok_and(|x| witness::check_source_syntax(&[x]).is_ok());
+                assert_eq!(structural, expected, "syntax: {line}");
                 let extra = if input.starts_with("(witness") {
                     ""
                 } else {
                     "(witness cast (= 1 1))"
                 };
-                let language =
-                    if input.starts_with("(witness") && input.contains("(verify mint-policy ") {
-                        mint_policy.as_str()
-                    } else {
-                        ""
-                    };
+                let language = if input.starts_with("(witness") && input.contains("mint-policy ") {
+                    mint_policy.as_str()
+                } else {
+                    ""
+                };
                 let source = format!(
                     "{PREFIX} {language} (set accepted 9) (predicate valid (x y) (lang fixture (semantics \"{FIXTURE_PIN}\" 5000000))) {input} {extra})"
                 );
@@ -683,7 +701,7 @@ fn raw_syntax_agrees_with_lean() {
         assert_eq!(got, expected, "{line}");
         accepted += usize::from(got);
     }
-    assert_eq!(cases.lines().count(), 135);
+    assert_eq!(cases.lines().count(), 147);
     assert!(accepted > 0 && accepted < cases.lines().count());
 }
 
@@ -706,5 +724,90 @@ fn report_limit_preserves_a_decisive_dependency() {
         assert_eq!(report.explanation.len(), count);
         assert_eq!(report.truncated, truncated);
         assert_eq!(report.missing().count(), usize::from(verdict == Unknown));
+    }
+}
+
+#[test]
+fn source_calls_preserve_signed_inputs_and_opaque_language_data() {
+    use cbcl_core::canonical::dialect_canonical_bytes;
+    let head = format!(r#":pin "{FIXTURE_PIN}" :fuel 5000000"#);
+    let legacy = format!(r#"(semantics "{FIXTURE_PIN}" 5000000)"#);
+    let registry = dialect_hash(&dialect(""));
+    // Both goal and adapter data deliberately resemble CBCL selectors.
+    let data = "(given (receipt :doc (context act signer)))";
+    let goal = "(receipt ?sender :doc (context act signer))";
+    let source = dialect(&format!(
+        r#"
+        (threads (registry {registry}))
+        (witness submit
+          (all (every p cast (receipt (key p) :doc))
+               (distinct p cast (field p :org))
+               (status {goal})))
+        (predicate receipt (key doc) (lang fixture {head}))
+        (theory status (lang policy {head}
+          (from (thread registry people (at :cut)) approved) {data}))"#
+    ));
+    let signed = dialect(&format!(
+        r#"
+        (threads (registry {registry}))
+        (witness (act submit)
+          (all (every p cast (verify receipt (key p) (content :doc)))
+               (distinct p cast (field p :org))
+               (verify status {goal})))
+        (predicate receipt (key doc) (lang fixture {legacy}))
+        (theory status (lang policy {legacy}
+          (from (thread registry people (at (content :cut))) approved) {data}))"#
+    ));
+    assert_eq!(source.witnesses, signed.witnesses);
+    assert_eq!(
+        dialect_canonical_bytes(&source),
+        dialect_canonical_bytes(&signed)
+    );
+    assert_eq!(source.hash, signed.hash);
+    let plan = |d| witness::coordination::analyse(d, None).unwrap();
+    assert_eq!(plan(&source), plan(&signed));
+}
+
+#[test]
+fn source_checks_scope_arity_headers_and_reserved_names() {
+    let lang = format!(r#"(lang fixture :pin "{FIXTURE_PIN}" :fuel 5000000)"#);
+    let invalid = |body: &str| {
+        let src = format!("{PREFIX} {body})");
+        assert!(parse_dialect(&parse(&src).unwrap()).is_err(), "{body}");
+    };
+    for name in ["all", "any", "member", "context", "verify", "literal"] {
+        invalid(&format!(
+            "(predicate {name} () {lang}) (witness cast (= 1 1))"
+        ));
+    }
+    for form in [
+        "(witness submit (receipt))",
+        "(witness submit (receipt :doc :other))",
+        "(witness submit (verify receipt :doc))",
+        "(witness submit (missing :doc))",
+        "(witness cast (receipt :doc))",
+        "(witness cast (= :doc :doc))",
+        "(witness cast (receipt (context act content)))",
+        "(witness submit (receipt (context act sender)))",
+        "(witness submit (receipt (context observation frontier)))",
+        "(witness submit (= :doc 1)) (witness (act submit) (= 1 1))",
+    ] {
+        invalid(&format!("(predicate receipt (x) {lang}) {form}"));
+    }
+    for key in ["witness", "sender", "thread", "caused-by", "from", "to"] {
+        invalid(&format!("(witness submit (any (= 1 1) (= :{key} 0)))"));
+    }
+    for header in [
+        r#":fuel 5 :pin "PIN""#,
+        r#":pin "PIN" :fuel 0"#,
+        r#":pin "PIN" :fuel 20000001"#,
+        r#":pin "PIN" :fuel 5 :fuel 6"#,
+        r#":pin "PIN" :cost 5"#,
+        r#":pin "PIN" :fuel 5 (semantics "PIN" 5)"#,
+    ] {
+        invalid(
+            &format!("(theory test (lang fixture {header})) (witness submit (test (ok)))")
+                .replace("PIN", FIXTURE_PIN),
+        );
     }
 }

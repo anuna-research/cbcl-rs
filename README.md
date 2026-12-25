@@ -221,7 +221,7 @@ The [peer review dialect](crates/cbcl-vc/examples/peer-review.cbcl) checks
 three affiliations against separate sets of institutions and trusted issuers.
 Run `cargo test -p cbcl-vc --test peer_review` to replay signed presentations.
 A dialect can also carry [Spindle rules](docs/reference/witnesses.md#in-band-witness-languages)
-in a named theory. Use `(verify mint-policy (may (mint ?sender)))` to query it.
+in a named theory. Use `(mint-policy (may (mint ?sender)))` to query it.
 Several theories can choose the same interpreter and keep their facts private.
 Both predicates and theories use `(lang …)` to select a pinned Wasm module.
 Each language declaration signs a [Wasm semantics pin and fuel allowance](docs/reference/witnesses.md#pinning-execution).

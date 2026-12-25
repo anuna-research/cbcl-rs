@@ -56,7 +56,7 @@ fn validates_the_bundle_before_reporting_its_leaf() {
     let out = run(&bundle, &[]);
     assert!(out.status.success());
     let text = String::from_utf8(out.stdout).unwrap();
-    assert!(text.contains("historical registry.issuers at (content :cut)"));
+    assert!(text.contains("historical registry.issuers at :cut"));
     assert!(text.contains("verifier mint-policy uses spindle"));
     assert!(text.contains("opaque beyond its declared inputs"));
 }

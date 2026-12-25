@@ -10,7 +10,8 @@
   (set accreditation-authorities "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
   (predicate researcher (key organisation)
     (lang w3c-researcher-jwt-v1
-      (semantics "f12204119b3e75807e867b26bfd1e0cdf2dc993fc35754e8e96f1d6682e9ee318d0cd" 20000000)
+      :pin "f12204119b3e75807e867b26bfd1e0cdf2dc993fc35754e8e96f1d6682e9ee318d0cd"
+      :fuel 20000000
       (from accreditation-authorities issuers)
       (at "2026-07-01T00:00:00Z")))
 
@@ -21,5 +22,5 @@
       (every p cast
         (all
           (member (field p :organisation) universities)
-          (verify researcher (key p) (field p :organisation))))
+          (researcher (key p) (field p :organisation))))
       (distinct p cast (field p :organisation)))))

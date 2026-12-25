@@ -1,4 +1,5 @@
 import LeanCbcl.WitnessSyntaxTests
+import LeanCbcl.WitnessSurface
 import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessLanguage
 import LeanCbcl.Threads
@@ -3629,6 +3630,12 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.admitted_claim
 #print axioms CBCL.Witness.review_iff
 #print axioms CBCL.Witness.Routes.admitted_optimal
+
+-- Witness source arguments and their signed representations.
+#print axioms CBCL.Witness.Surface.signer_from_header
+#print axioms CBCL.Witness.Surface.reserved_hidden
+#print axioms CBCL.Witness.Surface.lower_correct
+#print axioms CBCL.Witness.Surface.verdict_equivalence
 
 -- Structural witness grammar, production table simulation and R6 trace gates.
 #print axioms CBCL.WitnessSyntax.witnessGrammarDCFL

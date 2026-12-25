@@ -64,6 +64,23 @@ pub enum Phase {
     Verify,
 }
 
+/// Check the source grammar before the parser expands the declarations.
+/// Binding, adapter and scope checks run on the signed representation.
+pub fn check_source_syntax(declarations: &[SExpr]) -> Result<(), String> {
+    if !bounded(declarations, 2048, 131072) {
+        return Err("resource-limit: witness declaration size".into());
+    }
+    for (i, x) in declarations.iter().enumerate() {
+        if !syntax::declaration(x) {
+            return Err(alloc::format!(
+                "invalid witness syntax in declaration {}",
+                i + 1
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Validate every supported language, including branches under `any`.
 /// Languages without an installed verifier remain structurally admissible
 /// and return Unknown when evaluated.

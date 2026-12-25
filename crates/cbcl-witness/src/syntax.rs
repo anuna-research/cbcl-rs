@@ -5,16 +5,20 @@
 use cbcl_core::sexpr::{Atom, SExpr};
 
 // The table has one row per reachable sibling state. Each row contains
-// the acceptance mask, 26 atom transitions, 73 list transitions and LF.
+// the acceptance mask, 28 atom transitions, 82 list transitions and LF.
 // State zero starts each list. Printable ASCII encodes a cell as 33 + n.
-const HEADS: [&str; 22] = include!("heads.in");
+const HEADS: [&str; 24] = include!("heads.in");
 const ATOMS: usize = HEADS.len() + 4;
-const STATES: usize = 73;
+const STATES: usize = 82;
 const WIDTH: usize = 1 + ATOMS + STATES + 1;
 const TABLE: &[u8; STATES * WIDTH] = include_bytes!("grammar.table");
 
 fn cell(state: usize, column: usize) -> usize {
     usize::from(TABLE[state * WIDTH + column] - 33)
+}
+
+pub(super) fn reserved(name: &str) -> bool {
+    HEADS.contains(&name)
 }
 
 fn tag(a: &Atom) -> usize {

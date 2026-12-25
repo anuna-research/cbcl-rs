@@ -32,10 +32,11 @@ modules. The interpreter checks each semantics pin and enforces the budget.
 Enable `cbcl-witness/wasm` for this execution path. The policy library with
 its default features does not link a Wasm engine.
 
-The parser's default `witness` feature validates the reference language
-during installation. A minimal `cbcl-parser` build with default features
-disabled and the bare core registry check the signed obligation envelopes.
-Policy bodies remain opaque. These hosts can parse a dialect for forwarding.
+Both parser builds translate the source syntax to the signed forms.
+The default `witness` feature also checks the grammar and validates the
+reference language during installation. With default features disabled,
+the parser relies on core for the signed scope and envelope checks.
+These hosts can parse a dialect for forwarding.
 They must validate the complete policy with the agreed interpreter before
 relying on its semantics. Use `state_exports::admit_with_verifier` for
 authenticated, role-free acts or for replay against accepted history.
@@ -74,18 +75,27 @@ adding an evidence format. No executable code is taken from an act.
 | `Authentication::witness_inputs` | `Authentication::witness_verifier` returning a reference to the fixed policy |
 | Core features `witness-abi` and `witness-runtime` | Guest dependency `cbcl-witness-wasm` and host feature `cbcl-witness/wasm` |
 
-The signed syntax and statement format are unchanged. The rebuilt example
-modules have new byte identities. Keep the previous modules to replay
-previously signed dialects.
+The earlier crate split rebuilt the example modules. Keep those original
+artifacts for historical replay. The source syntax change described below
+preserves the signed format and requires no new module pins.
 
 ## Reading a witness
 
-Start with the obligation. `(witness (act mint) (verify mint-policy (may (mint ?sender))))` asks a named theory whether the signer may mint. Look up `mint-policy` in the **same signed dialect**. Its nested `lang` selects the interpreter. The question and the facts are local to this choice.
+Read `(witness target expression)` as “each occurrence of this target must satisfy this expression”. The target is `cast` for a sealed nomination or the declared verb for an act. Use `all` or `any` to combine checks in the same scope.
+
+```lisp
+(witness pay
+  (authorised (context act signer) :recipient :amount))
+```
+
+Here `authorised` is a predicate declared in the same dialect. Its first argument comes from the authenticated envelope. The next two come from the signed act. The proof travels separately in the signer's `:authorised` witness field.
+
+Start with the obligation. `(witness mint (mint-policy (may (mint ?sender))))` asks a named theory whether the signer may mint. Look up `mint-policy` in the **same signed dialect**. Its nested `lang` selects the interpreter. The question and the facts are local to this choice.
 
 | Declaration | Call | Evidence |
 |---|---|---|
-| `(theory name (lang …))` | `(verify name proposition)` | The theory can answer from declarations and typed inputs alone. |
-| `(predicate name (parameters…) (lang …))` | `(verify name arguments…)` | The current subject must supply a proof under `:name`. |
+| `(theory name (lang …))` | `(name proposition)` | The theory can answer from declarations and typed inputs alone. |
+| `(predicate name (parameters…) (lang …))` | `(name arguments…)` | The current subject must supply a proof under `:name`. |
 
 Both forms use the same module registry, pin check, fuel meter and three verdicts. The dialect defines a single namespace for verifiers. Duplicate names and unbound calls fail installation. `(lang treasury …)` around a message still selects its message dialect.
 
@@ -96,13 +106,11 @@ A predicate may check a computation, an attestation or another form of evidence.
 ```lisp
 (predicate computation (program input output)
   (lang route-certificate-v1
-    (semantics "f1220c90b483c74fc8b821276d787651dd2c04fbf1d6b8bbf091643423ac1fe2a7a67" 5000000)))
+    :pin "f1220c90b483c74fc8b821276d787651dd2c04fbf1d6b8bbf091643423ac1fe2a7a67"
+    :fuel 5000000))
 
-(witness (act publish-result)
-  (verify computation
-    (content :program)
-    (content :input)
-    (content :output)))
+(witness publish-result
+  (computation :program :input :output))
 ```
 
 The [routes dialect](../../crates/cbcl-parser/examples/proof_carrying_act/shortest-path.cbcl) asks whether a submitted cost is optimal for a directed graph. The act below has three vertices numbered from 0 to 2. Each edge records a source, destination and cost. The evidence includes the proposal challenge, an ordered list of edge indices and one lower bound per vertex. The challenge is abbreviated here.
@@ -127,33 +135,36 @@ Run the [example](../../crates/cbcl-parser/examples/proof_carrying_act/main.rs) 
 
 | Term | Source |
 | --- | --- |
-| `(content)` | The positional payload of the innermost simple act. As in the message parser, an omitted payload becomes `()`. |
-| `(content :input)` | The value of the top-level application parameter `:input` on that act. |
+| `(context act content)` | The positional payload of the innermost simple act. As in the message parser, an omitted payload becomes `()`. |
+| `:input` | The value of the top-level application parameter `:input` on that act. |
 | `(field p :input)` | A scalar supplied by participant `p` in the witness, subject to verification. |
-| `sender` | The authenticated signer key. |
+| `(context act signer)` | The authenticated signer key. |
 
-Content selectors are valid only in act obligations. The parser rejects `:witness` and the routing keys `:thread`, `:caused-by`, `:sender`, `:from` and `:to` as selectors. Named lookups use the same unexpanded simple act that supplies the challenge. A nested field, a keyword in value position or a witness row cannot supply a missing act parameter. Missing or ambiguous fields make the individual test `Invalid`. The usual `any` rules still permit an explicitly declared alternative.
+Use `(= :kind (literal :draft))` to check for a keyword value. In a predicate argument or built-in test, `:kind` reads a field, while `(literal :draft)` supplies data. Set members, field names in `(field p :name)`, adapter declarations and theory propositions keep their own syntax. `(context act signer)` is also available on the signed nomination. A field named `:signer` can never change that identity.
+
+Application fields and positional content are valid only in act obligations. The parser rejects `:witness` and the routing keys `:thread`, `:caused-by`, `:sender`, `:from` and `:to` as selectors. Named lookups use the same unexpanded simple act that supplies the challenge. A nested field, a keyword in value position or a witness row cannot supply a missing act parameter. Missing or ambiguous fields make the individual test `Invalid`. The usual `any` rules still permit an explicitly declared alternative.
 
 The adapter receives each typed argument under its formal name in `call.bindings`. Lists retain their order, nesting and atom types. For example, the integer `9` differs from the string `"9"`. Compare structured values with `=` or pass them to a profile. Set members remain scalar. Each selected value allows at most 256 nodes, 4 KiB of atoms and depth 32. Larger inputs can use signed content addresses with a profile that verifies the evidence against those addresses.
 
 ## In-band witness languages
 
-The issuer can publish rules in the dialect and use them to decide who may perform an act. The `theory` declares the policy. Its `lang` selects Spindle. The `verify` call asks a question about the signer. The dialect hash commits to both, including the priority of the rules.
+The issuer can publish rules in the dialect and use them to decide who may perform an act. The `theory` declares the policy. Its `lang` selects Spindle. The `mint-policy` call asks a question about the signer. The dialect hash commits to both, including the priority of the rules.
 
 ```lisp
 (set accredited @alice @bob)
 (set frozen @bob)
 (theory mint-policy
   (lang spindle
-    (semantics "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692" 20000000)
+    :pin "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692"
+    :fuel 20000000
     (from accredited eligible)
     (from frozen suspended)
     (normally permit (eligible ?h) (may (mint ?h)))
     (normally freeze (suspended ?h) (forbidden (mint ?h)))
     (prefer freeze permit)))
 
-(witness (act mint)
-  (verify mint-policy (may (mint ?sender))))
+(witness mint
+  (mint-policy (may (mint ?sender))))
 ```
 
 Both signers are accredited. Alice can mint. Bob is suspended, and the dialect gives the prohibition priority. Run `cargo run --locked -p cbcl-spindle --example mint` to see both decisions. The [complete treasury dialect](../../crates/cbcl-spindle/examples/treasury.cbcl) derives accreditation from the issuer's explicit statements about a bank. These statements are assertions by the dialect issuer. To require a credential signed by the bank itself, add a credential predicate under `all` alongside the language goal.
@@ -164,22 +175,36 @@ A dialect may declare several independent Spindle theories. Each has its own dec
 
 | Name in the example | Where it is bound |
 |---|---|
-| `mint-policy` | The dialect declares this verifier. A `verify` call selects it. |
+| `mint-policy` | The dialect declares this verifier. The operator at the head of the call selects it. |
 | `spindle` | The interpreter selected inside this declaration. |
 | `accredited` | A set in this dialect. |
 | `eligible` | A local input to this one theory. |
 | `?h` | A variable local to a Spindle rule. |
 | `?sender` | A slot in the question. CBCL supplies the authenticated signer on each call. |
 
-An `all` or `any` can combine several calls. For example, `(all (verify mint-policy (may (mint ?sender))) (verify permit (content :amount)))` requires both permission under the theory and a separate permit for the proposal. The permit proof belongs in the signer's `:permit` field.
+An `all` or `any` can combine several calls. For example, `(all (mint-policy (may (mint ?sender))) (permit :amount))` requires both permission under the theory and a separate permit for the proposal. The permit proof belongs in the signer's `:permit` field.
 
 ### Migrating draft dialects
 
-This revision changes the experimental witness syntax. Move a free-standing language block into `(theory local-name (lang …))`, replace witness queries with `(verify local-name goal)`, and wrap each predicate's verifier in a pinned `lang`. Name evidence after its local verifier. Write each historical thread selector as `(at …)`. These edits change the signed dialect hash and proposal challenge. Reissue the dialect and presentations together. For prior transcripts, retain the original dialect, modules and verifier revision. The [thread binding change](#typed-thread-bindings) also affects earlier dialects that signed symbolic thread types, even without a witness clause.
+The [source parser](../../crates/cbcl-parser/src/witness_syntax.rs) lowers the following spellings before computing the signed dialect bytes. Both parser builds use the same transformation. Rust hosts constructing `Dialect.witnesses` directly supply the signed forms.
+
+| Source | Signed form |
+|---|---|
+| `(witness pay …)` | `(witness (act pay) …)` |
+| `(permit (context act signer) :amount)` | `(verify permit sender (content :amount))` |
+| `(mint-policy (may (mint ?sender)))` | `(verify mint-policy (may (mint ?sender)))` |
+| `(context act content)` | `(content)` |
+| `(literal :draft)` | `:draft` |
+| `:pin "digest" :fuel 5000000` | `(semantics "digest" 5000000)` |
+| `(at :cut)` in a thread read | `(at (content :cut))` |
+
+Equivalent forms retain the same dialect hash and proposal challenge. For a flat act target, call the verifier directly. Inside an existing `(act verb)` obligation, bare keywords still denote literals. The parser resolves forward declarations before distinguishing evaluated predicate arguments from an opaque theory proposition. Built-in witness operators are reserved as verifier names.
+
+Earlier drafts using unnamed language blocks, unpinned interpreters or symbolic thread types require migration. Choose a local name, pin the execution profile, name each proof field after the local predicate and use an explicit historical cut. If these changes alter the signed bytes, reissue the dialect and presentations together. Keep the original verifier revision and artifacts for prior transcripts. See [typed thread bindings](#typed-thread-bindings).
 
 ### Pinning execution
 
-Every witness language block starts with exactly one `(semantics "digest" fuel)`. In the example above, `spindle` names the language, the digest selects the executable and its execution rules, and `20000000` sets the fuel allowance. All three are part of the signed dialect. The call refers to the local verifier by name.
+After the adapter name, write `:pin "digest" :fuel units` exactly once, in that order. In the example above, `spindle` names the language, the digest selects the executable and its execution rules, and `20000000` sets the fuel allowance. All three are part of the signed dialect. The call refers to the local verifier by name.
 
 #### Wasm versioning
 
@@ -250,7 +275,7 @@ Use `(from <source> <local-name>)` in any language block. CBCL reads the source 
 | --- | --- |
 | `(from frozen suspended)` | The declared set `frozen`, literal or pinned, becomes `suspended`. |
 | `(from (thread registry issuers (at "f1220…")) accredited)` | The `issuers` set at a fixed cut of the bound registry becomes `accredited`. |
-| `(from (thread registry issuers (at (content :cut))) accredited)` | The act supplies the cut digest in its signed `:cut` field. |
+| `(from (thread registry issuers (at :cut)) accredited)` | The act supplies the cut digest in its signed `:cut` field. |
 
 The signed block includes the sources and local names. The local names must be unique within that block. Several names may refer to the same source. A named set may be declared later in the dialect. A field selector requires act scope and cannot select routing metadata or evidence. CBCL validates these constraints before dispatch, including branches of `any` and blocks in unsupported languages.
 
@@ -260,10 +285,10 @@ CBCL resolves the whole block before calling the language. A bad pin or mismatch
 
 | Source | Predicate argument | Slot in a theory query |
 | --- | --- | --- |
-| Authenticated signer | `sender` | `?sender` |
+| Authenticated signer | `(context act signer)` | `?sender` |
 | Participant bound by `every p …` | `(key p)` | `?subject` for the innermost participant, otherwise the signer |
-| Signed application field on an act | `(content :amount)` | `?amount` |
-| Signed positional payload | `(content)` | No slot |
+| Signed application field on an act | `:amount` | `?amount` |
+| Signed positional payload | `(context act content)` | No slot |
 | Scalar claimed in a participant's attachment | `(field p :organisation)` | No slot |
 | Number of role occupancies | `(count cast)` or `(count (role reviewer))` | No slot |
 | Constants in the dialect | Scalar literals | Constants supported by the language |
@@ -271,10 +296,10 @@ CBCL resolves the whole block before calling the language. A bad pin or mismatch
 For example, a predicate can receive the signer, reviewer key, claimed organisation and paper identifier together. The profile must authenticate the claim using that reviewer's evidence.
 
 ```lisp
-(witness (act submit)
+(witness submit
   (every p (role reviewer)
-    (verify clearance sender (key p)
-      (field p :organisation) (content :paper))))
+    (clearance (context act signer) (key p)
+      (field p :organisation) :paper)))
 ```
 
 The adapter also receives its name, signed declarations, subject, resolved evidence and the [proposal challenge](#construct-and-replay). Supply typed sets explicitly with `from`. A guest cannot inspect the host's complete store or ask for an undeclared thread.
@@ -348,7 +373,8 @@ The [complete dialect](../../crates/cbcl-vc/examples/peer-review.cbcl) separates
 (set accreditation-authorities "did:key:z6Mk…")
 (predicate researcher (key organisation)
   (lang w3c-researcher-jwt-v1
-    (semantics "f12204119b3e75807e867b26bfd1e0cdf2dc993fc35754e8e96f1d6682e9ee318d0cd" 20000000)
+    :pin "f12204119b3e75807e867b26bfd1e0cdf2dc993fc35754e8e96f1d6682e9ee318d0cd"
+    :fuel 20000000
     (from accreditation-authorities issuers)
     (at "2026-07-01T00:00:00Z")))
 (witness cast
@@ -356,7 +382,7 @@ The [complete dialect](../../crates/cbcl-vc/examples/peer-review.cbcl) separates
        (distinct p cast (key p))
        (every p cast
          (all (member (field p :organisation) universities)
-              (verify researcher (key p) (field p :organisation))))
+              (researcher (key p) (field p :organisation))))
        (distinct p cast (field p :organisation))))
 ```
 
@@ -373,7 +399,7 @@ Both `roles` and the legacy `:roles` are accepted. A dialect may declare roles o
   (signed @alice (hello :thread "review-42" :caused-by begin)))
 ```
 
-For an act, declare e.g. `(witness (act review) (verify receipt sender))` alongside `(predicate receipt (key) (lang my-receipt-v1 (semantics "f1220…" 5000000)))`. Supply the attachment on the simple message inside its normal signed wrappers.
+For an act, declare e.g. `(witness review (receipt (context act signer)))` alongside `(predicate receipt (key) (lang my-receipt-v1 :pin "f1220…" :fuel 5000000))`. Supply the attachment on the simple message inside its normal signed wrappers.
 
 ```lisp
 (review @alice "approve" :thread "review-42" :caused-by "f1220…"
@@ -396,9 +422,9 @@ Rust callers constructing a `Dialect` struct literal must add `threads: Vec::new
 
 ## Evaluation
 
-* `cast` enumerates every role occupancy in the sealed root. `(role name)` restricts it to a declared role. `sender` is the authenticated signer. `every` evaluates its body once per occupancy. `distinct` requires pairwise unequal projected values. `count` counts occupancies, including the same key in different roles.
+* `cast` enumerates every role occupancy in the sealed root. `(role name)` restricts it to a declared role. `(context act signer)` is the authenticated signer. `every` evaluates its body once per occupancy. `distinct` requires pairwise unequal projected values. `count` counts occupancies, including the same key in different roles.
 * `(key p)` produces a key symbol. `(field p :name)` reads a scalar supplied by the corresponding witness row. Values are typed. A symbol and a string of the same spelling differ. `=` compares values and `member` tests membership in a named set. Authenticate every material claim with a predicate.
-* `verify` resolves one named declaration. The innermost bound occupant is the subject, defaulting to the signer. The field named after the local verifier supplies the evidence. Each predicate requires its own field. A theory can omit it.
+* A direct call resolves one named declaration. The innermost bound occupant is the subject, defaulting to the signer. The field named after the local verifier supplies the evidence. Each predicate requires its own field. A theory can omit it.
 * A rule requires an attachment even when it uses only facts already in the message. Use `:witness ()` in that case. A whole row list or a proof can be carried as `(inline value)` or `(ref "address")`. The address is a native SHA2-256 multihash of canonical typed bytes. Objects supplied to `Evidence::insert` are checked against the requested address. The store never replaces matching objects.
 * `Invalid < Unknown < Valid`. Conjunction and `every` take the minimum. Disjunction takes the maximum. Missing referenced objects and unavailable profiles yield `Unknown`. An authenticated omission, malformed row or failed proof yields `Invalid`. A local timeout cannot establish invalidity. Only `Valid` admits. No evidence link is a causal predecessor or a vote.
 * The implementation limits the program to 2,048 nodes and 128 KiB of atoms. Each attachment or referenced object allows 16,384 nodes and 1 MiB of atoms. The depth limit is 32. Predicate arity is limited to 32 and scalar terms to 4 KiB. Each scope allows 256 occupancies and 65,536 work units. Each rule costs one unit, a collection loop additionally costs the cast size, and each verifier call additionally costs 256 plus its slots and input names. Both predicate and theory calls also reserve signed fuel. No code is loaded from messages.
@@ -595,10 +621,10 @@ integer amount. The host supplies the agreed permit module. The illustrative pin
 
 ```lisp
 (predicate permit (amount)
-  (lang permit-v1 (semantics "f1220…" 5000000)))
+  (lang permit-v1 :pin "f1220…" :fuel 5000000))
 (witness cast (= (count (role holder)) 3))
-(witness (act open) (= (content :name) "Example Coin"))
-(witness (act pay) (verify permit (content :amount)))
+(witness open (= :name "Example Coin"))
+(witness pay (permit :amount))
 ```
 
 Attach `:witness ()` to the outer nomination and the opening act. The
@@ -752,12 +778,13 @@ The [treasury example](../../crates/cbcl-spindle/examples/thread-treasury.cbcl) 
 (threads (registry accreditation))
 (theory mint-policy
   (lang spindle
-    (semantics "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692" 20000000)
-    (from (thread registry issuers (at (content :cut))) accredited)
+    :pin "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692"
+    :fuel 20000000
+    (from (thread registry issuers (at :cut)) accredited)
     (normally permit (accredited ?holder) (may (mint ?holder)))))
 
-(witness (act mint)
-  (verify mint-policy (may (mint ?sender))))
+(witness mint
+  (mint-policy (may (mint ?sender))))
 ```
 
 The mint specifies `:cut "f1220…snapshot" :witness ()`. The verifier checks the projection's root, source dialect, field and pin. The Spindle adapter maps the `Value::AgentKey` for `@alice` to the fact `(accredited @alice)`. A registry storing `"@alice"` as text cannot supply this fact. An unavailable projection keeps the query pending. A supplied projection from another field or thread fails even if it has the same members.
@@ -800,15 +827,16 @@ For example, suppose an independent registry records suspended keys in the set-v
 (set frozen (snapshot "f1220…"))
 (theory mint-policy
   (lang spindle
-    (semantics "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692" 20000000)
+    :pin "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692"
+    :fuel 20000000
     (given (accredited @alice))
     (from frozen suspended)
     (normally permit (accredited ?h) (may (mint ?h)))
     (normally freeze (suspended ?h) (forbidden (mint ?h)))
     (prefer freeze permit)))
 
-(witness (act mint)
-  (verify mint-policy (may (mint ?sender))))
+(witness mint
+  (mint-policy (may (mint ?sender))))
 ```
 
 Each verifier needs the source history or an independently replayed snapshot. The consumer's signed dialect supplies `expected_pin`. The [suspension test](../../crates/cbcl-spindle/tests/language.rs) exercises both the original snapshot and a later suspension.
@@ -878,7 +906,7 @@ The [Lean case generator](../../lean-cbcl/WitnessOracle.lean) varies the graph, 
 
 ## DCFL preservation and Rust equivalence
 
-A reader can determine the **shape** of a witness with one deterministic pushdown automaton (DPDA). This makes the structural language deterministic context-free (DCFL). For example, the recogniser can decide that `(verify researcher (key p))` is a predicate application. The installer still has to find the predicate, check its declared arity and resolve `p`. Establishing the credential's authenticity is a separate step.
+A reader can determine the **shape** of a witness with one deterministic pushdown automaton (DPDA). This makes the structural language deterministic context-free (DCFL). For example, the recogniser can decide that `(researcher (key p))` is a call. The installer still has to find the declaration. For a predicate it checks the arity and resolves `p`. For a theory the whole `(key p)` form is an adapter proposition. Establishing the credential's authenticity is a separate step.
 
 ### Which languages are covered?
 
@@ -897,9 +925,10 @@ The trace proof is over **abstract acts**, with one input letter per act, using 
 
 The structural grammar accepts a single symbol-headed question or a sequence of predicate terms. The declaration selects which interpretation is legal at installation. Installation checks the `semantics` header and the arity, names and selectors of `from`. The DCFL theorem concerns structural recognition. Execution terminates by fuel descent, independently of the guest's language class. The [Rust recogniser](../../crates/cbcl-witness/src/syntax.rs) runs on bounded syntax trees before declaration binding and evidence evaluation. It reads the [same matrix](../../crates/cbcl-witness/src/grammar.table) and [symbol spellings](../../crates/cbcl-witness/src/heads.in) as Lean. Each row describes the state after a sequence of siblings. A nested list starts at row zero and returns a child state to its parent.
 
-1. [`table_correct`](../../lean-cbcl/LeanCbcl/WitnessTable.lean) checks all 73 rows with kernel reduction. Each row contains an acceptance mask, 26 atom transitions and 73 completed-list transitions. Every one of the 7,227 transitions stays in bounds and implements the specified update.
+1. [`table_correct`](../../lean-cbcl/LeanCbcl/WitnessTable.lean) checks all 82 rows with kernel reduction. Each row contains an acceptance mask, 28 atom transitions and 82 completed-list transitions. Every one of the 9,020 transitions stays in bounds and implements the specified update.
 2. [`rustGrammarEquivalence`](../../lean-cbcl/LeanCbcl/WitnessRefinement.lean) lifts those finite checks by induction to **every finite parsed forest**. The model of the table traversal and the pushdown recogniser agree for each entry point.
-3. `raw_table_equivalence` connects the scalar recogniser to the table whenever the front ends produce the same classified forest. Rust tests exercise each transition with concrete trees and compare 135 text fixtures through the parser and admission paths. These checks supplement the separate 540 computation cases.
+3. `raw_table_equivalence` connects the scalar recogniser to the table whenever the front ends produce the same classified forest. Rust tests exercise each transition with concrete trees and compare 147 text fixtures through the parser and admission paths. These checks supplement the separate 540 computation cases.
+4. [`lower_correct` and `verdict_equivalence`](../../lean-cbcl/LeanCbcl/WitnessSurface.lean) relate source selectors on an authenticated proposal with unique fields to reads on the canonical projection. The relation holds for every evidence store after the scope, arity and resource checks. [Rust](../../crates/cbcl-parser/tests/witness_boundary.rs) compares canonical bytes and verdicts against [243 live Lean cases](../../lean-cbcl/WitnessSurfaceOracle.lean), including keyword literals, absent fields and a signed application field named `:signer`.
 
 The trusted boundary includes Rust execution of byte indexing, symbol comparison and tree traversal. Lexical agreement is an explicit premise. The SPEC-018 lexer covers signed integer syntax. The Rust structural classifier groups its additional floating-point and decimal atoms with other scalar literals. The proof does not establish general lexer, compiler, resource-limit, binding, verifier or cryptographic equivalence.
 

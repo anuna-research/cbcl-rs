@@ -356,15 +356,15 @@ witness-set = list-open %s"set" ws symbol
             ( *( ws atom ) / ( ws list-open %s"snapshot" ws string list-close ) )
             list-close
 witness-theory = list-open %s"theory" ws input-name ws witness-lang list-close
-witness-lang = list-open %s"lang" ws input-name ws semantics *( ws language-decl ) list-close
-semantics = list-open %s"semantics" ws string ws positive-number list-close
+witness-lang = list-open %s"lang" ws input-name ws execution *( ws language-decl ) list-close
+execution = %s":pin" ws string ws %s":fuel" ws positive-number
 ; Canonical SHA2-256 multihash of the runtime profile and guest. Fuel 1..20000000.
 language-decl = from-binding / language-form
 ; The heads "semantics" and "from" are reserved at this level. Local names are unique per block.
 from-binding = list-open %s"from" ws input-source ws input-name list-close
 input-source = input-name / ( list-open %s"thread" ws input-name ws input-name ws cut-selector list-close )
 input-name = symbol ; 1 to 256 bytes, excluding names beginning with "?"
-cut-selector = list-open %s"at" ws ( string / ( list-open %s"content" ws keyword list-close ) ) list-close
+cut-selector = list-open %s"at" ws ( string / keyword ) list-close
 ; A string is a canonical snapshot digest. A field is act-only and excludes
 ; routing keys and :witness. A bare source names a declared witness set.
 language-form = list-open symbol *( ws expression ) list-close
@@ -372,19 +372,24 @@ witness-predicate = list-open %s"predicate" ws input-name ws
                     list-open [ input-name *( ws input-name ) ] list-close ws
                     witness-lang list-close
 witness-clause = list-open %s"witness" ws witness-scope ws obligation list-close
-witness-scope = %s"cast" / ( list-open %s"act" ws perf-name list-close )
+witness-scope = %s"cast" / perf-name ; cast is reserved for the nomination
 obligation = list-open witness-test list-close
 witness-test = ( ( %s"all" / %s"any" ) ws obligation 1*( ws obligation ) )
              / ( %s"every" ws symbol ws witness-domain ws obligation )
              / ( %s"distinct" ws symbol ws witness-domain ws witness-term )
-             / ( %s"verify" ws input-name ( *( ws witness-term ) / ( ws language-form ) ) )
+             / ( verifier-name ( *( ws witness-term ) / ( ws language-form ) ) )
              / ( %s"member" ws witness-term ws symbol )
              / ( %s"=" ws witness-term ws witness-term )
-; The named declaration selects predicate terms or a single theory proposition.
+; The named declaration selects predicate terms or a single opaque theory proposition.
+verifier-name = input-name ; excludes reserved witness syntax heads
 witness-domain = %s"cast" / ( list-open %s"role" ws role-name list-close )
-; content is act-only. A field selector excludes routing and :witness.
+; In a term a keyword reads an act field. It excludes routing and :witness.
+; Use (literal :key) for a keyword value. Positional content is act-only.
+; Canonical dialect bytes retain (act verb), (verify name ...), sender,
+; (content [:key]) and (semantics digest units). See canonical-encoding.md.
 witness-term = atom / ( list-open %s"key" ws symbol list-close )
-             / ( list-open %s"content" [ ws keyword ] list-close )
+             / ( list-open %s"context" ws %s"act" ws ( %s"signer" / %s"content" ) list-close )
+             / ( list-open %s"literal" ws keyword list-close )
              / ( list-open %s"field" ws symbol ws keyword list-close )
              / ( list-open %s"count" ws witness-domain list-close )
 ; A simple message carries :witness as one ordinary keyword pair. A cast
