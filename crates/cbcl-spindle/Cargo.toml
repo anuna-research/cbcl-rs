@@ -12,5 +12,5 @@ publish = false
 cbcl-core = { workspace = true, features = ["witness-runtime"] }
 
 [dev-dependencies]
-cbcl-parser.workspace = true
+cbcl-parser = { workspace = true, features = ["std"] }
 wat = "1"
