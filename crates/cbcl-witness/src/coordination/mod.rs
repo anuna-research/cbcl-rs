@@ -6,18 +6,18 @@ use super::{
     language::{Cut, Source},
     program::{Program, Rule, Set, Term},
 };
-use crate::{
-    canonical::dialect_hash,
-    dialect::Dialect,
-    protocol::{allowed_single_predecessors, repeat_base_name, NodeRef, StepDecl, BEGIN_KEYWORD},
-    role::RoleCardinality,
-};
 use alloc::{
     collections::{BTreeMap, BTreeSet},
     format,
     string::{String, ToString},
     vec,
     vec::Vec,
+};
+use cbcl_core::{
+    canonical::dialect_hash,
+    dialect::Dialect,
+    protocol::{allowed_single_predecessors, repeat_base_name, NodeRef, StepDecl, BEGIN_KEYWORD},
+    role::RoleCardinality,
 };
 mod state;
 mod support;

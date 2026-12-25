@@ -105,7 +105,7 @@ elab "pack_witness% " arg:term : term => do
 
 /-- Literal bytes read at elaboration. Each row is packed little-endian. -/
 def source : Array Nat :=
-  pack_witness% (include_str "../../crates/cbcl-core/src/witness/grammar.table")
+  pack_witness% (include_str "../../crates/cbcl-witness/src/grammar.table")
 
 /-- A checked table state. -/
 abbrev Index := Fin 73

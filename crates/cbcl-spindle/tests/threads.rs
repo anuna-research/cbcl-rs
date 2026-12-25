@@ -2,7 +2,7 @@
 //! uses state addresses. In deployment it must also authenticate signatures.
 use cbcl_core::{
     admission::{
-        AdmissionGate, AdmissionMonitor,
+        AdmissionGate,
         AdmissionState::{Accepted, Pending, Rejected},
     },
     canonical::dialect_hash,
@@ -11,10 +11,11 @@ use cbcl_core::{
     role::Endpoint,
     state::{Act, ScalarType, Value},
     store::ContentHash,
-    witness::{self, LanguageModule, Phase, Profiles, StateSnapshot},
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
 use cbcl_spindle::Spindle;
+use cbcl_witness::AdmissionMonitor;
+use cbcl_witness::{self as witness, LanguageModule, Phase, Profiles, StateSnapshot};
 struct Gate;
 impl AdmissionGate for Gate {
     fn authenticate(&self, m: &Message) -> Result<ContentHash, String> {
@@ -282,7 +283,7 @@ fn binding_cases(mut compare: impl FnMut(&str, char, usize)) {
                         let obligation = goal.replace("GOAL", "(verify eligible (allows ?sender))");
                         let policy = format!(
                             r#"{header}
-                            (theory eligible (lang difference (semantics "f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210" 5000000) {} (exclude right) {}))
+                            (theory eligible (lang difference (semantics "f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a" 5000000) {} (exclude right) {}))
                             (set people @alice) (set empty)
                             (set historical (snapshot "{pin}"))
                             (set unavailable (snapshot "{absent}"))

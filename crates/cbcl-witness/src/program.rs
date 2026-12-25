@@ -1,6 +1,6 @@
 //! Recognise the complete, bounded language before evaluating any branch.
 use super::*;
-use crate::shape::ShapeRule;
+
 use alloc::{boxed::Box, format};
 use language::{Block, Goal};
 
@@ -58,43 +58,10 @@ pub(super) enum Rule<'a> {
 
 // Do not recurse over untrusted programmatically constructed trees before
 // bounding them. The text parser has its own, independent size limits.
-pub(super) fn bounded(xs: &[SExpr], mut nodes: usize, mut bytes: usize) -> bool {
-    let mut stack = vec![(xs, 0)];
-    while let Some((xs, depth)) = stack.pop() {
-        if depth > 32 || xs.len() > nodes {
-            return false;
-        }
-        nodes -= xs.len();
-        for x in xs {
-            match x {
-                SExpr::List(children) => stack.push((children, depth + 1)),
-                _ if x.byte_size() > bytes => return false,
-                _ => bytes -= x.byte_size(),
-            }
-        }
-    }
-    true
-}
-
 impl<'a> Program<'a> {
     pub fn parse(d: &'a Dialect) -> Result<Self> {
-        crate::threads::validate(d)?;
-        if !bounded(&d.witnesses, 2048, 131072) {
-            return Err("resource-limit: witness declaration size".into());
-        }
-        if (!d.witnesses.is_empty() || !d.threads.is_empty())
-            && d.shapes.iter().any(|shape| {
-                shape.rules.iter().any(|rule| {
-                    matches!(rule,
-                    ShapeRule::Require{ keyword, .. } | ShapeRule::Optional{ keyword, .. }
-                        if keyword == "witness")
-                })
-            })
-        {
-            return Err(":witness is reserved for evidence in a witness dialect".into());
-        }
         let mut program = Self::default();
-        let mut scopes = BTreeMap::new();
+        let scopes = cbcl_core::witness::obligations(d)?;
         let mut verifiers = BTreeMap::new();
         for declaration in &d.witnesses {
             if matches!(form(declaration), Ok(("lang", _))) {
@@ -110,7 +77,7 @@ impl<'a> Program<'a> {
                         match xs.as_slice() {
                             [head, SExpr::Atom(Atom::Str(pin))]
                                 if head.is_symbol("snapshot")
-                                    && crate::multihash::decode(pin).is_some() =>
+                                    && cbcl_core::multihash::decode(pin).is_some() =>
                             {
                                 Set::Snapshot(pin)
                             }
@@ -143,27 +110,9 @@ impl<'a> Program<'a> {
                         return Err(format!("duplicate verifier {name}"));
                     }
                 }
-                ("witness", [target, expression]) => {
-                    let scope = if target.is_symbol("cast") && !d.roles.is_empty() {
-                        None
-                    } else if let Ok(("act", [verb])) = form(target) {
-                        let verb = sym(verb)?;
-                        if !d.defines_performative(verb) {
-                            return Err(format!("unknown witness act {verb}"));
-                        }
-                        Some(verb)
-                    } else {
-                        return Err("witness requires a declared cast or (act name)".into());
-                    };
-                    if scopes.insert(scope, expression).is_some() {
-                        return Err("duplicate witness scope".into());
-                    }
-                }
+                ("witness", _) => (),
                 _ => return Err("invalid witness declaration".into()),
             }
-        }
-        if !d.witnesses.is_empty() && scopes.is_empty() {
-            return Err("witness declarations require an obligation".into());
         }
         // Set references can point forward. Check every shared binding,
         // including those in an unselected or unsupported language.
@@ -323,7 +272,7 @@ impl Rule<'_> {
 }
 
 pub(super) fn application_field(key: &str) -> bool {
-    !key.is_empty() && key != "witness" && !crate::state::ROUTING_KEYWORDS.contains(&key)
+    !key.is_empty() && key != "witness" && !cbcl_core::state::ROUTING_KEYWORDS.contains(&key)
 }
 
 // Only the judgement has CBCL input slots. Variables inside a signed theory

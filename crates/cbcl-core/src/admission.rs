@@ -18,7 +18,7 @@ use crate::r6::{r6_instantiated_violations, r6_violations};
 use crate::role::{AgentKey, Cast, CausalLocality, Endpoint};
 use crate::sexpr::{Atom, SExpr};
 use crate::store::{ContentHash, MessageStore, ThreadId, ThreadedMessageStore};
-use crate::witness::{self, Evidence, NoProfiles, Profiles};
+use crate::witness::{self, Unavailable, Verifier};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -62,13 +62,18 @@ struct Candidate {
     state: AdmissionState,
 }
 
+/// Optional append-only delivery interface. The monitor never lends out
+/// a mutable verifier or permits a host to replace its policy mid-thread.
+pub trait Supply<T> {
+    fn supply(&mut self, item: T) -> Result<(), String>;
+}
+
 /// One pinned thread and one concrete endpoint. All state is private; no API
 /// allows arbitrary insertion into, removal from, or mutation of accepted history.
 /// Pending candidates have no TTL/eviction. Hosts needing memory bounds should
 /// apply backpressure before receipt; discarded input needs a retry assumption.
-pub struct AdmissionMonitor<G, P = NoProfiles> {
-    profiles: P,
-    evidence: Evidence,
+pub struct AdmissionMonitor<G, V = Unavailable> {
+    verifier: V,
     dialect: Dialect,
     cast: Cast,
     endpoint: Endpoint,
@@ -92,21 +97,21 @@ impl<G: AdmissionGate> AdmissionMonitor<G> {
         root: Message,
         gate: G,
     ) -> Result<Self, AdmissionError> {
-        Self::with_profiles(dialect, endpoint, root, gate, NoProfiles)
+        Self::with_verifier(dialect, endpoint, root, gate, Unavailable)
     }
 }
 
-impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
-    /// Supply a fixed implementation of the supported evidence profiles.
-    /// Profiles cannot replace the required message authentication gate.
-    pub fn with_profiles(
+impl<G: AdmissionGate, V: Verifier> AdmissionMonitor<G, V> {
+    /// Fix the verifier for the lifetime of this monitor. It cannot replace
+    /// authentication, structural verification or accepted predecessor checks.
+    pub fn with_verifier(
         dialect: Dialect,
         endpoint: Endpoint,
         root: Message,
         gate: G,
-        profiles: P,
+        verifier: V,
     ) -> Result<Self, AdmissionError> {
-        witness::validate_with_profiles(&dialect, &profiles).map_err(AdmissionError::Context)?;
+        witness::validate(&dialect).map_err(AdmissionError::Context)?;
         let context = |s: &str| AdmissionError::Context(String::from(s));
         if !matches!(dialect.causal_locality, CausalLocality::Reject) {
             return Err(context("admission requires full-message causal locality"));
@@ -198,8 +203,7 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
             ));
         }
         let mut monitor = Self {
-            profiles,
-            evidence: Evidence::default(),
+            verifier,
             dialect,
             cast,
             endpoint,
@@ -240,51 +244,30 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
         })
     }
 
-    /// Fold only authenticated, accepted acts of this monitor. Addresses
-    /// must follow the state identity convention for all causal references.
-    pub fn thread_snapshot(&self, field: &str) -> Result<witness::StateSnapshot, String> {
-        if !matches!(self.state(&self.root), Some(AdmissionState::Accepted)) {
-            return Err("thread root is not accepted".into());
-        }
-        let mut acts = Vec::new();
-        for (hash, candidate) in &self.received {
-            if candidate.state != AdmissionState::Accepted {
-                continue;
-            }
-            let m = &candidate.message;
-            let signer = witness::signer(&self.dialect, m).ok_or("ambiguous source signer")?;
-            let act = crate::state::Act::from_message(m.clone(), signer)?;
-            if act.address != hash.0 {
-                return Err("source gate must return canonical state addresses".into());
-            }
-            acts.push(act);
-        }
-        let mut projection = witness::state_snapshot(&self.dialect, &self.thread.0, &acts, field)?;
-        projection.source = Some((
-            self.root.0.clone(),
-            dialect_hash(&self.dialect),
-            field.into(),
-        ));
-        Ok(projection)
+    pub fn verifier(&self) -> &V {
+        &self.verifier
     }
 
-    /// Deliver source nominations in any order, then call drain_ready.
-    pub fn provide_thread(&mut self, root: crate::threads::ThreadRoot) -> Result<(), String> {
-        self.evidence.insert_thread(root)
+    pub fn supply<T>(&mut self, item: T) -> Result<(), String>
+    where
+        V: Supply<T>,
+    {
+        self.verifier.supply(item)
     }
 
-    /// Supply a missing object and call drain_ready to reconsider pending acts.
-    pub fn provide_evidence(&mut self, pin: &str, object: SExpr) -> Result<(), String> {
-        self.evidence.insert(pin, object)
+    pub fn dialect(&self) -> &Dialect {
+        &self.dialect
+    }
+    pub fn cast(&self) -> &Cast {
+        &self.cast
     }
 
-    /// Pin an independently folded set from an accepted source thread.
-    pub fn provide_snapshot(
-        &mut self,
-        pin: &str,
-        snapshot: witness::StateSnapshot,
-    ) -> Result<(), String> {
-        self.evidence.insert_snapshot(pin, snapshot)
+    /// Iterate the accepted subset only, in content address order.
+    pub fn accepted_messages(&self) -> impl Iterator<Item = (&ContentHash, &Message)> {
+        self.received
+            .iter()
+            .filter(|(_, c)| c.state == AdmissionState::Accepted)
+            .map(|(h, c)| (h, &c.message))
     }
 
     pub fn root(&self) -> &ContentHash {
@@ -304,19 +287,6 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
     }
     pub fn received_message(&self, hash: &ContentHash) -> Option<&Message> {
         self.received.get(hash).map(|c| &c.message)
-    }
-
-    /// Inspect this candidate's witness obligations using current evidence.
-    /// This neither settles admission nor evaluates the causal gate.
-    pub fn explain_witness(&self, hash: &ContentHash) -> Option<witness::VerificationReport> {
-        Some(witness::explain(
-            &self.dialect,
-            self.received_message(hash)?,
-            &self.cast,
-            &self.root,
-            &self.evidence,
-            &self.profiles,
-        ))
     }
 
     /// Authenticate and retain a candidate. Duplicates do not reset queue order,
@@ -404,8 +374,7 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
                 message,
                 &self.cast,
                 &self.root,
-                &self.evidence,
-                &self.profiles,
+                &self.verifier,
             )
             .admission(),
         )

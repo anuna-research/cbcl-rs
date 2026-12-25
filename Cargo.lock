@@ -209,6 +209,7 @@ version = "0.3.1"
 dependencies = [
  "cbcl-core",
  "cbcl-parser",
+ "cbcl-witness",
  "clap",
  "serde_json",
 ]
@@ -221,7 +222,6 @@ dependencies = [
  "criterion",
  "hashbrown 0.15.5",
  "num-bigint",
- "postcard",
  "proptest",
  "regex-automata",
  "regex-syntax",
@@ -230,10 +230,6 @@ dependencies = [
  "thiserror",
  "tracing",
  "unsigned-varint",
- "wasmi",
- "wasmi_core",
- "wasmi_ir",
- "wasmparser 0.228.0",
 ]
 
 [[package]]
@@ -262,6 +258,7 @@ name = "cbcl-parser"
 version = "0.3.1"
 dependencies = [
  "cbcl-core",
+ "cbcl-witness",
  "criterion",
  "ed25519-dalek",
  "proptest",
@@ -291,6 +288,7 @@ version = "0.3.1"
 dependencies = [
  "cbcl-core",
  "cbcl-parser",
+ "cbcl-witness",
  "wat",
 ]
 
@@ -299,6 +297,7 @@ name = "cbcl-spindle-guest"
 version = "0.3.1"
 dependencies = [
  "cbcl-core",
+ "cbcl-witness-wasm",
  "spindle-core",
 ]
 
@@ -309,6 +308,7 @@ dependencies = [
  "base64",
  "cbcl-core",
  "cbcl-parser",
+ "cbcl-witness",
  "ed25519-dalek",
  "serde_json",
 ]
@@ -319,6 +319,7 @@ version = "0.3.1"
 dependencies = [
  "base64",
  "cbcl-core",
+ "cbcl-witness-wasm",
  "chrono",
  "ed25519-dalek",
  "serde",
@@ -338,6 +339,30 @@ dependencies = [
  "serde_json",
  "sha2",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "cbcl-witness"
+version = "0.3.1"
+dependencies = [
+ "cbcl-core",
+ "cbcl-witness-wasm",
+ "postcard",
+ "serde",
+]
+
+[[package]]
+name = "cbcl-witness-wasm"
+version = "0.3.1"
+dependencies = [
+ "cbcl-core",
+ "postcard",
+ "serde",
+ "sha2",
+ "wasmi",
+ "wasmi_core",
+ "wasmi_ir",
+ "wasmparser 0.228.0",
 ]
 
 [[package]]

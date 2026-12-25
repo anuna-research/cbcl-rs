@@ -230,8 +230,7 @@ impl Context {
                 &act.message,
                 &Default::default(),
                 &ContentHash(self.genesis[0].address.clone()),
-                &Default::default(),
-                &witness::NoProfiles,
+                &witness::Unavailable,
             ));
         }
         let sealed = &self.genesis[0];
@@ -242,25 +241,16 @@ impl Context {
             return Ok(Verdict::Invalid);
         }
         let cast = crate::intend::cast_of(&sealed.message, d)?;
-        let empty = witness::Evidence::default();
-        let (objects, profiles) = auth
-            .witness_inputs()
-            .unwrap_or((&empty, &witness::NoProfiles));
         Ok(witness::verify(
             d,
             &act.message,
             &cast,
             &ContentHash(sealed.address.clone()),
-            objects,
-            profiles,
+            auth.witness_verifier(),
         ))
     }
 
     pub(crate) fn check_genesis_witnesses<A: Authentication>(&self, auth: &A) -> Result<()> {
-        let profiles = auth
-            .witness_inputs()
-            .map_or(&witness::NoProfiles as &dyn witness::Profiles, |(_, p)| p);
-        witness::validate_with_profiles(&self.dialect, profiles)?;
         for (i, act) in self.genesis.iter().enumerate() {
             match self.witness_verdict(act, i == 0, auth)? {
                 Verdict::Valid => {}

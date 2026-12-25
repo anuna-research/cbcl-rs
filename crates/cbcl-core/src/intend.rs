@@ -7,7 +7,7 @@
 
 use crate::dialect::Dialect;
 use crate::message::{CausedBy, Message, Performative, Recipients, WrapperType};
-use crate::projection::verify_role_with_evidence;
+use crate::projection::verify_role_with_verifier;
 use crate::protocol::{verify_causal, NodeRef, VerificationResult, BEGIN_KEYWORD};
 use crate::r7::{bounds_of, declared_keywords, verify_state_shape};
 use crate::role::{parse_wrapper_cast, AgentKey, Cast, Endpoint};
@@ -731,13 +731,15 @@ fn intend_impl(
         content: alloc::boxed::Box::new(message.clone()),
     };
 
-    let empty = crate::witness::Evidence::default();
-    let (objects, profiles): (_, &dyn crate::witness::Profiles) = match &author {
+    let verifier: &dyn crate::witness::Verifier = match &author {
         Some(a) => {
             if (d.witnesses.is_empty() && d.threads.is_empty()) || inst.cast.is_none() {
                 return Err(Reject::Resource("no sealed witness policy".into()));
             }
-            if crate::witness::requires_attachment(d, verb).map_err(Reject::Resource)? {
+            if crate::witness::obligations(d)
+                .map_err(Reject::Resource)?
+                .contains_key(&Some(verb))
+            {
                 let root = inst.root.ok_or(Reject::NoPredecessor)?;
                 let challenge = crate::witness::statement(
                     d,
@@ -758,9 +760,9 @@ fn intend_impl(
                     }
                 }
             }
-            (a.evidence, a.profiles)
+            a.verifier
         }
-        None => (&empty, &crate::witness::NoProfiles),
+        None => &crate::witness::Unavailable,
     };
 
     // 7 verify
@@ -779,7 +781,7 @@ fn intend_impl(
                 role: String::new(),
                 occupant: Some(signer.clone()),
             };
-            verify_role_with_evidence(
+            verify_role_with_verifier(
                 &signed,
                 &endpoint,
                 d,
@@ -787,8 +789,7 @@ fn intend_impl(
                 &store,
                 &inst.thread,
                 &ContentHash(rt.address.clone()),
-                objects,
-                profiles,
+                verifier,
             )
         }
         _ => verify_causal(verb, simple.caused_by(), &store, protocol, &inst.thread).meet(
@@ -797,8 +798,7 @@ fn intend_impl(
                 &signed,
                 &Default::default(),
                 &ContentHash(inst.instance_id().unwrap_or_default().into()),
-                &Default::default(),
-                &crate::witness::NoProfiles,
+                verifier,
             )
             .admission(),
         ),

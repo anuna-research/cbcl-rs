@@ -1,7 +1,15 @@
 //! Only preinstalled code is compiled. Messages supply a signed identifier,
 //! an instruction allowance and typed data, never executable bytes.
-use super::*;
-use serde::{Serialize, Serializer};
+use alloc::string::String;
+use cbcl_core::multihash;
+use sha2::{Digest, Sha256};
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum Trap {
+    FuelExhausted(u64),
+    Execution,
+}
+
 use wasmi::{Config, Engine, Linker, Module, Store, StoreLimitsBuilder};
 
 // Cargo feature unification must never change the value-copy tariff,
@@ -9,7 +17,7 @@ use wasmi::{Config, Engine, Linker, Module, Store, StoreLimitsBuilder};
 const _: () = assert!(core::mem::size_of::<wasmi::core::UntypedVal>() == 8);
 
 const PROFILE: &[u8] = b"cbcl-witness-wasm-v1\0wasmi-0.46.0\0postcard-1.1.3\0";
-const MAX_REQUEST: usize = 2 << 20;
+pub const MAX_REQUEST: usize = 2 << 20;
 
 /// A prevalidated executable whose identity includes the cost model and ABI.
 pub struct LanguageModule {
@@ -58,62 +66,12 @@ impl LanguageModule {
         &self.semantics
     }
 
-    pub(super) fn execute(
-        &self,
-        lang: &Language<'_>,
-        request: Option<&LanguageCheck<'_>>,
-        trace: &mut Trace,
-    ) -> Verdict {
-        let call = if let Some(r) = request {
-            let evidence = match r
-                .attachment
-                .map(|x| r.objects.resolve(x, trace))
-                .transpose()
-            {
-                Ok(value) => value,
-                Err(v) => return v,
-            };
-            Some((&r.bindings, &r.inputs, r.statement, r.subject, evidence))
-        } else {
-            None
-        };
-        // The slice writer stops at the ABI limit even for a large snapshot.
-        // Encode borrowed inputs in the field order of abi::Request.
-        let data = (
-            lang.name,
-            lang.declarations,
-            lang.goal,
-            lang.scope,
-            Sequence(lang.input_names()),
-            call,
-        );
-        let mut buffer = vec![0; MAX_REQUEST];
-        let Ok(bytes) = postcard::to_slice(&data, &mut buffer) else {
-            return trace.invalid("encoded adapter request exceeds the ABI limit");
-        };
-        let (value, reason) = match self.run(bytes, lang.fuel) {
-            Ok(output) => output,
-            Err(reason) => return trace.note(Invalid, || reason),
-        };
-        let verdict = match value {
-            2 => return Valid,
-            1 if request.is_some() => Unknown,
-            0 => Invalid,
-            1 => return trace.invalid("adapter did not validate the declaration"),
-            _ => return trace.note(Invalid, || Reason::InvalidReturn),
-        };
-        trace.note(verdict, || {
-            if let Some((code, message)) = reason {
-                Reason::Adapter { code, message }
-            } else if verdict == Unknown {
-                Reason::Inconclusive
-            } else {
-                Reason::Rejected
-            }
-        })
-    }
-
-    fn run(&self, bytes: &[u8], fuel: u64) -> Result<Output, Reason> {
+    /// Run one encoded request. The policy layer checks the signed profile
+    /// identity and reserves fuel before making this call.
+    pub fn run(&self, bytes: &[u8], fuel: u64) -> Result<Output, Trap> {
+        if bytes.len() > MAX_REQUEST {
+            return Err(Trap::Execution);
+        }
         // Each entry point, including the guest allocator, shares a single
         // store. There are no unmetered native calls and no retained globals.
         let limits = StoreLimitsBuilder::new()
@@ -128,16 +86,18 @@ impl LanguageModule {
         let mut store = Store::new(engine, limits);
         store.limiter(|limits| limits);
         let trap = |e: wasmi::Error| match e.as_trap_code() {
-            Some(wasmi::core::TrapCode::OutOfFuel) => Reason::FuelExhausted(fuel),
-            _ => Reason::Trap,
+            Some(wasmi::core::TrapCode::OutOfFuel) => Trap::FuelExhausted(fuel),
+            _ => Trap::Execution,
         };
         store.set_fuel(fuel).map_err(trap)?;
         let instance = Linker::new(engine)
             .instantiate(&mut store, &self.module)
             .map_err(trap)?
             .ensure_no_start(&mut store)
-            .map_err(|_| Reason::Trap)?;
-        let memory = instance.get_memory(&store, "memory").ok_or(Reason::Trap)?;
+            .map_err(|_| Trap::Execution)?;
+        let memory = instance
+            .get_memory(&store, "memory")
+            .ok_or(Trap::Execution)?;
         let alloc = instance
             .get_typed_func::<u32, u32>(&store, "cbcl_buffer")
             .map_err(trap)?;
@@ -145,12 +105,12 @@ impl LanguageModule {
             .get_typed_func::<(), i32>(&store, "cbcl_run")
             .map_err(trap)?;
         let offset = alloc.call(&mut store, bytes.len() as u32).map_err(trap)? as usize;
-        if offset.checked_add(bytes.len()).ok_or(Reason::Trap)? > memory.data_size(&store) {
-            return Err(Reason::Trap);
+        if offset.checked_add(bytes.len()).ok_or(Trap::Execution)? > memory.data_size(&store) {
+            return Err(Trap::Execution);
         }
         memory
             .write(&mut store, offset, bytes)
-            .map_err(|_| Reason::Trap)?;
+            .map_err(|_| Trap::Execution)?;
         let value = run.call(&mut store, ()).map_err(trap)?;
         // Read only a fixed-size code after the metered call. A missing or
         // malformed extension has no bearing on its return value.
@@ -169,32 +129,6 @@ impl LanguageModule {
             Some((code, *message))
         };
         Ok((value, reason()))
-    }
-}
-
-struct Sequence<I>(I);
-impl<I: Iterator + Clone> Serialize for Sequence<I>
-where
-    I::Item: Serialize,
-{
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(self.0.clone())
-    }
-}
-
-impl Serialize for SetInput<'_> {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            Self::Literal(atoms) => {
-                serializer.serialize_newtype_variant("Input", 0, "Literal", atoms)
-            }
-            Self::Snapshot(set) => serializer.serialize_newtype_variant(
-                "Input",
-                1,
-                "Snapshot",
-                &(set.element_type(), Sequence(set.members.values())),
-            ),
-        }
     }
 }
 

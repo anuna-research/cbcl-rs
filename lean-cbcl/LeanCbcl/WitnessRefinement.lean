@@ -21,7 +21,7 @@ namespace Native
 
 /-- The exact ordered Rust symbol array. All entries use the ASCII symbol alphabet. -/
 theorem heads_file :
-    (include_str "../../crates/cbcl-core/src/witness/heads.in") =
+    (include_str "../../crates/cbcl-witness/src/heads.in") =
     "[" ++ String.intercalate "," (heads.map fun x => "\"" ++ x.1 ++ "\"") ++ "]\n" := by
   decide +kernel
 

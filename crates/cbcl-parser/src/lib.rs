@@ -44,16 +44,17 @@ pub use state_parser::{parse_state, parse_state_bounds};
 
 /// Analyse the final installed definition in a dialect or source-first bundle.
 /// The host may supply an authenticated instance committee for quorum counters.
+#[cfg(feature = "witness")]
 pub fn analyse_coordination(
     input: &str,
     validators: Option<&[alloc::string::String]>,
-) -> Result<cbcl_core::coordination::Report, alloc::string::String> {
+) -> Result<cbcl_witness::coordination::Report, alloc::string::String> {
     let form = parse(input).map_err(|e| alloc::format!("parse error: {e}"))?;
     let registry = parse_and_install_dialect(&form)?;
     let d = registry
         .get(registry.len() - 1)
         .ok_or("missing installed dialect")?;
-    cbcl_core::coordination::analyse(d, validators)
+    cbcl_witness::coordination::analyse(d, validators)
 }
 
 /// Parse once and return the canonical signed-envelope audience (`@` retained).

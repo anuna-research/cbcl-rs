@@ -1,8 +1,11 @@
 //! Wire contract for isolated witness adapters. The host is the only encoder.
 //! Discriminants and field order are part of the signed execution profile.
-use super::{Atom, SExpr, Scope};
-use crate::state::{ScalarType, Value};
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use cbcl_core::state::{ScalarType, Value};
+use cbcl_core::{
+    sexpr::{Atom, SExpr},
+    witness::Scope,
+};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -59,7 +62,7 @@ macro_rules! witness_adapter {
     ($run:path) => {
         #[cfg(target_arch = "wasm32")]
         mod exports {
-            use $crate::witness::{abi::Request, Verdict};
+            use $crate::{abi::Request, Verdict};
             use super::*;
             std::thread_local! {
                 static INPUT: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };

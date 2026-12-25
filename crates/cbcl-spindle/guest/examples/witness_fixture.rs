@@ -2,12 +2,12 @@
 use cbcl_core::{
     sexpr::{Atom, SExpr},
     state::{ScalarType, Value},
-    witness::{
-        abi::{Input, Request},
-        Verdict,
-    },
 };
-cbcl_core::witness_adapter!(run);
+use cbcl_witness_wasm::{
+    abi::{Input, Request},
+    Verdict,
+};
+cbcl_witness_wasm::witness_adapter!(run);
 
 pub fn run(req: Request) -> Verdict {
     let difference = req.name == "difference";

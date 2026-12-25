@@ -10,7 +10,7 @@ such as a proposed transaction's digest. The definition also applies to the
 combined graph of required structural, causal and evidential dependencies.
 
 The specification uses accessibility, independent of any execution order. The
-implementation model uses the two vectors of cbcl-core/src/threads/graph.rs.
+implementation model uses the two vectors of cbcl-witness/src/threads/graph.rs.
 -/
 set_option autoImplicit false
 namespace CBCL.Threads

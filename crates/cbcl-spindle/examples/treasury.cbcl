@@ -7,7 +7,7 @@
   (set frozen @bob)
   (theory mint-policy
     (lang spindle
-      (semantics "f1220f4984d3e7499ddf886746a3746e6a03612652a6d7e9e5f619cb49b99fd7832f6" 20000000)
+      (semantics "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692" 20000000)
       (predicate accredited ((holder symbol)))
       (predicate mint ((holder symbol)))
       (given (trusted @bank))

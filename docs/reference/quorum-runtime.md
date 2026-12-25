@@ -71,10 +71,11 @@ closure against the dialect hashes signed into the declarations. A missing sourc
 journal. Retry with the original source evidence.
 
 For a dialect with [witness obligations](witnesses.md#witnesses-on-quorum-certified-bounded-counters),
-pin the dialect in the nomination and implement `Authentication::witness_inputs`
-to expose the locally available `Evidence` and agreed deterministic `Profiles`.
-The default supplies an empty store and no external profiles. Keep the same
-profile semantics and retain all referenced objects and snapshots for recovery.
+pin the dialect in the nomination and implement `Authentication::witness_verifier`.
+Return a reference to the agreed verifier, for example a `cbcl_witness::Policy`
+holding the locally available evidence and fixed profiles. With the default
+`Unavailable` verifier a guarded genesis cannot initialize a replica. Keep
+the same profile semantics and retain all referenced objects and snapshots for recovery.
 The runtime performs no network fetches. The host still authenticates the
 complete signed act and verifies ordinary protocol admission.
 
@@ -84,7 +85,7 @@ the genesis obligations and replays candidate registration. A failed recovery
 requires the original evidence and journal. Never initialize a replacement
 log for the same validator identity.
 
-Use `intend_with_witness` to supply a `WitnessAuthor`. The binder fixes all
+Use `intend_with_witness` to supply a `WitnessAuthor` with the same verifier and a presentation function. The binder fixes all
 payment fields before calling `present(statement)` for an operation with an
 obligation. Return the entire attachment value, such as an inline row list
 or a reference already available in the author's evidence store. The binder

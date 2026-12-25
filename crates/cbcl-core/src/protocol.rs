@@ -579,7 +579,7 @@ pub(crate) fn predecessor_type<'a, S: MessageStore>(
 /// Collect performative names allowed as single-message predecessors.
 ///
 /// Gathers names from `Single` and `Any` node-refs (not `All`, which is for fan-in).
-pub(crate) fn allowed_single_predecessors(step: &StepDecl) -> Vec<String> {
+pub fn allowed_single_predecessors(step: &StepDecl) -> Vec<String> {
     let mut types = Vec::new();
     for nr in &step.predecessors {
         match nr {

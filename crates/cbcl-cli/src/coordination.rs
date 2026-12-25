@@ -1,4 +1,4 @@
-use cbcl_core::coordination::{CertificationPlan, Input, Report, ScopePlan, Selector, Subject};
+use cbcl_witness::coordination::{CertificationPlan, Input, Report, ScopePlan, Selector, Subject};
 use clap::Subcommand;
 
 #[derive(Subcommand)]

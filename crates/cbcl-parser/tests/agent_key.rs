@@ -5,9 +5,9 @@ use cbcl_core::{
     role::AgentKey,
     shape::TypeConstraint,
     state::{fold, render_json, render_schema, state_schema, Act, Value},
-    witness::state_snapshot,
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
+use cbcl_witness::state_snapshot;
 
 const REGISTRY: &str = r#"(define registry (cbcl) @bank
     (:state-bounds (max-string 6))

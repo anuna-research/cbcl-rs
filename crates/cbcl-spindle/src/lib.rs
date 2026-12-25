@@ -1,6 +1,6 @@
 //! Content-addressed Spindle adapter. See guest/src for the metered code.
 #![forbid(unsafe_code)]
-use cbcl_core::witness::{LanguageModule, NoProfiles, Phase, Profiles};
+use cbcl_witness::{LanguageModule, NoProfiles, Phase, Profiles};
 use std::sync::OnceLock;
 
 /// Compiles once. Every invocation gets a fresh store.

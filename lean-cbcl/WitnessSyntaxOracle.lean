@@ -25,13 +25,13 @@ def main : IO Unit := do
       "(distinct p (role reviewer) (key p))", "(distinct p (role) 1)", "(verify)"] do
     declaration s!"(witness cast {body})"
   for s in ["(set s)", "(set s 1 #t \"name\")", "(set s (not-a-snapshot))",
-      "(set s 1 (snapshot \"pin\"))", "(predicate z () (lang fixture (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000)))",
-      "(predicate z (arg) (lang fixture (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000) (arg :value (1 2))))", "(predicate z (1) (lang fixture (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000)))",
+      "(set s 1 (snapshot \"pin\"))", "(predicate z () (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000)))",
+      "(predicate z (arg) (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (arg :value (1 2))))", "(predicate z (1) (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000)))",
       "(predicate z (arg) ())", "(witness (act review) (= 1 1)",
       "(witness cast (= 1 1)) (witness cast (= 1 1))"] do
     declaration s
-  for src in ["(theory mint-policy (lang spindle (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000) (given x)))",
-      "(theory mint-policy (lang spindle (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000) (given x) (normally p x y)))",
+  for src in ["(theory mint-policy (lang spindle (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (given x)))",
+      "(theory mint-policy (lang spindle (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (given x) (normally p x y)))",
       "(lang spindle (given x))", "(theory policy (lang 1 (given x)))",
       "(theory policy (lang spindle 1))", "(theory policy (lang spindle ()))",
       "(witness cast (verify mint-policy (accredited ?subject)))",

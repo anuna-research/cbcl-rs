@@ -33,6 +33,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-rust-
 
+      - name: Check the standalone core, parser, policy and guest dependency boundaries
+        run: sh scripts/check-witness-dependencies.sh
+
       - name: Reproduce the pinned witness modules
         run: |
           rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknown

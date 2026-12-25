@@ -187,7 +187,7 @@ pub fn verify_causal_for_role<S: MessageStore>(
     thread: &ThreadId,
     root: &ContentHash,
 ) -> VerificationResult {
-    verify_role_with_evidence(
+    verify_role_with_verifier(
         msg,
         endpoint,
         d,
@@ -195,15 +195,14 @@ pub fn verify_causal_for_role<S: MessageStore>(
         store,
         thread,
         root,
-        &crate::witness::Evidence::default(),
-        &crate::witness::NoProfiles,
+        &crate::witness::Unavailable,
     )
 }
 
 /// As `verify_causal_for_role`, with an immutable store of dependencies
 /// and the verifier implementations agreed by participants.
 #[allow(clippy::too_many_arguments)]
-pub fn verify_role_with_evidence<S: MessageStore>(
+pub fn verify_role_with_verifier<S: MessageStore>(
     msg: &Message,
     endpoint: &Endpoint,
     d: &Dialect,
@@ -211,15 +210,14 @@ pub fn verify_role_with_evidence<S: MessageStore>(
     store: &S,
     thread: &ThreadId,
     root: &ContentHash,
-    evidence: &crate::witness::Evidence,
-    profiles: &dyn crate::witness::Profiles,
+    verifier: &dyn crate::witness::Verifier,
 ) -> VerificationResult {
     let structural = verify_structure(msg, endpoint, d, cast, store, thread, root);
-    let check = |m| crate::witness::verify(d, m, cast, root, evidence, profiles).admission();
+    let check = |m| crate::witness::verify(d, m, cast, root, verifier).admission();
     let mut result = structural.meet(check(msg));
     // The standalone verifier does not own an accepted-history monitor.
     // Require the original root and replay its obligations as well.
-    if (!d.witnesses.is_empty() || !d.threads.is_empty()) && !crate::threads::is_root(msg) {
+    if crate::witness::required(d) && !crate::threads::is_root(msg) {
         result = result.meet(match store.lookup_in_thread(root, thread) {
             Some(m) if crate::threads::is_root(m) => {
                 verify_cast_wrapper(m, d, cast, store, thread, root).meet(check(m))

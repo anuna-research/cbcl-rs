@@ -34,7 +34,7 @@ def main (args : List String) : IO Unit := do
     for s in states do IO.println s!"{repr s.1} {repr s.2}"
   | ["--check"] =>
     for (name, contents) in [("grammar.table", matrix), ("heads.in", names)] do
-      let path := "../crates/cbcl-core/src/witness/" ++ name
+      let path := "../crates/cbcl-witness/src/" ++ name
       unless (← IO.FS.readFile path) == contents do
         throw (IO.userError s!"witness grammar drift in {path}")
   | _ => throw (IO.userError "expected --check, --heads, --states or no argument")

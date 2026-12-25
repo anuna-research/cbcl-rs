@@ -33,14 +33,16 @@ use cbcl_core::blame::ViolationError;
 use cbcl_core::canonical::{dialect_hash, dialect_name};
 use cbcl_core::dialect::{Dialect, DialectRegistry};
 use cbcl_core::intend::{canonical_text, cast_of, intend, may_send, render_reject, Instance};
-use cbcl_core::projection::verify_role_with_evidence;
+use cbcl_core::projection::verify_role_with_verifier;
 use cbcl_core::protocol::{verify_causal, VerificationResult};
 use cbcl_core::role::{AgentKey, Endpoint};
 use cbcl_core::serializer::serialize;
 use cbcl_core::sexpr::{Atom, SExpr};
 use cbcl_core::state::{frontier, render_json, render_schema, state_schema, Act, Value};
 use cbcl_core::store::{ContentHash, MessageStore, ThreadId};
-use cbcl_core::witness::{self, Evidence, NoProfiles, Profiles};
+use cbcl_core::witness::{self, Verifier};
+#[cfg(feature = "witness")]
+use cbcl_witness::{Evidence, NoProfiles, Profiles};
 
 /// Parse a dialect S-expression, or a `(dialects <ancestor>* <leaf>)` chain,
 /// and install each into a fresh registry through the full R1–R7 pipeline,
@@ -297,11 +299,19 @@ pub enum Admission {
 /// binding and for the corpus runner, so the accepted set a consumer folds is
 /// the one the corpus expects.
 pub fn admit(d: &Dialect, thread: &ThreadId, accepted: &[Act], act: &Act) -> Admission {
-    admit_with_evidence(d, thread, accepted, act, &Evidence::default(), &NoProfiles)
+    #[cfg(feature = "witness")]
+    {
+        admit_with_evidence(d, thread, accepted, act, &Evidence::default(), &NoProfiles)
+    }
+    #[cfg(not(feature = "witness"))]
+    {
+        admit_with_verifier(d, thread, accepted, act, &witness::Unavailable)
+    }
 }
 
 /// Check a host-authenticated act with external evidence available for
 /// replay. The host supplies the authenticated signer in `act.signer`.
+#[cfg(feature = "witness")]
 pub fn admit_with_evidence(
     d: &Dialect,
     thread: &ThreadId,
@@ -310,7 +320,25 @@ pub fn admit_with_evidence(
     evidence: &Evidence,
     profiles: &dyn Profiles,
 ) -> Admission {
-    if (!d.witnesses.is_empty() || !d.threads.is_empty())
+    admit_with_verifier(
+        d,
+        thread,
+        accepted,
+        act,
+        &cbcl_witness::Policy { profiles, evidence },
+    )
+}
+
+/// Verify an already authenticated candidate with the host's fixed interpreter.
+/// This entry point also works without the reference policy feature.
+pub fn admit_with_verifier(
+    d: &Dialect,
+    thread: &ThreadId,
+    accepted: &[Act],
+    act: &Act,
+    verifier: &dyn Verifier,
+) -> Admission {
+    if witness::required(d)
         && (act
             .message
             .innermost_simple()
@@ -349,7 +377,7 @@ pub fn admit_with_evidence(
         occupant: Some(AgentKey(act.signer.clone())),
     };
     let verdict = match (&inst.cast, inst.root) {
-        (Some(cast), Some(root)) => verify_role_with_evidence(
+        (Some(cast), Some(root)) => verify_role_with_verifier(
             &act.message,
             &endpoint,
             d,
@@ -357,8 +385,7 @@ pub fn admit_with_evidence(
             &store,
             thread,
             &ContentHash(root.address.clone()),
-            evidence,
-            profiles,
+            verifier,
         ),
         _ if d.roles.is_empty() => verify_causal(
             &act.verb,
@@ -373,15 +400,14 @@ pub fn admit_with_evidence(
                 &act.message,
                 &Default::default(),
                 &ContentHash(inst.instance_id().unwrap_or_default().into()),
-                evidence,
-                profiles,
+                verifier,
             )
             .admission(),
         ),
         // A role-declaring dialect with no accepted root yet: only the root
         // itself, which carries its own cast, can be judged.
         _ if act.predecessors.is_empty() => match cast_of(&act.message, d) {
-            Ok(cast) => verify_role_with_evidence(
+            Ok(cast) => verify_role_with_verifier(
                 &act.message,
                 &endpoint,
                 d,
@@ -389,8 +415,7 @@ pub fn admit_with_evidence(
                 &store,
                 thread,
                 &ContentHash(act.address.clone()),
-                evidence,
-                profiles,
+                verifier,
             ),
             Err(e) => return Admission::Rejected(format!("root: {e}")),
         },

@@ -1,5 +1,5 @@
 use super::*;
-use crate::state::{fold, state_schema, Act, ScalarType, StateType, Value};
+use cbcl_core::state::{fold, state_schema, Act, ScalarType, StateType, Value};
 
 /// Literal sets contain CBCL atoms. A folded projection retains its state
 /// type even when empty. Each language defines its own representation.
@@ -48,7 +48,7 @@ pub fn state_snapshot(
     let mut ids = BTreeMap::new();
     for act in acts {
         act.validate_identity()?;
-        crate::r7::verify_state_shape(d, &act.message)
+        cbcl_core::r7::verify_state_shape(d, &act.message)
             .map_err(|e| alloc::format!("invalid source state shape: {e}"))?;
         if act.simple().thread() != Some(thread) || ids.insert(&act.address, &act.signer).is_some()
         {

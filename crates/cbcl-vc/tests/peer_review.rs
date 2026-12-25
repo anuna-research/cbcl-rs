@@ -1,6 +1,6 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use cbcl_core::{
-    admission::{AdmissionGate, AdmissionMonitor, AdmissionState},
+    admission::{AdmissionGate, AdmissionState},
     canonical::{canonical_encode, dialect_hash},
     message::Message,
     multikey::{Multikey, PublicKeyCodec},
@@ -8,10 +8,11 @@ use cbcl_core::{
     sexpr::SExpr,
     state::wire_address,
     store::ContentHash,
-    witness::{statement, Scope},
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
 use cbcl_vc::{Researcher, RESEARCH_VOCAB, VC_CONTEXT};
+use cbcl_witness::AdmissionMonitor;
+use cbcl_witness::{statement, Scope};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde_json::{json, Value};
 

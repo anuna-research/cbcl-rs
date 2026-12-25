@@ -1,13 +1,10 @@
 //! The oracle checks installed dialects, not a second Rust implementation
 //! of the support compiler. It assigns fixed IDs to the free local tests.
-use cbcl_core::{
-    coordination::{
-        safe_split, CertificationPlan, EvidencePlan, Input, Requirement, Selector, Subject,
-    },
-    escrow::Ownership,
-    multihash::encode,
-};
+use cbcl_core::{escrow::Ownership, multihash::encode};
 use cbcl_parser::analyse_coordination as analyse;
+use cbcl_witness::coordination::{
+    safe_split, CertificationPlan, EvidencePlan, Input, Requirement, Selector, Subject,
+};
 
 const QUORUM: &str = include_str!("../../../dialects/example-quorum-coin.cbcl");
 const TICKETS: &str = include_str!("../../../dialects/example-collective-tickets.cbcl");
@@ -380,11 +377,9 @@ fn installed_plans_match_live_lean() {
     }
     // Also compare the actual three-valued witness evaluator with the
     // support table. An absent referenced snapshot supplies Unknown.
-    use cbcl_core::{
-        store::ContentHash,
-        witness::{self, Verdict},
-    };
+    use cbcl_core::store::ContentHash;
     use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
+    use cbcl_witness::{self as witness, Verdict};
     let msg = parse_message(
         &parse(
             "(signed @alice (lang records (publish @bob :witness () :thread t :caused-by begin)))",

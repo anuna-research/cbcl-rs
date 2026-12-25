@@ -1,4 +1,4 @@
-use cbcl_core::witness::LanguageModule;
+use cbcl_witness::LanguageModule;
 use std::sync::OnceLock;
 pub fn module() -> &'static LanguageModule {
     static MODULE: OnceLock<LanguageModule> = OnceLock::new();

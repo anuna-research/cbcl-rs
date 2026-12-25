@@ -1,7 +1,7 @@
 //! Authentication here is a fixture. The VC adapter separately exercises
 //! genuine issuer and holder signatures.
 use cbcl_core::{
-    admission::{AdmissionGate, AdmissionMonitor, AdmissionState},
+    admission::{AdmissionGate, AdmissionState},
     canonical::dialect_hash,
     dialect::Dialect,
     message::Message,
@@ -9,9 +9,10 @@ use cbcl_core::{
     sexpr::SExpr,
     state::{wire_address, Act},
     store::ContentHash,
-    witness::{self, Profiles, Verdict::*},
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_dialect, parse_message};
+use cbcl_witness::AdmissionMonitor;
+use cbcl_witness::{self as witness, Profiles, Verdict::*};
 
 const PREFIX: &str = "(define peer-review (cbcl) @author
   (roles (author (* reviewer)))
@@ -88,7 +89,7 @@ fn invalid_syntax_is_rejected_before_admission() {
     for clauses in [
         "(:roles (a))",
         "(set s a a)",
-        "(predicate p (x x) (lang fixture (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000))) (witness cast (= 1 1))",
+        "(predicate p (x x) (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000))) (witness cast (= 1 1))",
         "(witness missing (= 1 1))",
         "(witness (act missing) (= 1 1))",
         "(witness cast (every p (role missing) (= 1 1)))",
@@ -97,7 +98,7 @@ fn invalid_syntax_is_rejected_before_admission() {
         "(witness cast (distinct p cast (key q)))",
         "(witness cast (member x missing))",
         "(witness cast (= 1 1)) (witness cast (= 1 1))",
-        "(predicate p (x) (lang fixture (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000))) (witness cast (verify p))",
+        "(predicate p (x) (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000))) (witness cast (verify p))",
         "(witness cast (every sender cast (= 1 1)))",
         "(set a (snapshot \"bad\")) (witness cast (= 1 1))",
     ] {
@@ -179,7 +180,7 @@ fn replay_verdict_table_with_missing_snapshot() {
                 ("(member @a missing)", Unknown),
             ] {
                 let d = dialect(&format!(
-                    "(set missing (snapshot \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\")) (witness cast ({op} {a} {b}))"
+                    "(set missing (snapshot \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\")) (witness cast ({op} {a} {b}))"
                 ));
                 let v = match result(&d, ":witness ()") {
                     AdmissionState::Pending => Unknown,
@@ -218,7 +219,7 @@ impl Profiles for MatchChallenge {
 #[test]
 fn act_challenge_binds_payload_thread_and_root_but_excludes_evidence() {
     let d = dialect(
-        "(predicate receipt (key) (lang fixture (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000))) (witness (act submit) (verify receipt sender))",
+        "(predicate receipt (key) (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000))) (witness (act submit) (verify receipt sender))",
     );
     let r = root(&d, "");
     let Message::Wrapped { params, .. } = &r else {
@@ -351,7 +352,7 @@ fn from_is_checked_by_cbcl_before_language_dispatch() {
     ] {
         let source = dialect_hash(&dialect(""));
         let src = format!(
-            "{PREFIX} (threads (registry {source})) (theory local (lang custom (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000) {invalid}))
+            "{PREFIX} (threads (registry {source})) (theory local (lang custom (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) {invalid}))
             (set names @a) (witness cast (any (= 1 1) (verify local (ok)))))"
         );
         assert!(
@@ -360,16 +361,16 @@ fn from_is_checked_by_cbcl_before_language_dispatch() {
         );
     }
     // Even a completely unused language cannot hide an unbound source.
-    let bad = format!("{PREFIX} (theory local (lang custom (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000) (from missing x))) (witness cast (= 1 1)))");
+    let bad = format!("{PREFIX} (theory local (lang custom (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (from missing x))) (witness cast (= 1 1)))");
     assert!(parse_and_install_dialect(&parse(&bad).unwrap()).is_err());
     // Forward references are legal and each block has its own local names.
     let d = dialect(
-        "(theory first (lang a (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000) (from names x))) (theory second (lang b (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000) (from people x)))
+        "(theory first (lang a (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (from names x))) (theory second (lang b (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (from people x)))
         (set names @a) (set people @b) (witness cast (any (verify first (ok)) (verify second (ok))))",
     );
     assert_eq!(result(&d, ":witness ()"), AdmissionState::Pending);
     let changed = dialect(
-        "(theory first (lang a (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000) (from people x))) (theory second (lang b (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000) (from people x)))
+        "(theory first (lang a (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (from people x))) (theory second (lang b (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (from people x)))
         (set names @a) (set people @b) (witness cast (any (verify first (ok)) (verify second (ok))))",
     );
     assert_ne!(dialect_hash(&d), dialect_hash(&changed));
@@ -377,7 +378,7 @@ fn from_is_checked_by_cbcl_before_language_dispatch() {
 
 #[test]
 fn snapshot_membership_and_language_inputs_preserve_the_source_type() {
-    use cbcl_core::witness::{LanguageModule, Phase};
+    use cbcl_witness::{LanguageModule, Phase};
 
     // The independent text adapter is built from guest/examples/witness_fixture.rs.
     struct Text(LanguageModule);
@@ -404,7 +405,7 @@ fn snapshot_membership_and_language_inputs_preserve_the_source_type() {
             ("(witness cast (member @a entries))", ty == "agent-key"),
             ("(witness cast (member \"@a\" entries))", ty == "string"),
             (
-                "(theory names-policy (lang text (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000) (from entries names))) (witness cast (verify names-policy (contains name)))",
+                "(theory names-policy (lang text (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (from entries names))) (witness cast (verify names-policy (contains name)))",
                 ty == "string",
             ),
         ] {
@@ -658,12 +659,12 @@ fn raw_syntax_agrees_with_lean() {
                 let language = if input.starts_with("(witness")
                     && input.contains("(verify mint-policy ")
                 {
-                    "(theory mint-policy (lang spindle (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000) (given ok)))"
+                    "(theory mint-policy (lang spindle (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (given ok)))"
                 } else {
                     ""
                 };
                 let source = format!(
-                    "{PREFIX} {language} (set accepted 9) (predicate valid (x y) (lang fixture (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000))) {input} {extra})"
+                    "{PREFIX} {language} (set accepted 9) (predicate valid (x y) (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000))) {input} {extra})"
                 );
                 parse(&source).is_ok_and(|tree| parse_dialect(&tree).is_ok())
             }

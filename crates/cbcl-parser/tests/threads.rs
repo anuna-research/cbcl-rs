@@ -1,7 +1,7 @@
 //! Fixture gate: host signatures are checked before delivery in production.
 use cbcl_core::{
     admission::{
-        AdmissionGate, AdmissionMonitor,
+        AdmissionGate,
         AdmissionState::{Accepted, Pending, Rejected},
     },
     canonical::dialect_hash,
@@ -11,12 +11,13 @@ use cbcl_core::{
     sexpr::SExpr,
     state::{wire_address, Act},
     store::{ContentHash, ThreadId},
-    witness::{self, Evidence, Scope, Verdict},
 };
 use cbcl_parser::{
     parse, parse_and_install_dialect, parse_message,
     state_exports::{admit_with_evidence, Admission},
 };
+use cbcl_witness::AdmissionMonitor;
+use cbcl_witness::{self as witness, Evidence, Scope, Verdict};
 
 struct Gate;
 impl AdmissionGate for Gate {
@@ -200,7 +201,7 @@ fn source_delivery_cannot_substitute_a_different_dialect_with_the_same_name() {
     let d = install("top", &format!("(threads (x {}))", dialect_hash(&good)));
     let link = format!("(x {})", child.root().0);
     let mut t = monitor(&d, &link);
-    use cbcl_core::witness::Dependency;
+    use cbcl_witness::Dependency;
     assert_eq!(
         t.explain_witness(t.root())
             .unwrap()
@@ -244,7 +245,7 @@ fn imported_witness_is_replayed_even_if_not_yet_checked_at_source() {
 
 #[test]
 fn verifier_sees_only_declared_aliases() {
-    use cbcl_core::threads::BoundThreads;
+    use cbcl_witness::threads::BoundThreads;
     let law = install("law", "");
     let source = monitor(&law, "");
     let d = install(

@@ -11,12 +11,12 @@ use cbcl_core::{
     sexpr::SExpr,
     state::Act,
     store::{ContentHash, ThreadId},
-    witness::{self, Evidence, Scope},
 };
 use cbcl_parser::{
     parse, parse_and_install_dialect, parse_message,
     state_exports::{admit_with_evidence, Admission},
 };
+use cbcl_witness::{self as witness, Evidence, Scope};
 use ed25519_dalek::{Signer, SigningKey};
 use profile::Routes;
 

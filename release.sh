@@ -71,7 +71,7 @@ cleanup() {
 trap cleanup EXIT
 git worktree add --detach "$tmp/src" "$base"
 cd "$tmp/src"
-crates=(cbcl-core cbcl-parser cbcl-checkpoint cbcl-cli cbcl-wasm)
+crates=(cbcl-core cbcl-witness-wasm cbcl-witness cbcl-parser cbcl-checkpoint cbcl-cli cbcl-wasm)
 excluded=(--exclude cbcl-erl --exclude cbcl-ffi --exclude cbcl-quorum-e2e)
 files=(Cargo.toml Cargo.lock js/package.json js/package-lock.json CHANGELOG.md)
 if [[ $mode != publish-only ]]; then
@@ -159,15 +159,17 @@ if [[ $mode != publish-only ]]; then
     cargo publish --workspace "${excluded[@]}" --registry crates-io --dry-run --locked --allow-dirty
     # cbindgen invokes Cargo metadata itself. Give that nested Cargo process
     # the verified dependency archives while the new versions are still local.
-    cargo package -p cbcl-ffi -p cbcl-core -p cbcl-parser --no-verify --allow-dirty --locked
+    cargo package -p cbcl-ffi -p cbcl-core -p cbcl-witness-wasm -p cbcl-witness -p cbcl-parser --no-verify --allow-dirty --locked
     target=$(cargo metadata --locked --no-deps --format-version 1 | "$python" -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
     mkdir -p "$tmp/ffi/.cargo"
-    for pkg in cbcl-core cbcl-parser cbcl-ffi; do
+    for pkg in cbcl-core cbcl-witness-wasm cbcl-witness cbcl-parser cbcl-ffi; do
         tar -xf "$target/package/$pkg-$version.crate" -C "$tmp/ffi"
     done
     cat >"$tmp/ffi/.cargo/config.toml" <<EOF
 [patch.crates-io]
 cbcl-core = { path = "cbcl-core-$version" }
+cbcl-witness-wasm = { path = "cbcl-witness-wasm-$version" }
+cbcl-witness = { path = "cbcl-witness-$version" }
 cbcl-parser = { path = "cbcl-parser-$version" }
 EOF
     (cd "$tmp/ffi/cbcl-ffi-$version" && CARGO_TARGET_DIR="$target" cargo build)

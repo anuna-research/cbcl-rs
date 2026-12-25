@@ -1,15 +1,10 @@
 //! Exercise the real WASM interpreter through public, authenticated-act replay.
-use cbcl_core::{
-    canonical::dialect_hash,
-    dialect::Dialect,
-    state::Act,
-    store::ThreadId,
-    witness::{self, Evidence, LanguageModule, Phase, Profiles, MAX_LANGUAGE_FUEL},
-};
+use cbcl_core::{canonical::dialect_hash, dialect::Dialect, state::Act, store::ThreadId};
 use cbcl_parser::{
     parse, parse_and_install_dialect, parse_message,
     state_exports::{admit_with_evidence, Admission},
 };
+use cbcl_witness::{self as witness, Evidence, LanguageModule, Phase, Profiles, MAX_LANGUAGE_FUEL};
 
 // Deliberately return the installed module even on a pin mismatch. Core
 // must enforce selection independently of this host registry.
@@ -271,12 +266,13 @@ fn fuel_is_inclusive_and_shared_with_the_buffer_function() {
 #[test]
 fn expanded_occupancies_reserve_fuel_even_before_evidence_arrives() {
     use cbcl_core::{
-        admission::{AdmissionGate, AdmissionMonitor, AdmissionState},
+        admission::{AdmissionGate, AdmissionState},
         message::Message,
         role::Endpoint,
         state::wire_address,
         store::ContentHash,
     };
+    use cbcl_witness::AdmissionMonitor;
     struct Gate;
     impl AdmissionGate for Gate {
         fn authenticate(&self, m: &Message) -> Result<ContentHash, String> {

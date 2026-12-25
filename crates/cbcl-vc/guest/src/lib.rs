@@ -10,17 +10,17 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use cbcl_core::{
     multikey::{Multikey, PublicKeyCodec},
     sexpr::{Atom, SExpr},
-    witness::{
-        abi::{Input, Request},
-        Verdict,
-    },
+};
+use cbcl_witness_wasm::{
+    abi::{Input, Request},
+    Verdict,
 };
 use chrono::DateTime;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{de::DeserializeOwned, Deserialize};
 
 include!("../../src/schema.rs");
-cbcl_core::witness_adapter!(run, report);
+cbcl_witness_wasm::witness_adapter!(run, report);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

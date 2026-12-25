@@ -8,10 +8,10 @@ use cbcl_core::{
     sexpr::{Atom, SExpr},
     state::Act,
     store::ThreadId,
-    witness::{Evidence, Profiles, Verdict},
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
 use cbcl_spindle::Spindle;
+use cbcl_witness::Verdict;
 use std::collections::BTreeMap;
 
 const KEY: &str = "@treasury";
@@ -21,8 +21,7 @@ fn signed(s: &str) -> Act {
 
 #[derive(Default)]
 struct Host {
-    objects: Evidence,
-    verifier: Spindle,
+    policy: cbcl_witness::Policy<Spindle>,
     admitted: Vec<Act>,
 }
 impl Authentication for Host {
@@ -32,8 +31,8 @@ impl Authentication for Host {
     fn verify(&self, _: &str, _: &[u8], _: &[u8]) -> bool {
         false
     }
-    fn witness_inputs(&self) -> Option<(&Evidence, &dyn Profiles)> {
-        Some((&self.objects, &self.verifier))
+    fn witness_verifier(&self) -> &dyn cbcl_core::witness::Verifier {
+        &self.policy
     }
 }
 
@@ -60,12 +59,10 @@ fn exact_payment_gate_precedes_budget_and_replays() {
 #[test]
 fn recovery_rechecks_bound_registry_before_replaying_reservations() {
     use cbcl_core::{
-        admission::{AdmissionGate, AdmissionMonitor},
-        message::Message,
-        role::Endpoint,
-        state::wire_address,
+        admission::AdmissionGate, message::Message, role::Endpoint, state::wire_address,
         store::ContentHash,
     };
+    use cbcl_witness::AdmissionMonitor;
     struct Gate;
     impl AdmissionGate for Gate {
         fn authenticate(&self, m: &Message) -> Result<ContentHash, String> {
@@ -107,7 +104,7 @@ fn payment(source: Option<cbcl_core::threads::ThreadRoot>) {
         .replace(
             "(state",
             "(theory payment (lang spindle
-              (semantics \"f1220f4984d3e7499ddf886746a3746e6a03612652a6d7e9e5f619cb49b99fd7832f6\" 5000000)
+              (semantics \"f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692\" 5000000)
               (predicate pay ((payer symbol) (recipient symbol) (amount integer)))
               (given (may (pay @treasury @bob 50)))
               (given (forbidden (pay @treasury @bob 51)))))
@@ -154,7 +151,7 @@ fn payment(source: Option<cbcl_core::threads::ThreadRoot>) {
     };
     if let Some(r) = &source {
         assert!(Context::from_instance(&instance, "coins", None, &host).is_err());
-        host.objects.insert_thread(r.clone()).unwrap();
+        host.policy.evidence.insert_thread(r.clone()).unwrap();
     }
     let context = Context::from_instance(&instance, "coins", None, &host).unwrap();
     let mut log = Memory::default();
@@ -171,8 +168,7 @@ fn payment(source: Option<cbcl_core::threads::ThreadRoot>) {
             ]),
             "nonce",
             WitnessAuthor {
-                evidence: &host.objects,
-                profiles: &host.verifier,
+                verifier: &host.policy,
                 present: &|_| Ok(SExpr::List(Vec::new())),
             },
         )
@@ -198,9 +194,9 @@ fn payment(source: Option<cbcl_core::threads::ThreadRoot>) {
         .prepare_operation(&allowed.address, &mut log, &host)
         .unwrap();
     if source.is_some() {
-        let evidence = std::mem::take(&mut host.objects);
+        let evidence = std::mem::take(&mut host.policy.evidence);
         assert!(Replica::recover(context.clone(), "@v0", Limits::default(), &log, &host).is_err());
-        host.objects = evidence;
+        host.policy.evidence = evidence;
     }
     let mut recovered = Replica::recover(context, "@v0", Limits::default(), &log, &host).unwrap();
     let durable = log.0.clone();

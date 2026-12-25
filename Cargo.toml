@@ -2,6 +2,8 @@
 resolver = "2"
 members = [
     "crates/cbcl-core",
+    "crates/cbcl-witness",
+    "crates/cbcl-witness-wasm",
     "crates/cbcl-vc",
     "crates/cbcl-vc/guest",
     "crates/cbcl-spindle",
@@ -26,6 +28,8 @@ keywords = ["cbcl", "verification", "protocol"]
 categories = ["parsing", "encoding"]
 
 [workspace.dependencies]
+cbcl-witness = { version = "=0.3.1", path = "crates/cbcl-witness", default-features = false }
+cbcl-witness-wasm = { version = "=0.3.1", path = "crates/cbcl-witness-wasm", default-features = false }
 cbcl-checkpoint = { version = "=0.3.1", path = "crates/cbcl-checkpoint", default-features = false }
 cbcl-core = { version = "=0.3.1", path = "crates/cbcl-core", default-features = false }
 cbcl-parser = { version = "=0.3.1", path = "crates/cbcl-parser", default-features = false }

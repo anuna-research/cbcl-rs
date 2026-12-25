@@ -1,4 +1,4 @@
-use cbcl_core::witness::{LanguageModule, Phase, Profiles};
+use cbcl_witness::{LanguageModule, Phase, Profiles};
 use std::sync::OnceLock;
 
 pub struct Routes;

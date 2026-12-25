@@ -3,12 +3,12 @@
 use cbcl_core::{
     state::Act,
     store::{ContentHash, ThreadId},
-    witness::{self, Evidence},
 };
 use cbcl_parser::{
     parse, parse_and_install_dialect, parse_message, state_exports::admit_with_evidence,
 };
 use cbcl_spindle::Spindle;
+use cbcl_witness::{self as witness, Evidence};
 
 fn main() {
     let dialects =

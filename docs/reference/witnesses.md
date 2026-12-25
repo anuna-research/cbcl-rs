@@ -1,6 +1,75 @@
 # Witnesses
 
-An authenticated message identifies its author. Causal verification checks its predecessors. A witness establishes a dialect's additional claims about the cast or the act. The Rust implementation lives in `cbcl_core::witness`. The [grammar](../cbcl-grammar.abnf) and [canonical encoding](canonical-encoding.md) specify the surface forms and signed policy.
+An authenticated message identifies its author. Causal verification checks its predecessors. A witness establishes a dialect's additional claims about the cast or the act. The [grammar](../cbcl-grammar.abnf) and [canonical encoding](canonical-encoding.md) specify the surface forms and signed policy.
+
+## Choosing a verifier
+
+A dialect can require evidence for the cast or for an act. The protocol
+owns the signed scope, the binding to the proposal and the effect of the
+verdict on admission. An interpreter owns the meaning of the expression.
+
+| Layer | Responsibilities |
+| --- | --- |
+| [cbcl-core](../../crates/cbcl-core/src/witness/mod.rs) | Check scope, envelope and signer identity, construct the challenge and require a valid verdict alongside ordinary admission |
+| [cbcl-witness](../../crates/cbcl-witness/src/lib.rs) | Validate the reference policy language, resolve immutable evidence, evaluate rules, replay source threads, explain decisions and analyse coordination |
+| [cbcl-witness-wasm](../../crates/cbcl-witness-wasm/src/lib.rs) | Supply the guest ABI and, with its `runtime` feature, the isolated metered executor |
+| Host | Authenticate messages, choose the agreed verifier, acquire evidence, deliver missing dependencies and retain replay material |
+
+Use `cbcl_core::admission::AdmissionMonitor::new` for plain protocols.
+A plain message bypasses the interpreter. An invalid envelope fails before
+dispatch. A well-formed message in a guarded dialect stays pending without
+a verifier. This includes a dialect with only thread bindings. A missing
+attachment required by the signed scope is a malformed envelope. A missing
+object referenced by a present attachment can arrive later.
+
+Use `cbcl_witness::AdmissionMonitor::new` to check built-in witness rules
+and `with_profiles` for pinned guest languages. These delegate authentication,
+queuing and accepted history to the core monitor. The reference policy
+takes a fixed `Profiles` registry. Its registry interface only looks up
+modules. The interpreter checks each semantics pin and enforces the budget.
+Enable `cbcl-witness/wasm` for this execution path. The policy library with
+its default features does not link a Wasm engine.
+
+The parser's default `witness` feature validates the reference language
+during installation. A minimal `cbcl-parser` build with default features
+disabled and the bare core registry check the signed obligation envelopes.
+Policy bodies remain opaque. These hosts can parse a dialect for forwarding.
+They must validate the complete policy with the agreed interpreter before
+relying on its semantics. Use `state_exports::admit_with_verifier` for
+authenticated, role-free acts or for replay against accepted history.
+
+### Supplying a different interpreter
+
+Implement `cbcl_core::witness::Verifier` and supply it once through
+`AdmissionMonitor::with_verifier`. The only method receives a prepared
+`Request`. It contains the signed dialect, message, cast, root, signer,
+witness-free act and scoped attachments. Use `request.statement(scope)`
+for a proposal-bound challenge. An implementation must check every
+applicable obligation, including transitive thread dependencies, and
+return `Unknown` for unsupported semantics or unavailable dependencies.
+An ordinary rejection still wins over any witness result.
+
+A custom verifier is trusted host code. The core cannot establish its
+correctness, determinism, resource bounds or agreement with other hosts.
+Participants must agree on the policy semantics and retain replay inputs.
+A host callback that always answers `Valid` would defeat evidence checks.
+Prefer a pinned language adapter inside the reference interpreter when
+adding an evidence format. No executable code is taken from an act.
+
+### Migrating Rust callers
+
+| Previous API | Current API |
+| --- | --- |
+| `cbcl_core::witness::{Evidence, Profiles, explain}` | `cbcl_witness::{Evidence, Profiles, explain}` |
+| `cbcl_core::admission::AdmissionMonitor::with_profiles` | `cbcl_witness::AdmissionMonitor::with_profiles` |
+| `cbcl_core::threads::BoundThreads` | `cbcl_witness::threads::BoundThreads` |
+| `cbcl_core::coordination` | `cbcl_witness::coordination` |
+| `Authentication::witness_inputs` | `Authentication::witness_verifier` returning a reference to the fixed policy |
+| Core features `witness-abi` and `witness-runtime` | Guest dependency `cbcl-witness-wasm` and host feature `cbcl-witness/wasm` |
+
+The signed syntax and statement format are unchanged. The rebuilt example
+modules have new byte identities. Keep the previous modules to replay
+previously signed dialects.
 
 ## Reading a witness
 
@@ -20,7 +89,7 @@ A predicate may check a computation, an attestation or another form of evidence.
 ```lisp
 (predicate computation (program input output)
   (lang route-certificate-v1
-    (semantics "f122058ae4a04c164c028898b5c63f61e286de836263b60bafd9fab3e862e397a6cff" 5000000)))
+    (semantics "f1220c90b483c74fc8b821276d787651dd2c04fbf1d6b8bbf091643423ac1fe2a7a67" 5000000)))
 
 (witness (act publish-result)
   (verify computation
@@ -69,7 +138,7 @@ The issuer can publish rules in the dialect and use them to decide who may perfo
 (set frozen @bob)
 (theory mint-policy
   (lang spindle
-    (semantics "f1220f4984d3e7499ddf886746a3746e6a03612652a6d7e9e5f619cb49b99fd7832f6" 20000000)
+    (semantics "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692" 20000000)
     (from accredited eligible)
     (from frozen suspended)
     (normally permit (eligible ?h) (may (mint ?h)))
@@ -115,7 +184,7 @@ Two participants can both support Wasm binary format 1 and still run different v
 | CBCL execution profile | `cbcl-witness-wasm-v1` fixes the guest interface, allowed features, resource limits and fuel accounting. This implementation uses Wasmi `0.46.0` and Postcard `1.1.3`. |
 | Language adapter | The pin covers the exact compiled `.wasm` file, including the solver linked into it. Different bytes produce a different pin even if the package version stays the same. |
 
-The [runtime](../../crates/cbcl-core/src/witness/runtime.rs) implements one execution profile. It derives the pin using the following byte sequence. Each `\0` represents one zero byte. The prefix is ASCII and the digest is lowercase hexadecimal.
+The [runtime](../../crates/cbcl-witness-wasm/src/runtime.rs) implements one execution profile. It derives the pin using the following byte sequence. Each `\0` represents one zero byte. The prefix is ASCII and the digest is lowercase hexadecimal.
 
 ```text
 prefix = "cbcl-witness-wasm-v1\0wasmi-0.46.0\0postcard-1.1.3\0"
@@ -217,9 +286,9 @@ Use `cbcl_spindle::Spindle::new()` with `AdmissionMonitor::with_profiles` or `Sp
 
 ### Implementing a language adapter
 
-Enable `witness-abi` in a Rust guest. Implement `fn run(request: Request) -> Verdict` and use `cbcl_core::witness_adapter!(run)` in a wasm32 library. The [Spindle guest](../../crates/cbcl-spindle/guest/src/lib.rs) and [test adapters](../../crates/cbcl-spindle/guest/examples/witness_fixture.rs) show both paths.
+Depend on `cbcl-witness-wasm` with its default features in a Rust guest. Implement `fn run(request: Request) -> Verdict` and use `cbcl_witness_wasm::witness_adapter!(run)` in a wasm32 library. The [Spindle guest](../../crates/cbcl-spindle/guest/src/lib.rs) and [test adapters](../../crates/cbcl-spindle/guest/examples/witness_fixture.rs) show both paths.
 
-The [ABI](../../crates/cbcl-core/src/witness/abi.rs) encodes a Postcard request in field order. CBCL supplies the language name, parsed declarations, goal, scope and ordered local names. It removes the shared `semantics` and `from` forms first.
+The [ABI](../../crates/cbcl-witness-wasm/src/abi.rs) encodes a Postcard request in field order. CBCL supplies the language name, parsed declarations, goal, scope and ordered local names. It removes the shared `semantics` and `from` forms first.
 
 For a theory the ABI `goal` is the proposition and binding keys are slots such as `?sender`. For a predicate the ABI `goal` is the formal parameter list and binding keys are those names, such as `key` and `organisation`. The [researcher guest](../../crates/cbcl-vc/guest/src/lib.rs) checks this schema, the issuer set and the supplied presentation. The registry receives the interpreter name. Only the local declaration name selects evidence.
 
@@ -227,7 +296,7 @@ For a theory the ABI `goal` is the proposition and binding keys are slots such a
 * During evaluation, `call` supplies slot bindings, typed inputs, statement, subject and optional resolved evidence. Literal sets contain atoms. Snapshots retain their declared scalar type even when empty. The guest decides how to convert them.
 * Other guest toolchains can export `memory`, `cbcl_buffer(i32) -> i32` and `cbcl_run() -> i32`. CBCL passes the request size, copies the request to the returned byte offset, then calls the runner. Return 0 for `Invalid`, 1 for `Unknown` or 2 for `Valid`.
 
-On the host, enable `witness-runtime` (Rust 1.83 or newer). Register a `LanguageModule::new(bytes)` through `Profiles::language`. Registry lookup is trusted host code. It supplies a module for the requested name, pin and phase. The host validates the digest independently. Keep the registry stable throughout replay.
+On the host, enable `cbcl-witness/wasm` (Rust 1.83 or newer). Register a `LanguageModule::new(bytes)` through `Profiles::language`. Registry lookup is trusted host code. It supplies a module for the requested name, pin and phase. The host validates the digest independently. Keep the registry stable throughout replay.
 
 ### Checking execution against Lean
 
@@ -272,7 +341,7 @@ The [complete dialect](../../crates/cbcl-vc/examples/peer-review.cbcl) separates
 (set accreditation-authorities "did:key:z6Mk…")
 (predicate researcher (key organisation)
   (lang w3c-researcher-jwt-v1
-    (semantics "f1220ae418386e9c22025112a4c6f38e7d6ddaeed18418a80be8c36d7fc228abe830e" 20000000)
+    (semantics "f12204119b3e75807e867b26bfd1e0cdf2dc993fc35754e8e96f1d6682e9ee318d0cd" 20000000)
     (from accreditation-authorities issuers)
     (at "2026-07-01T00:00:00Z")))
 (witness cast
@@ -332,17 +401,17 @@ Rust callers constructing a `Dialect` struct literal must add `threads: Vec::new
 1. Install the agreed dialect. Sign and pin its canonical hash. Trust in the dialect, its issuer policy and the agreed profile implementations is a prerequisite.
 2. Build the proposed message including its signer identity, recipients, thread, content, causal references and any application nonce. Compute `witness::statement` for each scope before attaching evidence. The challenge is the native address of `(cbcl-witness-v1 "dialect-hash" scope signer anchor simple)`. The cast root uses `(cast bindings)` as its anchor. A thread-bound cast uses `(cast bindings (threads thread-bindings))`. Later acts use `(root "completed-root-address")`. A role-free opener uses `begin`. The simple message omits the witness pair. The scope symbol is `cast` or `act`.
 3. Collect evidence bound to that proposal. Attach it and authenticate the completed representation. Only the completed message address can be cited by a successor.
-4. Use `AdmissionMonitor::with_profiles` with an authenticated transport gate and a fixed implementation of `Profiles`. Call `provide_evidence` or `provide_snapshot` as dependencies arrive and run `drain_ready`. Pending roots block descendants. `AdmissionMonitor::new` uses `NoProfiles`, which can check built-in rules and leaves external checks undecided. The parser's `state_exports::admit_with_evidence` supports authenticated acts and accepted histories, including role-free threads. Context-free execution cannot supply this authentication.
+4. Use `cbcl_witness::AdmissionMonitor::with_profiles` with an authenticated transport gate and a fixed implementation of `Profiles`. Call `provide_evidence` or `provide_snapshot` as dependencies arrive and run `drain_ready`. Pending roots block descendants. `AdmissionMonitor::new` uses `NoProfiles`, which can check built-in rules and leaves external checks undecided. The parser's `state_exports::admit_with_evidence` supports authenticated acts and accepted histories, including role-free threads. Context-free execution cannot supply this authentication.
 5. Archive dependencies with the transcript, including the [pinned adapter and execution profile](#upgrades-and-historical-replay) for each witness language. Historical verification uses signed inputs. A requirement about the receipt of a completed signed act needs a later confirmation citing it. A check of eligibility at a fixed date cannot date the act itself.
 
 ## Explaining a witness
 
 Any participant with the authenticated messages, agreed dialects, pinned modules and supporting evidence can compute the witness verdict locally. A participant can check another holder's presentation without possessing the holder's signing key. A transcript containing references alone can leave verification pending.
 
-Use `witness::explain` in place of `witness::verify` when the caller needs diagnostics. Both use the same evaluator. The report observes a single pass with the same validation, metering and source checks. It has no authority to admit an act.
+Use `cbcl_witness::explain` in place of `cbcl_witness::verify` when the caller needs diagnostics. Both use the same evaluator. The report observes a single pass with the same validation, metering and source checks. It has no authority to admit an act.
 
 ```rust
-let report = witness::explain(dialect, message, cast, root, evidence, profiles);
+let report = cbcl_witness::explain(dialect, message, cast, root, evidence, profiles);
 println!("{report}");
 for dependency in report.missing() {
     println!("{dependency:?}");
@@ -442,7 +511,7 @@ work allowance, the whole plan is absent. A partial search never certifies
 a minimum.
 
 Rust callers can use `cbcl_parser::analyse_coordination(text, validators)`
-or `cbcl_core::coordination::analyse(dialect, validators)` with a verified
+or `cbcl_witness::coordination::analyse(dialect, validators)` with a verified
 installation. `EvidencePlan::minimum_with` discounts slots already supplied.
 For any decision index, `counterexample` returns a successful row and that
 same row missing one atom. Treat every unlisted atom as false. No other row
@@ -674,7 +743,7 @@ The [treasury example](../../crates/cbcl-spindle/examples/thread-treasury.cbcl) 
 (threads (registry accreditation))
 (theory mint-policy
   (lang spindle
-    (semantics "f1220f4984d3e7499ddf886746a3746e6a03612652a6d7e9e5f619cb49b99fd7832f6" 20000000)
+    (semantics "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692" 20000000)
     (from (thread registry issuers (at (content :cut))) accredited)
     (normally permit (accredited ?holder) (may (mint ?holder)))))
 
@@ -696,7 +765,7 @@ In this example, membership in a grow-only set establishes that accreditation oc
 
 The [Lean model](../../lean-cbcl/LeanCbcl/Threads.lean) specifies acceptance by accessibility of the required dependency relation and successful checks at every reachable vertex. A digest describing the subject of a claim is data. An edge represents reliance on an established verification result.
 
-The [Rust evaluator](../../crates/cbcl-core/src/threads/graph.rs) starts with a vector of `Invalid` verdicts. Each round recomputes each vertex from its local check and the previous round's required children. After as many rounds as vertices, every acyclic path has been covered. Unavailable roots are explicit `Unknown` leaves. A reachable cycle can never justify itself. The algorithm has no recursive host callbacks for resolving the graph.
+The [Rust evaluator](../../crates/cbcl-witness/src/threads/graph.rs) starts with a vector of `Invalid` verdicts. Each round recomputes each vertex from its local check and the previous round's required children. After as many rounds as vertices, every acyclic path has been covered. Unavailable roots are explicit `Unknown` leaves. A reachable cycle can never justify itself. The algorithm has no recursive host callbacks for resolving the graph.
 
 `native_iff` proves both acceptance and non-rejection equivalent to this specification on every finite indexed graph. `well_founded_acts` extends the result to any combination of earlier accepted local predecessors and evidence in a directly bound thread. Admission indices decrease along local edges. Structural dependencies decrease along external edges. The proof needs no global clock. The [live comparison](../../lean-cbcl/ThreadsOracle.lean) exercises all 13,974 directed graphs with one to three vertices and all local verdict assignments, including self-loops. Rust also checks a 256-vertex chain and cycle.
 
@@ -704,7 +773,7 @@ The proof assumes a faithful graph, authenticated immutable records, correct loc
 
 ```sh
 make proof
-cargo test --locked -p cbcl-core --lib threads::graph -- --include-ignored
+cargo test --locked -p cbcl-witness --lib threads::graph -- --include-ignored
 cargo test --locked -p cbcl-parser --test threads -- --include-ignored
 cargo test --locked -p cbcl-spindle --test threads
 cargo test --locked -p cbcl-spindle --test language typed_state -- --include-ignored
@@ -712,7 +781,7 @@ cargo test --locked -p cbcl-spindle --test language typed_state -- --include-ign
 
 ## Sets from another thread
 
-A governing dialect can define `(state (universities (values accredit :org)))`. For this register, include `:replaces ()` on an accreditation that supersedes no prior act. A reader authenticates and admits the source history under its own pinned dialect. Call `witness::state_snapshot(&source, "season", &accepted, "universities")` on the resulting acts. This helper takes the same trusted accepted-history input as `state::fold`. It checks identities, thread, duplicates and causal closure. The host remains responsible for authentication, source admission and any completeness or freshness policy.
+A governing dialect can define `(state (universities (values accredit :org)))`. For this register, include `:replaces ()` on an accreditation that supersedes no prior act. A reader authenticates and admits the source history under its own pinned dialect. Call `cbcl_witness::state_snapshot(&source, "season", &accepted, "universities")` on the resulting acts. This helper takes the same trusted accepted-history input as `state::fold`. It checks identities, thread, duplicates and causal closure. The host remains responsible for authentication, source admission and any completeness or freshness policy.
 
 The receiving dialect declares `(set universities (snapshot "f1220…"))` with the returned snapshot pin. The projection commits to the source dialect hash, thread, field, sorted act addresses with authenticated signers and the resulting scalar members. The source dialect binds the element type even when the set is empty. Scalar projections preserve agent keys, strings, booleans, signed 64-bit integers, floats and decimals. Replay the source acts to provide a typed snapshot. An unverified list of names cannot be inserted as a snapshot. Later source changes require a new pin. This mechanism makes no claim about the latest registry state.
 
@@ -722,7 +791,7 @@ For example, suppose an independent registry records suspended keys in the set-v
 (set frozen (snapshot "f1220…"))
 (theory mint-policy
   (lang spindle
-    (semantics "f1220f4984d3e7499ddf886746a3746e6a03612652a6d7e9e5f619cb49b99fd7832f6" 20000000)
+    (semantics "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692" 20000000)
     (given (accredited @alice))
     (from frozen suspended)
     (normally permit (accredited ?h) (may (mint ?h)))
@@ -736,7 +805,7 @@ For example, suppose an independent registry records suspended keys in the set-v
 Each verifier needs the source history or an independently replayed snapshot. The consumer's signed dialect supplies `expected_pin`. The [suspension test](../../crates/cbcl-spindle/tests/language.rs) exercises both the original snapshot and a later suspension.
 
 ```rust
-let frozen = witness::state_snapshot(&registry, "season", &accepted, "suspensions")?;
+let frozen = cbcl_witness::state_snapshot(&registry, "season", &accepted, "suspensions")?;
 monitor.provide_snapshot(expected_pin, frozen)?;
 let events = monitor.drain_ready();
 ```
@@ -750,6 +819,31 @@ The separate [cbcl-vc adapter](../../crates/cbcl-vc/guest/src/lib.rs) implements
 The holder signs a compact `vp+jwt` with a presentation ID of `urn:cbcl:witness:<challenge>`. Its sole enveloped credential contains a compact `vc+jwt` signed by an accepted issuer. Both use EdDSA with Ed25519 did:key verification methods. The credential binds the holder, CBCL key, accreditation and organisation. The profile checks the dialect's fixed RFC 3339 instant in the half-open interval from `validFrom` to `validUntil`. It rejects extra fields, including status or revocation mechanisms it cannot evaluate. It supports only the schema in the example. It performs no DID lookup, JSON-LD retrieval or live status check. Every transcript reader can see the disclosed claims.
 
 ## Machine-checked guarantees
+
+[WitnessGate.lean](../../lean-cbcl/LeanCbcl/WitnessGate.lean) checks
+dispatch independently of any policy language. It proves plain protocols
+preserve their ordinary verdict, malformed envelopes reject, and a required
+check can admit only with a valid ordinary result and a valid verifier reply.
+
+[WitnessBoundary.lean](../../lean-cbcl/LeanCbcl/WitnessBoundary.lean)
+reconnects that gate to the grounded reference evaluator. Two interpreters
+are interchangeable on every prepared request exactly when they agree on
+both satisfaction and refutation. Agreement on successes alone could turn
+a permanent rejection into an indefinite wait. The proofs also cover
+stable terminal decisions under consistent extension and replay with
+reordered or duplicated evidence.
+
+The [Rust test](../../crates/cbcl-parser/tests/witness_boundary.rs)
+compares dispatch and reference admission to the
+[executable Lean model](../../lean-cbcl/WitnessBoundaryOracle.lean) on 45
+cases with and without the parser's reference policy feature. The Lean
+theorems quantify over grounded requests. The Rust comparisons exercise
+the implementation on these cases and do not prove its compiler or host.
+
+```sh
+cargo test --locked -p cbcl-parser --test witness_boundary -- --include-ignored
+cargo test --locked -p cbcl-parser --no-default-features --test witness_boundary -- --include-ignored
+```
 
 The Lean model starts with a parsed, authenticated proposal and a fixed dialect. A *grounded rule* has its roster, scalar checks, policy inputs and resource checks resolved. Profile implementations are fixed, deterministic functions. The following theorems hold for all inputs in that model.
 
@@ -792,7 +886,7 @@ The trace proof is over **abstract acts**, with one input letter per act, using 
 
 ### What connects Rust and Lean?
 
-The structural grammar accepts a single symbol-headed question or a sequence of predicate terms. The declaration selects which interpretation is legal at installation. Installation checks the `semantics` header and the arity, names and selectors of `from`. The DCFL theorem concerns structural recognition. Execution terminates by fuel descent, independently of the guest's language class. The [Rust recogniser](../../crates/cbcl-core/src/witness/syntax.rs) runs on bounded syntax trees before declaration binding and evidence evaluation. It reads the [same matrix](../../crates/cbcl-core/src/witness/grammar.table) and [symbol spellings](../../crates/cbcl-core/src/witness/heads.in) as Lean. Each row describes the state after a sequence of siblings. A nested list starts at row zero and returns a child state to its parent.
+The structural grammar accepts a single symbol-headed question or a sequence of predicate terms. The declaration selects which interpretation is legal at installation. Installation checks the `semantics` header and the arity, names and selectors of `from`. The DCFL theorem concerns structural recognition. Execution terminates by fuel descent, independently of the guest's language class. The [Rust recogniser](../../crates/cbcl-witness/src/syntax.rs) runs on bounded syntax trees before declaration binding and evidence evaluation. It reads the [same matrix](../../crates/cbcl-witness/src/grammar.table) and [symbol spellings](../../crates/cbcl-witness/src/heads.in) as Lean. Each row describes the state after a sequence of siblings. A nested list starts at row zero and returns a child state to its parent.
 
 1. [`table_correct`](../../lean-cbcl/LeanCbcl/WitnessTable.lean) checks all 73 rows with kernel reduction. Each row contains an acceptance mask, 26 atom transitions and 73 completed-list transitions. Every one of the 7,227 transitions stays in bounds and implements the specified update.
 2. [`rustGrammarEquivalence`](../../lean-cbcl/LeanCbcl/WitnessRefinement.lean) lifts those finite checks by induction to **every finite parsed forest**. The model of the table traversal and the pushdown recogniser agree for each entry point.
@@ -806,7 +900,7 @@ Run from the repository root.
 
 ```sh
 make proof
-cargo test -p cbcl-core --lib --locked witness::syntax::tests -- --include-ignored
+cargo test -p cbcl-witness --lib --locked syntax::tests -- --include-ignored
 cargo test -p cbcl-parser --test witness --locked -- --include-ignored
 cargo test -p cbcl-parser --example proof_carrying_act --locked -- --include-ignored
 ```

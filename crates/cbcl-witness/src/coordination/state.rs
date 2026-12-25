@@ -1,14 +1,14 @@
 //! State observations do not introduce admission rules. For example a
 //! threshold on a vote count is a read, not a quorum on each vote.
 use super::{BTreeMap, Dialect, Operation, String, Vec};
-use crate::{
+use alloc::format;
+use cbcl_core::{
     certification::Certification,
     escrow::{CounterRule, Ownership},
     protocol::repeat_base_name,
     serializer::serialize,
     state::{Entry, Rule},
 };
-use alloc::format;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(

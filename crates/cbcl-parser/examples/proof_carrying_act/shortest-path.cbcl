@@ -8,7 +8,7 @@
     (require :output integer))
   (predicate computation (program input output)
     (lang route-certificate-v1
-      (semantics "f122058ae4a04c164c028898b5c63f61e286de836263b60bafd9fab3e862e397a6cff" 5000000)))
+      (semantics "f1220c90b483c74fc8b821276d787651dd2c04fbf1d6b8bbf091643423ac1fe2a7a67" 5000000)))
   (witness (act publish-result)
     (verify computation
       (content :program)

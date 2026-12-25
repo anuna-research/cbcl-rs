@@ -4,10 +4,10 @@
 use cbcl_core::{
     sexpr::{Atom, SExpr},
     state::{ScalarType, Value},
-    witness::{
-        abi::{Call, Input, Request},
-        Verdict,
-    },
+};
+use cbcl_witness_wasm::{
+    abi::{Call, Input, Request},
+    Verdict,
 };
 use spindle_core::{
     literal::Literal,

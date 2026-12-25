@@ -149,7 +149,7 @@ impl Goal<'_> {
 /// Adapter view of a signed language block and one judgement. Source
 /// selectors remain private to CBCL. The adapter sees their local names.
 #[derive(Clone, Copy)]
-#[cfg_attr(not(feature = "witness-runtime"), allow(dead_code))]
+#[cfg_attr(not(feature = "wasm"), allow(dead_code))]
 pub(super) struct Language<'a> {
     pub needs_evidence: bool,
     pub semantics: &'a str,

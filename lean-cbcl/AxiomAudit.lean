@@ -11,6 +11,7 @@ import LeanCbcl.WitnessScope
 import LeanCbcl.WitnessReport
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessAdmission
+import LeanCbcl.WitnessBoundary
 import LeanCbcl.StateAuthoredConditionConvergence
 import LeanCbcl.StateAuthoredConditionPlain
 import LeanCbcl.StateAuthoredConditionTests
@@ -3793,3 +3794,16 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Coordination.settled
 #print axioms CBCL.Coordination.split_iff
 #print axioms CBCL.Coordination.no_greatest_split
+
+-- Opaque witness admission and reference interpreter refinement.
+#print axioms CBCL.WitnessGate.plain
+#print axioms CBCL.WitnessGate.malformed
+#print axioms CBCL.WitnessGate.guarded_iff
+#print axioms CBCL.WitnessGate.unavailable
+#print axioms CBCL.WitnessGate.replay
+#print axioms CBCL.WitnessGate.stable
+#print axioms CBCL.WitnessBoundary.equivalent
+#print axioms CBCL.WitnessBoundary.accepted_iff
+#print axioms CBCL.WitnessBoundary.reference_stable
+#print axioms CBCL.WitnessBoundary.interchangeable_iff
+#print axioms CBCL.WitnessBoundary.delivery_replay

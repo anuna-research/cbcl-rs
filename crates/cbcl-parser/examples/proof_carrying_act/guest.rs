@@ -1,11 +1,9 @@
 //! A shortest-path certificate for a directed graph with nonnegative costs.
 //! Each reader checks only the submitted edges, route and vertex labels.
-use cbcl_core::{
-    sexpr::{Atom, SExpr},
-    witness::{abi::Request, Verdict},
-};
+use cbcl_core::sexpr::{Atom, SExpr};
+use cbcl_witness_wasm::{abi::Request, Verdict};
 
-cbcl_core::witness_adapter!(run, report);
+cbcl_witness_wasm::witness_adapter!(run, report);
 pub fn run(request: Request) -> Verdict {
     let SExpr::List(parameters) = &request.goal else {
         return Verdict::Invalid;
@@ -40,7 +38,7 @@ fn index(x: &SExpr) -> Option<usize> {
     (i < 256).then_some(i)
 }
 
-fn valid_route(c: &cbcl_core::witness::abi::Call) -> Option<()> {
+fn valid_route(c: &cbcl_witness_wasm::abi::Call) -> Option<()> {
     let program = c.bindings.get("program")?;
     let SExpr::List(graph) = c.bindings.get("input")? else {
         return None;

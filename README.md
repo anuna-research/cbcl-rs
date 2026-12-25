@@ -202,6 +202,12 @@ Field-openings preserve the need for causal evidence: a bare hash cannot establi
 ## Witnesses
 
 A dialect can require evidence for a sealed cast or for individual acts.
+The [core witness interface](docs/reference/witnesses.md#choosing-a-verifier)
+binds evidence to the signed proposal and requires a valid verdict for admission.
+Plain protocols skip the interpreter. A guarded protocol with no verifier
+stays pending. Use `cbcl_witness::AdmissionMonitor` for the reference rules and
+enable `cbcl-witness/wasm` for metered language adapters.
+
 The [witness language](docs/reference/witnesses.md) supports three-valued
 verification, explicit sets and sets folded from an accepted source thread.
 Use `(content :input)` to bind a predicate to a signed application parameter.
@@ -216,7 +222,7 @@ Several theories can choose the same interpreter and keep their facts private.
 Both predicates and theories use `(lang …)` to select a pinned Wasm module.
 Each language declaration signs a [Wasm semantics pin and fuel allowance](docs/reference/witnesses.md#pinning-execution).
 CBCL meters validation and verification in separate fresh instances.
-Use [`witness::explain`](docs/reference/witnesses.md#explaining-a-witness) for a local diagnosis.
+Use [`cbcl_witness::explain`](docs/reference/witnesses.md#explaining-a-witness) for a local diagnosis.
 `report.missing()` lists outstanding dependencies for replay.
 Run `cargo run --locked -p cbcl-spindle --example mint` to compare an accredited
 signer with one whose permission is suspended.
@@ -399,6 +405,8 @@ Generate local Rust documentation with `cargo doc --workspace --no-deps`. Start 
 | Parse and validate | `cbcl_parser::run_pipeline` |
 | Store messages and traverse causality | `cbcl_core::store::{MessageStore, ThreadedMessageStore, CausalClosureBundle}` |
 | Admit messages into accepted history | `cbcl_core::admission::AdmissionMonitor` |
+| Replay witness policies and deliver dependencies | `cbcl_witness::AdmissionMonitor` |
+| Author an isolated verification guest | `cbcl_witness_wasm::abi::Request` |
 | Verify causal evidence | `cbcl_core::protocol::verify_causal` |
 | Compute state and bind intent | `cbcl_core::state::fold`, `cbcl_core::intend::intend` |
 | Project and verify roles | `cbcl_core::projection::{project, verify_causal_for_role}` |

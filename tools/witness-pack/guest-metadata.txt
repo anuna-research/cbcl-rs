@@ -6,6 +6,7 @@ bs58 0.5.1 7851159d923d0d66
 cbcl_core 0.3.1 a6314c706f59f18d
 cbcl_spindle_guest 0.3.1 e97f18e36b856d02
 cbcl_vc_guest 0.3.1 44e2b8be4019b12a
+cbcl_witness_wasm 0.3.1 64250f83dccee52b
 cfg_if 1.0.4 febadb73fba7d06e
 chrono 0.4.45 0b94c919873eb554
 cobs 0.3.0 e6f6aef1f62a1e02

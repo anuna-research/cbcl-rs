@@ -404,6 +404,7 @@ import LeanCbcl.StateExecutableCondition
 
 import LeanCbcl.BoundaryCanonicalOracle
 import LeanCbcl.WitnessAdmission
+import LeanCbcl.WitnessBoundary
 import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessLanguage
 import LeanCbcl.Threads

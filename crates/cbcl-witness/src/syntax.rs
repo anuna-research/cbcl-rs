@@ -2,7 +2,7 @@
 //! the productions and WitnessRefinement.lean for the table simulation.
 //! Run only after the caller has bounded the input tree. Name resolution,
 //! pin validation, predicate arity and scope checks stay in program.rs.
-use crate::sexpr::{Atom, SExpr};
+use cbcl_core::sexpr::{Atom, SExpr};
 
 // The table has one row per reachable sibling state. Each row contains
 // the acceptance mask, 26 atom transitions, 73 list transitions and LF.

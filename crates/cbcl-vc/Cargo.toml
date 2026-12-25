@@ -9,10 +9,11 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-cbcl-core = { workspace = true, features = ["witness-runtime"] }
+cbcl-witness = { workspace = true, features = ["wasm"] }
 
 [dev-dependencies]
-cbcl-parser.workspace = true
+cbcl-core.workspace = true
+cbcl-parser = { workspace = true, features = ["witness"] }
 serde_json = "1"
 ed25519-dalek = "=2.1.1"
 base64 = "0.22"

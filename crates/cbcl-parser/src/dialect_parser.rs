@@ -187,7 +187,10 @@ pub(crate) fn parse_definition(
         causal_protocol,
         shapes,
     };
-    cbcl_core::witness::validate(&d)?;
+    #[cfg(feature = "witness")]
+    cbcl_witness::validate(&d)?;
+    #[cfg(not(feature = "witness"))]
+    cbcl_core::witness::obligations(&d)?;
     cbcl_core::contracts::install(&mut d)?;
     cbcl_core::r7::insert_replaces(&mut d);
     cbcl_core::context::resolve(&mut d);

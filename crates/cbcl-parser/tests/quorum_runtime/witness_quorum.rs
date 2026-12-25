@@ -1,15 +1,13 @@
 //! Executable correspondence with LeanCbcl.Witness.Quorum. Test profiles
 //! recognize the signed statement and typed amount, using fixture keys.
 use super::*;
-use cbcl_core::{
-    canonical::dialect_hash,
-    message::Message,
-    witness::{self, Evidence, Profiles, Verdict},
-};
+use cbcl_core::{canonical::dialect_hash, message::Message};
+use cbcl_witness::{self as witness, Profiles, Verdict};
 
 const OWNER: &str = "@treasury";
 const THREAD: &str = "coin-1";
 
+#[derive(Default)]
 struct Permit;
 impl Profiles for Permit {
     fn language(&self, name: &str, _: &str, _: witness::Phase) -> Option<&witness::LanguageModule> {
@@ -25,7 +23,7 @@ impl Profiles for Permit {
 #[derive(Default)]
 struct Host {
     auth: Auth,
-    evidence: Evidence,
+    policy: witness::Policy<Permit>,
 }
 impl Authentication for Host {
     fn authenticate_act(&self, a: &Act) -> bool {
@@ -34,8 +32,8 @@ impl Authentication for Host {
     fn verify(&self, key: &str, bytes: &[u8], signature: &[u8]) -> bool {
         self.auth.verify(key, bytes, signature)
     }
-    fn witness_inputs(&self) -> Option<(&Evidence, &dyn Profiles)> {
-        Some((&self.evidence, &Permit))
+    fn witness_verifier(&self) -> &dyn cbcl_core::witness::Verifier {
+        &self.policy
     }
 }
 impl Host {
@@ -50,7 +48,7 @@ fn coin() -> Dialect {
         .replace("(to name allocations)","(to name allocations capacity)")
         .replace(":allocations allocations))",":allocations allocations :capacity capacity))")
         .replace("(require :allocations list)","(require :allocations list) (require :capacity list)")
-        .replace("  (state", "  (predicate permit (amount) (lang permit-v1 (semantics \"f122032c00aec40d8ae1a092449ada7d2cc8a7d8802b8d7a6c2e9480b7addab7af210\" 5000000)))
+        .replace("  (state", "  (predicate permit (amount) (lang permit-v1 (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000)))
           (witness cast (= (count (role holder)) 3))
           (witness (act open) (= (content :name) \"Example Coin\"))
           (witness (act pay) (verify permit (content :amount)))
@@ -154,8 +152,7 @@ impl Network {
                     fields((verb == "pay").then_some("@bob"), amount),
                     nonce,
                     WitnessAuthor {
-                        evidence: &host.evidence,
-                        profiles: &Permit,
+                        verifier: &host.policy,
                         present: &|challenge| {
                             Ok(parse(&format!(
                                 r#"((@treasury :permit (inline ("{challenge}" {amount}))))"#
@@ -201,6 +198,7 @@ impl Network {
 
     fn deliver(&mut self) {
         self.host
+            .policy
             .evidence
             .insert(&witness::address(&self.object), self.object.clone())
             .unwrap();
