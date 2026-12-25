@@ -70,7 +70,7 @@ def check (field : Field) (queries : List Val) : Bool :=
 theorem pairCheck_iff (field : Field) (queries : List Val) : pairCheck field queries = true ↔
     ∀ left ∈ queries, ∀ right ∈ queries, left ≠ right →
       ∀ current, current ≠ field.table.table.top → reaches field left current = true → reaches field right current = false := by
-  simp only [pairCheck,List.all_eq_true,Bool.or_eq_true,Bool.not_eq_true,Bool.and_eq_false_iff,
+  simp only [pairCheck,List.all_eq_true,Bool.or_eq_true,
     beq_iff_eq,StateFiniteTable.indices,List.mem_finRange,forall_const]
   constructor
   · intro checked left hl right hr different current notTop reached

@@ -8,6 +8,13 @@ pub enum SetInput<'a> {
     Snapshot(&'a StateSnapshot),
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Provenance {
+    pub root: String,
+    pub dialect: String,
+    pub field: String,
+}
+
 /// Created only by folding a source transcript. Untrusted serialised
 /// aggregates are deliberately not accepted by the evidence store.
 #[derive(Debug, PartialEq, Eq)]
@@ -15,14 +22,30 @@ pub struct StateSnapshot {
     pin: String,
     // Only admission can attach provenance to a snapshot. A raw fold
     // over host-supplied acts cannot attest acceptance by a monitor.
-    pub(crate) source: Option<(String, String, String)>,
-    pub(super) element_type: ScalarType,
+    pub(super) source: Option<Provenance>,
+    element_type: ScalarType,
     // The CBCL atom index supplies canonical pin order and built-in membership.
     // Language adapters receive the original typed state values.
     pub(super) members: BTreeMap<Atom, Value>,
 }
 
 impl StateSnapshot {
+    /// Two deliveries of the same pin can differ only in whether the
+    /// monitor has established the provenance of this cut.
+    pub(super) fn merge(&mut self, other: Self) -> Result<(), String> {
+        if self.element_type != other.element_type || self.members != other.members {
+            return Err("conflicting state snapshot".into());
+        }
+        match (&self.source, other.source) {
+            (Some(a), Some(b)) if *a != b => Err("conflicting state snapshot".into()),
+            (None, source) => {
+                self.source = source;
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub fn pin(&self) -> &str {
         &self.pin
     }

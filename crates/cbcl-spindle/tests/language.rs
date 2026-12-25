@@ -9,6 +9,7 @@ use cbcl_witness::{self as witness, Evidence, NoProfiles, Profiles};
 use Admission::*;
 
 mod fixture;
+const SPINDLE_PIN: &str = "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692";
 const TREASURY: &str = include_str!("../examples/treasury.cbcl");
 
 fn install(src: &str) -> Dialect {
@@ -23,7 +24,7 @@ fn theory(forms: &str, goal: &str) -> Dialect {
         "(define treasury (cbcl) @council
         (extend mint (to amount) (tell to :amount amount))
         (protocol (then begin mint))
-        (theory mint-policy (lang spindle (semantics \"f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692\" 5000000) {forms}))
+        (theory mint-policy (lang spindle (semantics \"{SPINDLE_PIN}\" 5000000) {forms}))
         (witness (act mint) (verify mint-policy {goal})))"
     ))
 }
@@ -148,7 +149,7 @@ fn invalid_programs_are_rejected_even_in_unused_branches() {
     ] {
         let d = install(&format!(
             "(define treasury (cbcl) @council (extend mint (to) (tell to))
-           (protocol (then begin mint)) (set data @alice) (theory mint-policy (lang spindle (semantics \"f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692\" 5000000) {bad}))
+           (protocol (then begin mint)) (set data @alice) (theory mint-policy (lang spindle (semantics \"{SPINDLE_PIN}\" 5000000) {bad}))
            (witness (act mint) (any (= 1 1) (verify mint-policy (accredited ?sender)))))"
         ));
         assert!(
@@ -196,7 +197,7 @@ fn language_composition_and_terminal_conflict() {
         let src = TREASURY
             .replace(
                 "(witness (act mint)",
-                "(theory alternative (lang other (semantics \"f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692\" 5000000) (given ready))) (witness (act mint)",
+                &format!("(theory alternative (lang other (semantics \"{SPINDLE_PIN}\" 5000000) (given ready))) (witness (act mint)"),
             )
             .replace(
                 "(verify mint-policy (may (mint ?sender)))",
@@ -253,7 +254,7 @@ fn pinned_suspensions_must_arrive_before_a_decision() {
     let mixed = install(&format!(
         "(define treasury (cbcl) @council (extend mint (to) (tell to))
          (protocol (then begin mint)) (set malformed 7) (set frozen (snapshot \"{first}\"))
-         (theory mint-policy (lang spindle (semantics \"f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692\" 5000000) (predicate mint ((who symbol))) (from malformed mint) (from frozen suspended)))
+         (theory mint-policy (lang spindle (semantics \"{SPINDLE_PIN}\" 5000000) (predicate mint ((who symbol))) (from malformed mint) (from frozen suspended)))
          (witness (act mint) (verify mint-policy (mint ?sender))))"
     ));
     assert_eq!(eval(&mixed, &db), Pending);
@@ -349,16 +350,17 @@ fn scoped_cast_and_two_language_dispatch() {
         }
     }
     let evaluate = |second: &str| {
-        let d = install(
+        let fixture_pin = fixture::module().semantics();
+        let d = install(&format!(
             "(define cast-test (cbcl) @council
             (roles (author (* reviewer)))
             (extend submit (to) :from author :to reviewer (tell to))
             (protocol (then begin submit))
-            (theory reviewers (lang spindle (semantics \"f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692\" 5000000) (given (eligible @b)) (given (eligible @c))))
-            (theory approval (lang council (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (authority @a)))
+            (theory reviewers (lang spindle (semantics \"{SPINDLE_PIN}\" 5000000) (given (eligible @b)) (given (eligible @c))))
+            (theory approval (lang council (semantics \"{fixture_pin}\" 5000000) (authority @a)))
             (witness cast (all (verify approval (authorised ?sender))
               (every r (role reviewer) (verify reviewers (eligible ?subject))))))",
-        );
+        ));
         let root = parse_message(
             &parse(&format!(
                 "(with-roles ((author @a) (reviewer @b {second}))
@@ -457,7 +459,7 @@ fn typed_cases(mut compare: impl FnMut(&str, char)) {
                         (extend mint (to amount) (tell to :amount amount))
                         (protocol (then begin mint))
                         (set data (snapshot "{pin}"))
-                        (theory mint-policy (lang spindle (semantics "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692" 5000000) (predicate eligible ((who {sort}))) (from data eligible) {rule}))
+                        (theory mint-policy (lang spindle (semantics "{SPINDLE_PIN}" 5000000) (predicate eligible ((who {sort}))) (from data eligible) {rule}))
                         (witness (act mint) (verify mint-policy (approved ?sender))))"#
                     ));
                     for (present, db) in [(false, &Evidence::default()), (true, &supplied)] {

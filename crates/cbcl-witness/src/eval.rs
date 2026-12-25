@@ -1,5 +1,5 @@
 use super::*;
-use program::{Rule, Term};
+use program::{Connective, Rule, Term};
 
 pub(super) struct Context<'a> {
     pub content: Content<'a>,
@@ -58,6 +58,15 @@ impl<'a> Content<'a> {
 
 type Rows<'a> = BTreeMap<&'a str, BTreeMap<&'a str, &'a SExpr>>;
 
+/// A failed alternative can be outweighed by another branch of `any`.
+/// Exhausting the shared scope budget aborts the entire evaluation.
+struct Exhausted;
+
+fn exhausted(trace: &mut Trace) -> Exhausted {
+    trace.note(Invalid, || Reason::ScopeBudget);
+    Exhausted
+}
+
 struct Run<'a> {
     ctx: &'a Context<'a>,
     rows: Rows<'a>,
@@ -68,12 +77,18 @@ struct Run<'a> {
 }
 
 impl<'a> Context<'a> {
-    pub fn evaluate(
-        &'a self,
-        rule: &Rule<'_>,
-        data: &'a SExpr,
-        trace: &mut Trace,
-    ) -> Result<Verdict, Verdict> {
+    pub fn evaluate(&'a self, rule: &Rule<'_>, data: &'a SExpr, trace: &mut Trace) -> Verdict {
+        let mut run = match self.prepare(data, trace) {
+            Ok(run) => run,
+            Err(verdict) => return verdict,
+        };
+        let start = trace.mark();
+        let result = run.rule(rule, trace).unwrap_or(Invalid);
+        trace.wrap(start, || Frame::Signer(self.signer.into()));
+        result
+    }
+
+    fn prepare(&'a self, data: &'a SExpr, trace: &mut Trace) -> Result<Run<'a>, Verdict> {
         let mut occupants = Vec::new();
         for (role, key) in &self.cast.singleton {
             occupants.push((role.as_str(), key.0.as_str()));
@@ -122,27 +137,23 @@ impl<'a> Context<'a> {
                 return Err(trace.invalid("duplicate witness row"));
             }
         }
-        let mut run = Run {
+        Ok(Run {
             ctx: self,
             rows,
             occupants,
             vars: vec![self.signer],
-            remaining: 65536,
+            remaining: 65_536,
             fuel: MAX_PASS_FUEL,
-        };
-        let start = trace.mark();
-        let result = run.rule(rule, trace);
-        trace.wrap(start, || Frame::Signer(self.signer.into()));
-        result
+        })
     }
 }
 
 impl Run<'_> {
-    fn spend(&mut self, n: usize, trace: &mut Trace) -> Result<(), Verdict> {
+    fn spend(&mut self, n: usize, trace: &mut Trace) -> Result<(), Exhausted> {
         self.remaining = self
             .remaining
             .checked_sub(n)
-            .ok_or_else(|| trace.note(Invalid, || Reason::ScopeBudget))?;
+            .ok_or_else(|| exhausted(trace))?;
         Ok(())
     }
 
@@ -172,10 +183,10 @@ impl Run<'_> {
         }
     }
 
-    fn rule(&mut self, rule: &Rule<'_>, trace: &mut Trace) -> Result<Verdict, Verdict> {
+    fn rule(&mut self, rule: &Rule<'_>, trace: &mut Trace) -> Result<Verdict, Exhausted> {
         let start = trace.mark();
         let result = self.evaluate(rule, trace);
-        trace.keep(start, result.unwrap_or_else(|v| v));
+        trace.keep(start, result.as_ref().copied().unwrap_or(Invalid));
         if let Rule::Verify(goal, _) = rule {
             trace.wrap(start, || {
                 goal.frame(&goal.language(self.ctx.program), Phase::Verify)
@@ -184,23 +195,25 @@ impl Run<'_> {
         result
     }
 
-    fn evaluate(&mut self, rule: &Rule<'_>, trace: &mut Trace) -> Result<Verdict, Verdict> {
+    fn evaluate(&mut self, rule: &Rule<'_>, trace: &mut Trace) -> Result<Verdict, Exhausted> {
         self.spend(1, trace)?;
         Ok(match rule {
-            Rule::Combine(all, children) => {
-                let mut result = if *all { Valid } else { Invalid };
+            Rule::Combine(op, children) => {
+                let mut result = match op {
+                    Connective::All => Valid,
+                    Connective::Any => Invalid,
+                };
                 for (index, child) in children.iter().enumerate() {
                     let start = trace.mark();
                     let child = self.rule(child, trace);
-                    trace.wrap(start, || {
-                        if *all {
-                            Frame::All(index)
-                        } else {
-                            Frame::Any(index)
-                        }
+                    trace.wrap(start, || match op {
+                        Connective::All => Frame::All(index),
+                        Connective::Any => Frame::Any(index),
                     });
-                    let v = child?;
-                    result = if *all { result.min(v) } else { result.max(v) };
+                    result = match op {
+                        Connective::All => result.min(child?),
+                        Connective::Any => result.max(child?),
+                    };
                 }
                 result
             }
@@ -263,7 +276,7 @@ impl Run<'_> {
                 self.fuel = self
                     .fuel
                     .checked_sub(language.fuel)
-                    .ok_or_else(|| trace.note(Invalid, || Reason::ScopeBudget))?;
+                    .ok_or_else(|| exhausted(trace))?;
                 self.spend(256 + slots.len() + language.input_names().len(), trace)?;
                 let Some(bindings) = slots
                     .iter()

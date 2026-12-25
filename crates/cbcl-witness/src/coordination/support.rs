@@ -1,6 +1,6 @@
 //! Minimal positive supports. An atom means an independently checkable input
 //! or a local guard. No truth values are guessed for unavailable objects.
-use super::{BTreeMap, BTreeSet, Input, Vec};
+use super::{BTreeMap, BTreeSet, Connective, Input, Vec};
 use alloc::vec;
 
 type Row = BTreeSet<usize>;
@@ -32,8 +32,13 @@ impl Supports {
         Ok(())
     }
 
-    pub(super) fn merge(mut self, rhs: Self, all: bool, work: &mut usize) -> Result<Self, Limit> {
-        if all {
+    pub(super) fn merge(
+        mut self,
+        rhs: Self,
+        op: Connective,
+        work: &mut usize,
+    ) -> Result<Self, Limit> {
+        if op == Connective::All {
             let mut result = Self::constant(false);
             for left in &self.0 {
                 for right in &rhs.0 {

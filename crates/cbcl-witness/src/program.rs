@@ -46,9 +46,16 @@ pub(super) enum Term<'a> {
     Count(Option<&'a str>),
 }
 
+/// Shared by admission and the static coordination analysis.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Connective {
+    All,
+    Any,
+}
+
 #[derive(PartialEq, Eq)]
 pub(super) enum Rule<'a> {
-    Combine(bool, Vec<Self>),
+    Combine(Connective, Vec<Self>),
     Every(Option<&'a str>, Box<Self>),
     Distinct(Option<&'a str>, Term<'a>),
     Equal(Term<'a>, Term<'a>),
@@ -60,17 +67,26 @@ pub(super) enum Rule<'a> {
 // bounding them. The text parser has its own, independent size limits.
 impl<'a> Program<'a> {
     pub fn parse(d: &'a Dialect) -> Result<Self> {
+        Self::compile(d, &witness::obligations(d)?)
+    }
+
+    /// Admission has already validated the scope names and bounded the
+    /// declarations. Standalone installation performs that check in parse.
+    pub(super) fn compile(
+        d: &'a Dialect,
+        scopes: &BTreeMap<Option<&'a str>, &'a SExpr>,
+    ) -> Result<Self> {
         let mut program = Self::default();
-        let scopes = cbcl_core::witness::obligations(d)?;
         let mut verifiers = BTreeMap::new();
         for declaration in &d.witnesses {
-            if matches!(form(declaration), Ok(("lang", _))) {
+            let declaration_form = form(declaration);
+            if matches!(declaration_form, Ok(("lang", _))) {
                 return Err("name the language block with (theory name (lang ...)) and use (verify name goal)".into());
             }
             if !syntax::declaration(declaration) {
                 return Err("invalid witness declaration syntax".into());
             }
-            match form(declaration)? {
+            match declaration_form? {
                 ("set", [name, values @ ..]) => {
                     let name = sym(name)?;
                     let set = if let [SExpr::List(xs)] = values {
@@ -120,7 +136,7 @@ impl<'a> Program<'a> {
             let block = Block::parse(params, body, d, &program.sets)?;
             program.verifiers.insert(name, block);
         }
-        for (scope, expr) in scopes {
+        for (&scope, &expr) in scopes {
             let target = if scope.is_some() {
                 Scope::Act
             } else {
@@ -141,7 +157,11 @@ impl<'a> Program<'a> {
     ) -> Result<Rule<'a>> {
         match form(x)? {
             (op @ ("all" | "any"), xs) if xs.len() >= 2 => Ok(Rule::Combine(
-                op == "all",
+                if op == "all" {
+                    Connective::All
+                } else {
+                    Connective::Any
+                },
                 xs.iter()
                     .map(|x| self.rule(d, x, scope, bindings))
                     .collect::<Result<_>>()?,

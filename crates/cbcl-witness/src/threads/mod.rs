@@ -1,5 +1,5 @@
 //! Independent replay of the transitive closure of sealed thread roots.
-use crate::{self as witness, Evidence, Profiles, Verdict};
+use crate::{Dependency, Evidence, Frame, Profiles, StateSnapshot, Trace, Verdict};
 use alloc::{collections::BTreeMap, string::String, vec, vec::Vec};
 use cbcl_core::{
     dialect::Dialect,
@@ -13,20 +13,6 @@ mod graph;
 use graph::Node;
 const MAX_ROOTS: usize = 256;
 
-impl Evidence {
-    pub fn insert_thread(&mut self, root: ThreadRoot) -> Result<(), String> {
-        let pin = root.address();
-        if let Some(old) = self.roots.get(&pin) {
-            if old != &root {
-                return Err("conflicting sealed root".into());
-            }
-        } else {
-            self.roots.insert(pin, root);
-        }
-        Ok(())
-    }
-}
-
 /// Compile only the reachable closure. Intern addresses before expansion so a
 /// diamond has one node per root and cycles never recurse through the host.
 pub(crate) fn verify(
@@ -36,9 +22,8 @@ pub(crate) fn verify(
     root: &ContentHash,
     objects: &Evidence,
     profiles: &dyn Profiles,
-    trace: &mut witness::Trace,
+    trace: &mut Trace,
 ) -> Verdict {
-    use witness::{Dependency, Frame};
     if !complete(d, cast) {
         return trace.invalid("incomplete thread bindings");
     }
@@ -62,9 +47,9 @@ pub(crate) fn verify(
                 child.cast(),
                 &address,
             ) {
-                Ok(Some(request)) => witness::verify_local(&request, objects, profiles, trace),
+                Ok(Some(request)) => crate::verify_local(&request, objects, profiles, trace),
                 Ok(None) => Verdict::Valid,
-                Err(e) => witness::envelope_error(e, child.message(), trace),
+                Err(e) => crate::envelope_error(e, child.message(), trace),
             };
             trace.wrap(mark, || Frame::Thread(pin.into()));
             (child.dialect(), child.cast(), local)
@@ -141,18 +126,42 @@ impl<'a> BoundThreads<'a> {
         name: &str,
         field: &str,
         pin: &str,
-    ) -> Result<&'a witness::StateSnapshot, Verdict> {
+    ) -> Result<&'a StateSnapshot, Verdict> {
+        self.resolve_snapshot(name, field, pin, &mut Trace::default())
+    }
+
+    pub(super) fn resolve_snapshot(
+        &self,
+        name: &str,
+        field: &str,
+        pin: &str,
+        trace: &mut Trace,
+    ) -> Result<&'a StateSnapshot, Verdict> {
+        let invalid = "invalid cut or mismatched source thread, field or dialect";
         if cbcl_core::multihash::decode(pin).is_none() {
-            return Err(Invalid);
+            return Err(trace.invalid(invalid));
         }
-        let root = self.root(name)?;
-        let snapshot = self.objects.snapshots.get(pin).ok_or(Unknown)?;
-        let (address, hash, source_field) = snapshot.source.as_ref().ok_or(Unknown)?;
-        if address != self.address(name)?
-            || Some(hash) != root.dialect().hash.as_ref()
-            || source_field != field
+        let address = self.address(name).map_err(|_| trace.invalid(invalid))?;
+        // Report both missing objects in one pass. A raw projection cannot
+        // substitute for a snapshot with monitor-established provenance.
+        let root = self
+            .objects
+            .roots
+            .get(address)
+            .ok_or_else(|| trace.missing(|| Dependency::Thread(address.into())));
+        let cut = self
+            .objects
+            .snapshots
+            .get(pin)
+            .and_then(|s| s.source.as_ref().map(|source| (s, source)))
+            .ok_or_else(|| trace.missing(|| Dependency::Snapshot(pin.into())));
+        let root = root?;
+        let (snapshot, source) = cut?;
+        if source.root != address
+            || Some(&source.dialect) != root.dialect().hash.as_ref()
+            || source.field != field
         {
-            return Err(Invalid);
+            return Err(trace.invalid(invalid));
         }
         Ok(snapshot)
     }

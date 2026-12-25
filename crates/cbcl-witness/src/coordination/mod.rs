@@ -4,7 +4,7 @@
 //! See LeanCbcl.Coordination for the exact independent-input model.
 use super::{
     language::{Cut, Source},
-    program::{Program, Rule, Set, Term},
+    program::{Connective, Program, Rule, Set, Term},
 };
 use alloc::{
     collections::{BTreeMap, BTreeSet},
@@ -185,11 +185,11 @@ impl<'a> Compiler<'a> {
 
     fn rule(&mut self, rule: &'a Rule<'a>) -> Result<Supports, Limit> {
         match rule {
-            Rule::Combine(all, children) => {
-                let mut result = Supports::constant(*all);
+            Rule::Combine(op, children) => {
+                let mut result = Supports::constant(*op == Connective::All);
                 for child in children {
                     let next = self.rule(child)?;
-                    result = result.merge(next, *all, &mut self.work)?;
+                    result = result.merge(next, *op, &mut self.work)?;
                 }
                 Ok(result)
             }
@@ -213,7 +213,8 @@ impl<'a> Compiler<'a> {
                 },
                 Set::Snapshot(pin) => {
                     let input = self.input(Input::Snapshot { pin: (*pin).into() });
-                    self.check(rule, None).merge(input, true, &mut self.work)
+                    self.check(rule, None)
+                        .merge(input, Connective::All, &mut self.work)
                 }
             },
             Rule::Verify(goal, _) => {
@@ -231,7 +232,7 @@ impl<'a> Compiler<'a> {
                         verifier: goal.name.into(),
                         subject: self.bindings.last().cloned().unwrap_or(Subject::Sender),
                     });
-                    result = result.merge(proof, true, &mut self.work)?;
+                    result = result.merge(proof, Connective::All, &mut self.work)?;
                 }
                 for source in lang.sources.values() {
                     let input = match source {
@@ -248,7 +249,7 @@ impl<'a> Compiler<'a> {
                             },
                         },
                     };
-                    result = result.merge(self.input(input), true, &mut self.work)?;
+                    result = result.merge(self.input(input), Connective::All, &mut self.work)?;
                 }
                 Ok(result)
             }
@@ -267,7 +268,7 @@ impl<'a> Compiler<'a> {
                         alias: t.name.clone(),
                         dialect: t.dialect.as_str().into(),
                     });
-                    gate = gate.merge(root, true, &mut self.work)?;
+                    gate = gate.merge(root, Connective::All, &mut self.work)?;
                 }
             }
             Ok(gate)

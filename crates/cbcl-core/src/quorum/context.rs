@@ -222,7 +222,7 @@ impl Context {
         auth: &A,
     ) -> Result<Verdict> {
         let d = &self.dialect;
-        if d.witnesses.is_empty() && d.threads.is_empty() {
+        if !witness::required(d) {
             // Preserve plain operations and reject undeclared cast attachments
             // exactly as the standalone verifier does.
             return Ok(witness::verify(

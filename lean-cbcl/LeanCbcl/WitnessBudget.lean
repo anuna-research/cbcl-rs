@@ -175,7 +175,7 @@ theorem checked_iff (h : Header) (installed : Option String) (step : Machine α)
       ∃ vs, xs.mapM From.value = some vs ∧
         ∃ n ≤ h.fuel, Finishes step (start vs) n valid := by
   rw [meet_valid,validate_iff,dispatch_iff]
-  by_cases pin : installed = some h.pin <;> simp [pin,and_assoc]
+  by_cases pin : installed = some h.pin <;> simp [pin]
 
 theorem replay {s t : From.Cuts γ} (grows : From.Grows s t)
     (bs : List (String × From.Selector γ)) (h : Header) (step : Machine α)

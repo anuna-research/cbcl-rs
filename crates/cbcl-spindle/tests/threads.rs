@@ -171,6 +171,58 @@ fn spindle_requires_the_bound_source_field_and_admission_provenance() {
     t.provide_snapshot(&pin, cut).unwrap();
     assert_eq!(t.drain_ready().len(), 1);
     assert_eq!(t.state(&id), Some(&Accepted));
+
+    // A late raw duplicate must not erase the established source.
+    let raw = witness::state_snapshot(&d, "season", &acts, "issuers").unwrap();
+    t.provide_snapshot(&pin, raw).unwrap();
+    assert_eq!(
+        t.explain_witness(&id).unwrap().verdict,
+        witness::Verdict::Valid
+    );
+}
+
+#[test]
+fn missing_source_and_snapshot_are_reported_together_in_either_delivery_order() {
+    use witness::{threads::BoundThreads, Dependency, Evidence, Verdict};
+
+    let d = install(SOURCE);
+    let r = registry(&d, "season");
+    let t = treasury(&d, &r, CONSUMER);
+    let pin = r.thread_snapshot("issuers").unwrap().pin().to_owned();
+    let act = mint(t.root(), &pin);
+    let spindle = Spindle::new();
+    let root = Dependency::Thread(r.root().0.clone());
+    let cut = Dependency::Snapshot(pin.clone());
+    let check = |evidence: &Evidence, missing: &[Dependency]| {
+        let report = witness::explain(t.dialect(), &act, t.cast(), t.root(), evidence, &spindle);
+        assert_eq!(report.missing().cloned().collect::<Vec<_>>(), missing);
+        let verdict = witness::verify(t.dialect(), &act, t.cast(), t.root(), evidence, &spindle);
+        assert_eq!(report.verdict, verdict);
+        let lookup = BoundThreads::new(t.cast(), evidence).snapshot("registry", "issuers", &pin);
+        if missing.is_empty() {
+            assert_eq!(verdict, Verdict::Valid);
+            assert_eq!(lookup.unwrap().pin(), pin);
+        } else {
+            assert_eq!(verdict, Verdict::Unknown);
+            assert_eq!(lookup.unwrap_err(), Verdict::Unknown);
+        }
+    };
+    let mut by_root = Evidence::default();
+    check(&by_root, &[cut.clone(), root.clone()]);
+    by_root.insert_thread(r.thread_root().unwrap()).unwrap();
+    check(&by_root, &[cut]);
+    by_root
+        .insert_snapshot(&pin, r.thread_snapshot("issuers").unwrap())
+        .unwrap();
+    check(&by_root, &[]);
+
+    let mut by_cut = Evidence::default();
+    by_cut
+        .insert_snapshot(&pin, r.thread_snapshot("issuers").unwrap())
+        .unwrap();
+    check(&by_cut, &[root]);
+    by_cut.insert_thread(r.thread_root().unwrap()).unwrap();
+    check(&by_cut, &[]);
 }
 
 #[test]
@@ -257,6 +309,7 @@ fn binding_cases(mut compare: impl FnMut(&str, char, usize)) {
     let pin = r.thread_snapshot("issuers").unwrap().pin().to_string();
     let absent = cbcl_core::multihash::encode(&[0; 32]);
     let fixed = format!("(thread registry issuers (at \"{pin}\"))");
+    let fixture_pin = fixture::module().semantics();
     let sources = [
         "people",
         "empty",
@@ -283,7 +336,7 @@ fn binding_cases(mut compare: impl FnMut(&str, char, usize)) {
                         let obligation = goal.replace("GOAL", "(verify eligible (allows ?sender))");
                         let policy = format!(
                             r#"{header}
-                            (theory eligible (lang difference (semantics "f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a" 5000000) {} (exclude right) {}))
+                            (theory eligible (lang difference (semantics "{fixture_pin}" 5000000) {} (exclude right) {}))
                             (set people @alice) (set empty)
                             (set historical (snapshot "{pin}"))
                             (set unavailable (snapshot "{absent}"))

@@ -267,33 +267,9 @@ impl<'s> Source<'s> {
                         pin.as_str()
                     }
                 };
-                let bound = BoundThreads::new(ctx.cast, ctx.objects);
-                bound
-                    .snapshot(alias, field, pin)
+                BoundThreads::new(ctx.cast, ctx.objects)
+                    .resolve_snapshot(alias, field, pin, trace)
                     .map(SetInput::Snapshot)
-                    .map_err(|v| {
-                        if v == Unknown {
-                            if let Ok(root) = bound.address(alias) {
-                                if bound.root(alias).is_err() {
-                                    trace.missing(|| Dependency::Thread(root.into()));
-                                }
-                            }
-                            if ctx
-                                .objects
-                                .snapshots
-                                .get(pin)
-                                .and_then(|s| s.source.as_ref())
-                                .is_none()
-                            {
-                                trace.missing(|| Dependency::Snapshot(pin.into()));
-                            }
-                        } else {
-                            trace.invalid(
-                                "invalid cut or mismatched source thread, field or dialect",
-                            );
-                        }
-                        v
-                    })
             }
         }
     }

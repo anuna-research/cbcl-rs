@@ -1,11 +1,14 @@
 //! Policy-aware convenience wrapper. Only the core monitor can admit a
 //! candidate or export a sealed authenticated nomination.
 use super::*;
-use cbcl_core::admission::AdmissionEvent;
 use cbcl_core::{
-    admission::{AdmissionError, AdmissionGate, AdmissionMonitor as Core, AdmissionState, Supply},
+    admission::{
+        AdmissionError, AdmissionEvent, AdmissionGate, AdmissionMonitor as Core, AdmissionState,
+        Supply,
+    },
     role::Endpoint,
     state::Act,
+    threads::ThreadRoot,
 };
 use core::ops::Deref;
 
@@ -114,11 +117,11 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
             acts.push(act);
         }
         let mut projection = state_snapshot(self.dialect(), &self.thread().0, &acts, field)?;
-        projection.source = Some((
-            self.root().0.clone(),
-            dialect_hash(self.dialect()),
-            field.into(),
-        ));
+        projection.source = Some(snapshot::Provenance {
+            root: self.root().0.clone(),
+            dialect: dialect_hash(self.dialect()),
+            field: field.into(),
+        });
         Ok(projection)
     }
 }

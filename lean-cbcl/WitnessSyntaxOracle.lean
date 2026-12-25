@@ -24,14 +24,15 @@ def main : IO Unit := do
       "(any (= 1 1) (broken))", "(every p cast)", "(every p cast (= p p))",
       "(distinct p (role reviewer) (key p))", "(distinct p (role) 1)", "(verify)"] do
     declaration s!"(witness cast {body})"
+  let semantics := "(semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000)"
   for s in ["(set s)", "(set s 1 #t \"name\")", "(set s (not-a-snapshot))",
-      "(set s 1 (snapshot \"pin\"))", "(predicate z () (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000)))",
-      "(predicate z (arg) (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (arg :value (1 2))))", "(predicate z (1) (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000)))",
+      "(set s 1 (snapshot \"pin\"))", s!"(predicate z () (lang fixture {semantics}))",
+      s!"(predicate z (arg) (lang fixture {semantics} (arg :value (1 2))))", s!"(predicate z (1) (lang fixture {semantics}))",
       "(predicate z (arg) ())", "(witness (act review) (= 1 1)",
       "(witness cast (= 1 1)) (witness cast (= 1 1))"] do
     declaration s
-  for src in ["(theory mint-policy (lang spindle (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (given x)))",
-      "(theory mint-policy (lang spindle (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (given x) (normally p x y)))",
+  for src in [s!"(theory mint-policy (lang spindle {semantics} (given x)))",
+      s!"(theory mint-policy (lang spindle {semantics} (given x) (normally p x y)))",
       "(lang spindle (given x))", "(theory policy (lang 1 (given x)))",
       "(theory policy (lang spindle 1))", "(theory policy (lang spindle ()))",
       "(witness cast (verify mint-policy (accredited ?subject)))",

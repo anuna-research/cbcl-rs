@@ -19,30 +19,36 @@ use cbcl_core::{
     role::Cast,
     sexpr::{Atom, SExpr},
     store::ContentHash,
-    threads::ThreadRoot,
     witness::{self, bounded, EnvelopeError, Request, Verifier},
 };
 use Verdict::*;
 
 mod admission;
-pub use admission::AdmissionMonitor;
+pub mod coordination;
+mod eval;
+mod evidence;
+mod language;
+mod program;
+mod report;
+#[cfg(feature = "wasm")]
+mod runtime;
+mod snapshot;
+mod syntax;
 pub mod threads;
+
+pub use admission::AdmissionMonitor;
+pub use evidence::Evidence;
+pub use report::{Dependency, Diagnostic, Frame, Reason, VerificationReport};
+pub use snapshot::{state_snapshot, SetInput, StateSnapshot};
+
+use language::Language;
+use program::{list, sym, Program, Set};
+use report::Trace;
+
 // A field can appear in many arguments of a nested expression. Bound
 // scalar copies independently from the size allowed for opaque evidence.
 const MAX_SCALAR_BYTES: usize = 4096;
 
-pub mod coordination;
-mod eval;
-mod language;
-mod program;
-mod report;
-pub(crate) use report::Trace;
-pub use report::{Dependency, Diagnostic, Frame, Reason, VerificationReport};
-mod snapshot;
-mod syntax;
-use language::Language;
-#[cfg(feature = "wasm")]
-mod runtime;
 #[cfg(feature = "wasm")]
 pub use cbcl_witness_wasm::LanguageModule;
 /// Without an interpreter this host cannot register language modules.
@@ -57,8 +63,6 @@ pub enum Phase {
     Validate,
     Verify,
 }
-use program::{list, sym, Program, Set};
-pub use snapshot::{state_snapshot, SetInput, StateSnapshot};
 
 /// Validate every supported language, including branches under `any`.
 /// Languages without an installed verifier remain structurally admissible
@@ -80,67 +84,6 @@ fn symbol(s: &str) -> SExpr {
 }
 fn string(s: &str) -> SExpr {
     SExpr::Atom(Atom::Str(s.into()))
-}
-
-/// Append-only, content-checked dependencies for deterministic replay.
-#[derive(Default)]
-pub struct Evidence {
-    pub(crate) roots: BTreeMap<String, ThreadRoot>,
-    objects: BTreeMap<String, SExpr>,
-    pub(crate) snapshots: BTreeMap<String, StateSnapshot>,
-}
-
-impl Evidence {
-    pub fn insert(&mut self, pin: &str, object: SExpr) -> Result<(), String> {
-        if !bounded(core::slice::from_ref(&object), 16384, 1 << 20) || address(&object) != pin {
-            return Err("wrong or oversized witness object".into());
-        }
-        self.objects.entry(pin.into()).or_insert(object);
-        Ok(())
-    }
-
-    /// A byte object cannot stand in for a replayed state set.
-    pub fn insert_snapshot(&mut self, pin: &str, snapshot: StateSnapshot) -> Result<(), String> {
-        if pin != snapshot.pin() {
-            return Err("wrong state snapshot".into());
-        }
-        // A monitor can add provenance to the same immutable projection.
-        // A raw snapshot can never erase this proof or replace the members.
-        let stored = self.snapshots.entry(pin.into());
-        match stored {
-            alloc::collections::btree_map::Entry::Vacant(v) => {
-                v.insert(snapshot);
-            }
-            alloc::collections::btree_map::Entry::Occupied(mut o) => {
-                if o.get().element_type != snapshot.element_type
-                    || o.get().members != snapshot.members
-                    || (o.get().source.is_some()
-                        && snapshot.source.is_some()
-                        && o.get().source != snapshot.source)
-                {
-                    return Err("conflicting state snapshot".into());
-                }
-                if o.get().source.is_none() {
-                    o.get_mut().source = snapshot.source;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn resolve<'a>(&'a self, x: &'a SExpr, trace: &mut Trace) -> Result<&'a SExpr, Verdict> {
-        match list(x).map_err(|_| trace.invalid("malformed evidence object"))? {
-            [op, data] if op.is_symbol("inline") => Ok(data),
-            [op, SExpr::Atom(Atom::Str(pin))]
-                if op.is_symbol("ref") && multihash::decode(pin).is_some() =>
-            {
-                self.objects
-                    .get(pin)
-                    .ok_or_else(|| trace.missing(|| Dependency::Evidence(pin.clone())))
-            }
-            _ => Err(trace.invalid("expected inline evidence or a canonical reference")),
-        }
-    }
 }
 
 /// Lookup only. Both predicates and theories run through the pinned,
@@ -313,7 +256,7 @@ fn verify_local(
     trace: &mut Trace,
 ) -> Verdict {
     let d = request.dialect;
-    let Ok(program) = Program::parse(d) else {
+    let Ok(program) = Program::compile(d, request.obligations()) else {
         return trace.invalid("invalid dialect witness declaration");
     };
     // An unavailable validator cannot certify the dialect, even if the
@@ -363,7 +306,7 @@ fn verify_local(
             signer: request.signer,
             challenge: &challenge,
         };
-        result = result.min(ctx.evaluate(rule, data, trace).unwrap_or_else(|v| v));
+        result = result.min(ctx.evaluate(rule, data, trace));
         trace.wrap(start, frame);
     }
     result

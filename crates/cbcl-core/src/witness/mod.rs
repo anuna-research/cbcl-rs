@@ -51,8 +51,12 @@ pub fn bounded(xs: &[SExpr], mut nodes: usize, mut bytes: usize) -> bool {
         for x in xs {
             match x {
                 SExpr::List(children) => stack.push((children, depth + 1)),
-                _ if x.byte_size() > bytes => return false,
-                _ => bytes -= x.byte_size(),
+                SExpr::Atom(_) => {
+                    let Some(left) = bytes.checked_sub(x.byte_size()) else {
+                        return false;
+                    };
+                    bytes = left;
+                }
             }
         }
     }
@@ -60,7 +64,7 @@ pub fn bounded(xs: &[SExpr], mut nodes: usize, mut bytes: usize) -> bool {
 }
 
 pub fn bounded_attachment(data: &SExpr) -> bool {
-    bounded(core::slice::from_ref(data), 16384, 1 << 20)
+    bounded(core::slice::from_ref(data), 16_384, 1 << 20)
 }
 
 /// Read just the scoped obligations. Additional declarations and the
@@ -71,7 +75,7 @@ pub fn obligations(d: &Dialect) -> Result<BTreeMap<Option<&str>, &SExpr>, String
     if !bounded(&d.witnesses, 2048, 131072) {
         return Err("resource-limit: witness declaration size".into());
     }
-    if (!d.witnesses.is_empty() || !d.threads.is_empty())
+    if required(d)
         && d.shapes.iter().any(|shape| {
             shape.rules.iter().any(|rule| {
                 matches!(rule,
@@ -131,7 +135,7 @@ pub fn requires_admission(d: &Dialect, msg: &Message) -> bool {
     if crate::threads::hidden(msg) {
         return true;
     }
-    if d.witnesses.is_empty() && d.threads.is_empty() {
+    if !required(d) {
         return false;
     }
     let mut cursor = msg;
@@ -203,6 +207,7 @@ pub struct Request<'a> {
     pub simple: Message,
     pub cast_evidence: Option<&'a SExpr>,
     pub act_evidence: Option<&'a SExpr>,
+    obligations: BTreeMap<Option<&'a str>, &'a SExpr>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -212,6 +217,12 @@ pub enum EnvelopeError {
 }
 
 impl<'a> Request<'a> {
+    /// All checked scope declarations in the dialect, including those for
+    /// other verbs. The cast uses `None` and acts use `Some(verb)`.
+    pub fn obligations(&self) -> &BTreeMap<Option<&'a str>, &'a SExpr> {
+        &self.obligations
+    }
+
     pub fn statement(&self, scope: Scope) -> Result<String, Verdict> {
         statement::challenge(
             self.dialect,
@@ -255,10 +266,11 @@ impl<'a> Request<'a> {
         if !d.roles.is_empty() && cast.dialect_pin.as_deref() != Some(dialect_hash(d).as_str()) {
             return Err(Malformed("cast dialect pin does not match"));
         }
-        if wrapper.is_some() && crate::threads::parse_root(d, msg).as_ref() != Ok(cast) {
+        if crate::threads::is_root(msg) && crate::threads::parse_root(d, msg).as_ref() != Ok(cast) {
             return Err(Malformed("sealed cast does not match"));
         }
-        let signer = signer(d, msg).ok_or(Malformed("missing signer"))?;
+        // parse_root has already checked the outer thread bindings.
+        let signer = signer(d, inner).ok_or(Malformed("missing signer"))?;
         let (simple, act) = statement::split_act(msg)
             .map_err(|_| Malformed("malformed act or duplicate attachment"))?;
         let verb = simple
@@ -290,6 +302,7 @@ impl<'a> Request<'a> {
             simple,
             cast_evidence: outer,
             act_evidence: act,
+            obligations: rules,
         }))
     }
 }

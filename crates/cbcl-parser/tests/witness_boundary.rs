@@ -108,6 +108,36 @@ fn envelope_errors_precede_even_a_permissive_interpreter() {
 }
 
 #[test]
+fn prepared_request_distinguishes_witness_keys_from_keyword_values() {
+    let rules = format!("(witness cast (= 1 1)) {RULE}");
+    // The first :witness is the value of :label. Only the second is a key.
+    let (dialect, msg) = fixture(&rules, DATA, ":label :witness :witness ((@alice :n 1))");
+    let (_, proposal) = fixture(&rules, "", ":label :witness");
+    let cast = parse_root(&dialect, &msg).unwrap();
+    let root = ContentHash(wire_address(&msg));
+    let request = Request::prepare(&dialect, &msg, &cast, &root)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        request.obligations(),
+        &witness::obligations(&dialect).unwrap()
+    );
+    assert_eq!(request.simple, *proposal.innermost_simple().unwrap());
+    assert_eq!(request.cast_evidence, Some(&parse("()").unwrap()));
+    assert_eq!(
+        request.act_evidence,
+        Some(&parse("((@alice :n 1))").unwrap())
+    );
+    for scope in [Scope::Cast, Scope::Act] {
+        assert_eq!(
+            request.statement(scope).unwrap(),
+            witness::statement(&dialect, &proposal, &root, scope).unwrap()
+        );
+    }
+}
+
+#[test]
 fn role_free_admission_uses_the_same_boundary() {
     let d = install(&format!(
         "(define records (cbcl) @owner

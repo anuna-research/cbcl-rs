@@ -4,6 +4,10 @@ use super::*;
 use cbcl_core::{canonical::dialect_hash, message::Message};
 use cbcl_witness::{self as witness, Profiles, Verdict};
 
+#[path = "../witness_fixture/mod.rs"]
+mod witness_fixture;
+use witness_fixture::FIXTURE_PIN;
+
 const OWNER: &str = "@treasury";
 const THREAD: &str = "coin-1";
 
@@ -11,12 +15,7 @@ const THREAD: &str = "coin-1";
 struct Permit;
 impl Profiles for Permit {
     fn language(&self, name: &str, _: &str, _: witness::Phase) -> Option<&witness::LanguageModule> {
-        static MODULE: std::sync::OnceLock<witness::LanguageModule> = std::sync::OnceLock::new();
-        (name == "permit-v1").then(|| {
-            MODULE.get_or_init(|| {
-                witness::LanguageModule::new(include_bytes!("../witness_fixture.wasm")).unwrap()
-            })
-        })
+        (name == "permit-v1").then(witness_fixture::module)
     }
 }
 
@@ -48,13 +47,13 @@ fn coin() -> Dialect {
         .replace("(to name allocations)","(to name allocations capacity)")
         .replace(":allocations allocations))",":allocations allocations :capacity capacity))")
         .replace("(require :allocations list)","(require :allocations list) (require :capacity list)")
-        .replace("  (state", "  (predicate permit (amount) (lang permit-v1 (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000)))
+        .replace("  (state", &format!("  (predicate permit (amount) (lang permit-v1 (semantics \"{FIXTURE_PIN}\" 5000000)))
           (witness cast (= (count (role holder)) 3))
           (witness (act open) (= (content :name) \"Example Coin\"))
           (witness (act pay) (verify permit (content :amount)))
           (witness (act burn) (verify permit (content :amount)))
           (witness (act mint) (verify permit (content :amount)))
-          (state"))
+          (state")))
 }
 
 fn genesis(d: &Dialect, cast: &str, open: &str, host: &mut Host) -> Vec<Act> {

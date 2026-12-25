@@ -14,6 +14,9 @@ use cbcl_parser::{parse, parse_and_install_dialect, parse_dialect, parse_message
 use cbcl_witness::AdmissionMonitor;
 use cbcl_witness::{self as witness, Profiles, Verdict::*};
 
+mod witness_fixture;
+use witness_fixture::FIXTURE_PIN;
+
 const PREFIX: &str = "(define peer-review (cbcl) @author
   (roles (author (* reviewer)))
   (extend submit (doc) :from author :to reviewer (tell @reviewer doc))
@@ -89,7 +92,7 @@ fn invalid_syntax_is_rejected_before_admission() {
     for clauses in [
         "(:roles (a))",
         "(set s a a)",
-        "(predicate p (x x) (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000))) (witness cast (= 1 1))",
+        &format!("(predicate p (x x) (lang fixture (semantics \"{FIXTURE_PIN}\" 5000000))) (witness cast (= 1 1))"),
         "(witness missing (= 1 1))",
         "(witness (act missing) (= 1 1))",
         "(witness cast (every p (role missing) (= 1 1)))",
@@ -98,7 +101,7 @@ fn invalid_syntax_is_rejected_before_admission() {
         "(witness cast (distinct p cast (key q)))",
         "(witness cast (member x missing))",
         "(witness cast (= 1 1)) (witness cast (= 1 1))",
-        "(predicate p (x) (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000))) (witness cast (verify p))",
+        &format!("(predicate p (x) (lang fixture (semantics \"{FIXTURE_PIN}\" 5000000))) (witness cast (verify p))"),
         "(witness cast (every sender cast (= 1 1)))",
         "(set a (snapshot \"bad\")) (witness cast (= 1 1))",
     ] {
@@ -168,6 +171,7 @@ fn reference_resolution_and_pending_root_gate_descendants() {
 
 #[test]
 fn replay_verdict_table_with_missing_snapshot() {
+    let absent = witness::address(&parse("missing").unwrap());
     for op in ["all", "any"] {
         for (a, x) in [
             ("(= 1 1)", Valid),
@@ -180,7 +184,7 @@ fn replay_verdict_table_with_missing_snapshot() {
                 ("(member @a missing)", Unknown),
             ] {
                 let d = dialect(&format!(
-                    "(set missing (snapshot \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\")) (witness cast ({op} {a} {b}))"
+                    "(set missing (snapshot \"{absent}\")) (witness cast ({op} {a} {b}))"
                 ));
                 let v = match result(&d, ":witness ()") {
                     AdmissionState::Pending => Unknown,
@@ -204,30 +208,24 @@ fn replay_verdict_table_with_missing_snapshot() {
     }
 }
 
-struct MatchChallenge;
-impl Profiles for MatchChallenge {
+struct Fixture(&'static str);
+
+impl Profiles for Fixture {
     fn language(&self, name: &str, _: &str, _: witness::Phase) -> Option<&witness::LanguageModule> {
-        static MODULE: std::sync::OnceLock<witness::LanguageModule> = std::sync::OnceLock::new();
-        (name == "fixture").then(|| {
-            MODULE.get_or_init(|| {
-                witness::LanguageModule::new(include_bytes!("witness_fixture.wasm")).unwrap()
-            })
-        })
+        (name == self.0).then(witness_fixture::module)
     }
 }
 
 #[test]
 fn act_challenge_binds_payload_thread_and_root_but_excludes_evidence() {
-    let d = dialect(
-        "(predicate receipt (key) (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000))) (witness (act submit) (verify receipt sender))",
-    );
+    let d = dialect(&format!("(predicate receipt (key) (lang fixture (semantics \"{FIXTURE_PIN}\" 5000000))) (witness (act submit) (verify receipt sender))"));
     let r = root(&d, "");
     let Message::Wrapped { params, .. } = &r else {
         panic!()
     };
     let cast = parse_wrapper_cast(params, &d.roles).unwrap();
-    let mut m =
-        AdmissionMonitor::with_profiles(d.clone(), endpoint(), r, Gate, MatchChallenge).unwrap();
+    let mut m = AdmissionMonitor::with_profiles(d.clone(), endpoint(), r, Gate, Fixture("fixture"))
+        .unwrap();
     let id = m.root().clone();
     let make = |doc: &str, fields: &str| {
         msg(&format!(
@@ -248,7 +246,7 @@ fn act_challenge_binds_payload_thread_and_root_but_excludes_evidence() {
                 &cast,
                 &id,
                 &Default::default(),
-                &MatchChallenge
+                &Fixture("fixture")
             ),
             Invalid
         );
@@ -271,7 +269,7 @@ fn act_challenge_binds_payload_thread_and_root_but_excludes_evidence() {
             &cast,
             &ContentHash("other".into()),
             &Default::default(),
-            &MatchChallenge
+            &Fixture("fixture")
         ),
         Invalid
     );
@@ -337,6 +335,7 @@ fn frozen_governance_set_is_replayable() {
 
 #[test]
 fn from_is_checked_by_cbcl_before_language_dispatch() {
+    let source = dialect_hash(&dialect(""));
     for invalid in [
         "(from)",
         "(from names)",
@@ -350,9 +349,8 @@ fn from_is_checked_by_cbcl_before_language_dispatch() {
         "(from (thread registry names (at (content :thread))) x)",
         "(from (thread missing names (at (content :cut))) x)",
     ] {
-        let source = dialect_hash(&dialect(""));
         let src = format!(
-            "{PREFIX} (threads (registry {source})) (theory local (lang custom (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) {invalid}))
+            "{PREFIX} (threads (registry {source})) (theory local (lang custom (semantics \"{FIXTURE_PIN}\" 5000000) {invalid}))
             (set names @a) (witness cast (any (= 1 1) (verify local (ok)))))"
         );
         assert!(
@@ -361,33 +359,25 @@ fn from_is_checked_by_cbcl_before_language_dispatch() {
         );
     }
     // Even a completely unused language cannot hide an unbound source.
-    let bad = format!("{PREFIX} (theory local (lang custom (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (from missing x))) (witness cast (= 1 1)))");
+    let bad = format!("{PREFIX} (theory local (lang custom (semantics \"{FIXTURE_PIN}\" 5000000) (from missing x))) (witness cast (= 1 1)))");
     assert!(parse_and_install_dialect(&parse(&bad).unwrap()).is_err());
     // Forward references are legal and each block has its own local names.
-    let d = dialect(
-        "(theory first (lang a (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (from names x))) (theory second (lang b (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (from people x)))
-        (set names @a) (set people @b) (witness cast (any (verify first (ok)) (verify second (ok))))",
-    );
+    let named = |source: &str| {
+        dialect(&format!(
+            r#"(theory first (lang a (semantics "{FIXTURE_PIN}" 5000000) (from {source} x)))
+           (theory second (lang b (semantics "{FIXTURE_PIN}" 5000000) (from people x)))
+           (set names @a) (set people @b)
+           (witness cast (any (verify first (ok)) (verify second (ok))))"#
+        ))
+    };
+    let d = named("names");
     assert_eq!(result(&d, ":witness ()"), AdmissionState::Pending);
-    let changed = dialect(
-        "(theory first (lang a (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (from people x))) (theory second (lang b (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (from people x)))
-        (set names @a) (set people @b) (witness cast (any (verify first (ok)) (verify second (ok))))",
-    );
+    let changed = named("people");
     assert_ne!(dialect_hash(&d), dialect_hash(&changed));
 }
 
 #[test]
 fn snapshot_membership_and_language_inputs_preserve_the_source_type() {
-    use cbcl_witness::{LanguageModule, Phase};
-
-    // The independent text adapter is built from guest/examples/witness_fixture.rs.
-    struct Text(LanguageModule);
-    impl Profiles for Text {
-        fn language(&self, name: &str, _: &str, _: Phase) -> Option<&LanguageModule> {
-            (name == "text").then_some(&self.0)
-        }
-    }
-
     for (ty, who) in [("agent-key", "@a"), ("string", "\"@a\"")] {
         let source = install(&format!(
             "(define registry (cbcl) @bank (extend issue (to who) (tell to :who who))
@@ -405,7 +395,10 @@ fn snapshot_membership_and_language_inputs_preserve_the_source_type() {
             ("(witness cast (member @a entries))", ty == "agent-key"),
             ("(witness cast (member \"@a\" entries))", ty == "string"),
             (
-                "(theory names-policy (lang text (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (from entries names))) (witness cast (verify names-policy (contains name)))",
+                &format!(
+                    r#"(theory names-policy (lang text (semantics "{FIXTURE_PIN}" 5000000) (from entries names)))
+                       (witness cast (verify names-policy (contains name)))"#
+                ),
                 ty == "string",
             ),
         ] {
@@ -414,7 +407,8 @@ fn snapshot_membership_and_language_inputs_preserve_the_source_type() {
             let pin = cut.pin().to_owned();
             let d = dialect(&format!("(set entries (snapshot \"{pin}\")) {policy}"));
             let r = root(&d, ":witness ()");
-            let mut m = AdmissionMonitor::with_profiles(d, endpoint(), r, Gate, Text(LanguageModule::new(include_bytes!("witness_fixture.wasm")).unwrap())).unwrap();
+            let mut m =
+                AdmissionMonitor::with_profiles(d, endpoint(), r, Gate, Fixture("text")).unwrap();
             assert_eq!(m.step().unwrap().state, AdmissionState::Pending);
             m.provide_snapshot(&pin, cut).unwrap();
             let state = m.step().unwrap().state;
@@ -515,11 +509,24 @@ fn branches_and_programmatic_declarations_are_bounded() {
     for i in 0..12 {
         expr = format!("(every p{i} cast {expr})");
     }
-    let mut d = dialect(&format!("(witness cast {expr})"));
-    assert!(matches!(
-        result(&d, ":witness ()"),
-        AdmissionState::Rejected(_)
-    ));
+    // A cheap success cannot conceal a scope-wide budget failure.
+    for rule in [
+        expr.clone(),
+        format!("(any (= 1 1) {expr})"),
+        format!("(any {expr} (= 1 1))"),
+    ] {
+        let d = dialect(&format!("(witness cast {rule})"));
+        assert!(matches!(
+            result(&d, ":witness ()"),
+            AdmissionState::Rejected(_)
+        ));
+        let m =
+            AdmissionMonitor::new(d.clone(), endpoint(), root(&d, ":witness ()"), Gate).unwrap();
+        let report = m.explain_witness(m.root()).unwrap();
+        assert_eq!(report.verdict, Invalid);
+        assert_eq!(report.explanation[0].reason, witness::Reason::ScopeBudget);
+    }
+    let mut d = dialect("(witness cast (= 1 1))");
     d.witnesses.push(parse("(witness cast (= 1 1))").unwrap());
     assert!(cbcl_core::dialect::DialectRegistry::new()
         .install(d)
@@ -642,6 +649,9 @@ fn raw_syntax_agrees_with_lean() {
     );
     let cases = String::from_utf8(run.stdout).unwrap();
     let d = dialect("(witness cast (= 1 1))");
+    let mint_policy = format!(
+        r#"(theory mint-policy (lang spindle (semantics "{FIXTURE_PIN}" 5000000) (given ok)))"#
+    );
     let mut accepted = 0;
     for line in cases.lines() {
         let mut items = line.split('\t');
@@ -656,15 +666,14 @@ fn raw_syntax_agrees_with_lean() {
                 } else {
                     "(witness cast (= 1 1))"
                 };
-                let language = if input.starts_with("(witness")
-                    && input.contains("(verify mint-policy ")
-                {
-                    "(theory mint-policy (lang spindle (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000) (given ok)))"
-                } else {
-                    ""
-                };
+                let language =
+                    if input.starts_with("(witness") && input.contains("(verify mint-policy ") {
+                        mint_policy.as_str()
+                    } else {
+                        ""
+                    };
                 let source = format!(
-                    "{PREFIX} {language} (set accepted 9) (predicate valid (x y) (lang fixture (semantics \"f12202df090aa07503e0c75b968ecb209f03a686ad863456d43d051b4fc1ea252b74a\" 5000000))) {input} {extra})"
+                    "{PREFIX} {language} (set accepted 9) (predicate valid (x y) (lang fixture (semantics \"{FIXTURE_PIN}\" 5000000))) {input} {extra})"
                 );
                 parse(&source).is_ok_and(|tree| parse_dialect(&tree).is_ok())
             }

@@ -45,10 +45,15 @@ authenticated, role-free acts or for replay against accepted history.
 Implement `cbcl_core::witness::Verifier` and supply it once through
 `AdmissionMonitor::with_verifier`. The only method receives a prepared
 `Request`. It contains the signed dialect, message, cast, root, signer,
-witness-free act and scoped attachments. Use `request.statement(scope)`
-for a proposal-bound challenge. An implementation must check every
-applicable obligation, including transitive thread dependencies, and
-return `Unknown` for unsupported semantics or unavailable dependencies.
+witness-free act and scoped attachments. Use `request.obligations()` to
+read the expressions for the whole dialect. The map uses `None` for the
+cast and `Some(verb)` for each guarded act. Core has already checked the
+scope names and rejected duplicate scopes. The interpreter checks the
+expressions. Use `request.statement(scope)` for a proposal-bound challenge.
+
+An implementation must check every applicable obligation, including
+transitive thread dependencies, and return `Unknown` for unsupported
+semantics or unavailable dependencies.
 An ordinary rejection still wins over any witness result.
 
 A custom verifier is trusted host code. The core cannot establish its
@@ -223,7 +228,7 @@ CBCL accepts only locally registered modules and checks the pin computed from th
 
 Structural installation checks the header and binding syntax. Profile-aware validation checks every referenced goal, including alternatives under `any`. A missing or mismatched module leaves validation pending. A known invalid declaration rejects the dialect. This prevents an unsupported alternative from concealing a declaration that another participant rejects.
 
-Every expanded goal reserves its entire allowance before resolving inputs. An `every` over six occupants at 20 million each exceeds the scope cap, even when some inputs are missing. Exceeding a pass cap fails the pass. Within a valid pass, guest traps, fuel exhaustion and invalid return codes fail that invocation. After successful validation, a goal returning `Unknown` participates in the usual three-valued logic. Each replayed source root has its own passes.
+Every expanded goal reserves its entire allowance before resolving inputs. An `every` over six occupants at 20 million each exceeds the scope cap, even when some inputs are missing. Exceeding the work or fuel cap for a scope invalidates that scope, even if another branch of `any` succeeds. Within a valid pass, guest traps, fuel exhaustion and invalid return codes fail that invocation. After successful validation, a goal returning `Unknown` participates in the usual three-valued logic. Each replayed source root has its own passes.
 
 A host that cannot run the profile leaves it unavailable. Local timeouts or interruptions supply no evidence of invalidity. Hosts remain responsible for their registry, physical resources and scheduling. Both kinds of verifier run inside the same Wasm boundary.
 
@@ -441,6 +446,8 @@ Each diagnostic has a structured path and reason. A path can identify a source r
 | `Snapshot(pin)` | The matching state projection. Thread reads require provenance from replaying admitted source messages. Use `provide_snapshot`. |
 | `Thread(pin)` | An authenticated source nomination. Use `provide_thread`. |
 | `Module(pin)` | An approved local module with the exact execution profile and pin. Replay with a registry that supplies it. |
+
+A thread read can report a missing root and a missing snapshot together. Supply them in either order. A snapshot folded outside the admission monitor can satisfy a pinned set lookup. A thread read also needs the monitor’s record of the source root, dialect and field.
 
 The report performs no network I/O. Never install code or trust a dialect just because a peer supplies it. Use `drain_ready` after delivering evidence to a monitor. The [route example](../../crates/cbcl-parser/examples/proof_carrying_act/main.rs) demonstrates delivery and replay.
 
