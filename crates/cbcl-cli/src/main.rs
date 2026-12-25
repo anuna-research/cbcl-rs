@@ -1,5 +1,7 @@
 //! cbcl-cli: Command-line interface for CBCL.
 
+mod coordination;
+
 use std::io::{self, BufRead, Read, Write};
 
 use cbcl_core::gossip::{GossipConfig, GossipNetwork, Topology};
@@ -31,6 +33,9 @@ enum Command {
         /// Input definition or bundle (reads from stdin if omitted)
         input: Option<String>,
     },
+    /// Inspect a verified dialect without issuing acts
+    #[command(alias = "analyze", subcommand)]
+    Analyse(coordination::Analysis),
     /// Inspect a public Multikey payload (does not establish authorization)
     Multikey {
         /// Canonical base58btc public key, starting with z
@@ -70,6 +75,7 @@ fn main() {
     let exit_code = match cli.command {
         Command::Parse { input, sexpr } => cmd_parse(input, sexpr),
         Command::Verify { input } => cmd_verify(input),
+        Command::Analyse(analysis) => analysis.run(),
         Command::Agent { id } => cmd_agent(id),
         Command::Multikey { input } => cmd_multikey(&input),
         Command::Simulate {

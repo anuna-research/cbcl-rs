@@ -107,7 +107,7 @@ fn payment(source: Option<cbcl_core::threads::ThreadRoot>) {
         .replace(
             "(state",
             "(theory payment (lang spindle
-              (semantics \"f1220e1ce35bcbbc1ee9c2b40b5ef3bdac9f7ec5078c52bc9db504163b9de2ca32be9\" 5000000)
+              (semantics \"f122049e758b593cd4fa0780f62a44cc2d3a403fce8da5697d4d6b8d6e5f401f83820\" 5000000)
               (predicate pay ((payer symbol) (recipient symbol) (amount integer)))
               (given (may (pay @treasury @bob 50)))
               (given (forbidden (pay @treasury @bob 51)))))

@@ -37,6 +37,7 @@ pub(super) struct Program<'a> {
     pub rules: BTreeMap<Option<&'a str>, Rule<'a>>,
 }
 
+#[derive(PartialEq, Eq)]
 pub(super) enum Term<'a> {
     Literal(&'a Atom),
     Content(Option<&'a str>),
@@ -45,6 +46,7 @@ pub(super) enum Term<'a> {
     Count(Option<&'a str>),
 }
 
+#[derive(PartialEq, Eq)]
 pub(super) enum Rule<'a> {
     Combine(bool, Vec<Self>),
     Every(Option<&'a str>, Box<Self>),

@@ -3,6 +3,7 @@ import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessLanguage
 import LeanCbcl.Threads
 import LeanCbcl.ThreadPins
+import LeanCbcl.Coordination
 import LeanCbcl.WitnessState
 import LeanCbcl.WitnessFrom
 import LeanCbcl.WitnessBudget
@@ -3772,3 +3773,21 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Threads.Pins.portable
 #print axioms CBCL.Threads.Pins.valid_iff
 #print axioms CBCL.Threads.Pins.replay
+#print axioms CBCL.Coordination.ground_valid
+#print axioms CBCL.Coordination.insert_iff
+#print axioms CBCL.Coordination.insert_thin
+#print axioms CBCL.Coordination.trim_spec
+#print axioms CBCL.Coordination.supports_thin
+#print axioms CBCL.Coordination.supports_iff
+#print axioms CBCL.Coordination.pivotal
+#print axioms CBCL.Coordination.decision_iff
+#print axioms CBCL.Coordination.ground_possible
+#print axioms CBCL.Coordination.verdict_iff
+#print axioms CBCL.Coordination.charge_mono
+#print axioms CBCL.Coordination.cheapest_iff
+#print axioms CBCL.Coordination.impossible_iff
+#print axioms CBCL.Coordination.quorum_iff
+#print axioms CBCL.Coordination.unique_threshold
+#print axioms CBCL.Coordination.settled
+#print axioms CBCL.Coordination.split_iff
+#print axioms CBCL.Coordination.no_greatest_split

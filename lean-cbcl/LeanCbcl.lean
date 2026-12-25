@@ -408,6 +408,7 @@ import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessLanguage
 import LeanCbcl.Threads
 import LeanCbcl.ThreadPins
+import LeanCbcl.Coordination
 import LeanCbcl.WitnessState
 import LeanCbcl.WitnessFrom
 import LeanCbcl.WitnessBudget

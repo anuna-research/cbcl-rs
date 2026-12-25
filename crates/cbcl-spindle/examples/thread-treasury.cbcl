@@ -10,7 +10,7 @@
   (protocol (then begin mint))
   (theory mint-policy
     (lang spindle
-      (semantics "f1220e1ce35bcbbc1ee9c2b40b5ef3bdac9f7ec5078c52bc9db504163b9de2ca32be9" 5000000)
+      (semantics "f122049e758b593cd4fa0780f62a44cc2d3a403fce8da5697d4d6b8d6e5f401f83820" 5000000)
       (from (thread registry issuers (at (content :cut))) accredited)
       (normally permit (accredited ?holder) (may (mint ?holder)))))
   (witness (act mint)

@@ -25,6 +25,7 @@ const MAX_SCALAR_BYTES: usize = 4096;
 
 #[cfg(feature = "witness-abi")]
 pub mod abi;
+pub mod coordination;
 mod eval;
 mod language;
 mod program;

@@ -20,7 +20,7 @@ A predicate may check a computation, an attestation or another form of evidence.
 ```lisp
 (predicate computation (program input output)
   (lang route-certificate-v1
-    (semantics "f12202a1647fc6e121a91f77249596d9e8811dad450322c31195f32909eb4cb227411" 5000000)))
+    (semantics "f12209b6df1f94a44b5c906ff217814e24bc17bfdf22612ff3ef43ad8e8c0777e60b7" 5000000)))
 
 (witness (act publish-result)
   (verify computation
@@ -69,7 +69,7 @@ The issuer can publish rules in the dialect and use them to decide who may perfo
 (set frozen @bob)
 (theory mint-policy
   (lang spindle
-    (semantics "f1220e1ce35bcbbc1ee9c2b40b5ef3bdac9f7ec5078c52bc9db504163b9de2ca32be9" 20000000)
+    (semantics "f122049e758b593cd4fa0780f62a44cc2d3a403fce8da5697d4d6b8d6e5f401f83820" 20000000)
     (from accredited eligible)
     (from frozen suspended)
     (normally permit (eligible ?h) (may (mint ?h)))
@@ -272,7 +272,7 @@ The [complete dialect](../../crates/cbcl-vc/examples/peer-review.cbcl) separates
 (set accreditation-authorities "did:key:z6Mk…")
 (predicate researcher (key organisation)
   (lang w3c-researcher-jwt-v1
-    (semantics "f1220a1e6cd7e3c529d4b35d755ef723645c3e9696a1bcbc7d32830629b12d67bfc6c" 20000000)
+    (semantics "f1220972b2b95a728f067f91120cbbcaae795c29d8ecad5ac465308c7bf1dc81033b2" 20000000)
     (from accreditation-authorities issuers)
     (at "2026-07-01T00:00:00Z")))
 (witness cast
@@ -384,6 +384,121 @@ The local registry can supply fixed, one-based labels with `LanguageModule::with
 Existing modules work without the optional export. Adding the export to a guest changes its executable pin. Changing a host label alone preserves the pin. Use the updated pins for new dialects and retain previous modules for historical replay. Diagnostic data stays outside signed message and dialect encodings.
 
 [WitnessReport.lean](../../lean-cbcl/LeanCbcl/WitnessReport.lean) proves that discarding the report preserves the grounded verdict, that a reported proof reference is unresolved and occurs in a pending rule, and that observing a final code preserves the charged execution boundary. The [live Rust comparison](../../crates/cbcl-parser/examples/proof_carrying_act/oracle.rs) checks verdicts and missing counts across 540 proof deliveries. The [metered tests](../../crates/cbcl-spindle/tests/metered.rs) compare ordinary admission and reporting against the same Lean budget oracle.
+
+## Static coordination analysis
+
+Run the analyser before creating a thread. The input is a definition or a
+source-first bundle. The report covers the final installed dialect. Installation
+checks all definitions and resolves thread pins. Analysis performs no network
+requests, executes no guest code and has no effect on admission or signing.
+
+```sh
+cargo run --locked -q -p cbcl-cli -- analyse coordination < dialects/example-collective-tickets.cbcl
+cargo run --locked -q -p cbcl-cli -- analyse coordination --json \
+  --validators @v0,@v1,@v2,@v3 < dialects/example-quorum-coin.cbcl
+(
+  printf '(dialects\n'
+  cat crates/cbcl-spindle/examples/accreditation.cbcl
+  cat crates/cbcl-spindle/examples/thread-treasury.cbcl
+  printf ')\n'
+) | cargo run --locked -q -p cbcl-cli -- analyse coordination
+```
+
+The treasury needs the registry root once at cast formation. Each mint reads
+the historical projection of `registry.issuers` selected by `:cut`. A recipient
+who already has that projection may replay the check locally. The report
+identifies the pinned Spindle module and marks its internal semantics unknown.
+The dialect makes no claim about the latest suspension status.
+
+### Reading the minima
+
+The report gives two answers per witness scope. The **minimum for success**
+is the cheapest alternative assuming its checks succeed. The **complete
+decision** identifies the least fixed set of observations sufficient to
+distinguish all three verdicts in the independent-input model.
+
+| Obligation on independent inputs | Minimum inputs for success | Inputs for a complete decision |
+|---|---:|---|
+| `(all A B)` | 2 | A and B |
+| `(any A B)` | 1 | A and B |
+| `(any A (all A B))` | 1 | A |
+| `(any local-test A)` | 0 | A |
+| Always false | Impossible | None |
+
+A slot is a distinct root, snapshot pin, typed historical selector or
+presentation under a subject and verifier. A local guard is a free slot.
+Identical checks under the same bindings share a slot. The compiler folds
+constant comparisons and literal membership, forms products for `all`, joins
+alternatives for `any` and removes supersets. Multiple uses of one selector
+cost one input. Different selectors can resolve to the same object at runtime.
+
+In JSON, each `alternatives` row contains indices into `atoms`. Every atom
+in a row is required for that route. `decision` lists the non-local indices
+remaining across all rows. An empty row admits a local success. An empty
+family has no successful world. The four `requirement` values are `local`,
+`evidence`, `impossible` and `unknown`. Unknown can still carry structural
+minima and an explanation. If expanding an expression exceeds the per-scope
+work allowance, the whole plan is absent. A partial search never certifies
+a minimum.
+
+Rust callers can use `cbcl_parser::analyse_coordination(text, validators)`
+or `cbcl_core::coordination::analyse(dialect, validators)` with a verified
+installation. `EvidencePlan::minimum_with` discounts slots already supplied.
+For any decision index, `counterexample` returns a successful row and that
+same row missing one atom. Treat every unlisted atom as false. No other row
+can succeed in the second world, so a uniform observer ignoring the removed
+atom would give the wrong answer in one of them.
+
+### What requires agreement
+
+* Direct causal predecessors are grouped by expanded protocol step. Each
+  alternative is a list of required predecessor types. The empty list means
+  `begin`. History can already be available locally.
+* A threshold is a read over admitted state. Its count can denote distinct
+  acts, which need not have distinct authors. A freeze selects a causal cut.
+  Concurrent earliest closes can fault. Neither form certifies global freshness.
+* A host gate must prevent issuance forks per account. For two independent
+  writers with durable caps and no intervening credits or transfers,
+  `safe_split(rights, left, right)` checks the exact condition
+  `left + right ≤ rights`. If it fails, both writers consuming their full caps
+  is a counterexample. Opening allocations are instance data.
+* Quorum-budget operations require `2f+1` signatures per certificate for a
+  `3f+1` committee. A smaller uniform quorum permits two certificates whose
+  only common signers are faulty. A larger one cannot be reached if all
+  `f` faulty members abstain. This assumes honest signers refuse conflicting
+  decisions. The runtime validates the supplied roster against the dialect.
+  Without a bound roster or explicit fault count the threshold stays symbolic.
+
+The report keeps these units separate. Its evidence model assumes independent
+slot outcomes, authenticated and consistent inputs, an installed verifier
+profile and successful validation and resource checks. It counts named
+requirements per subject for `every`. Actual presentation counts depend on
+the cast. Arbitrary language semantics, correlated guards, transitive source
+production, message delivery and freshness can change the deployment cost.
+No total number of network rounds, globally optimal allocation or global
+consensus requirement follows from these counts.
+
+### Checking coordination against Lean
+
+[Coordination.lean](../../lean-cbcl/LeanCbcl/Coordination.lean) proves expansion
+and absorption preserve the gate, each retained row is minimal, and
+`cheapest_iff` establishes attainment and the lower bound over all successful
+worlds. `verdict_iff` proves necessity and sufficiency for the three-valued
+witness evaluator. Separate theorems cover quorum intersection, availability
+under abstention and independent spending limits.
+
+The [Rust integration test](../../crates/cbcl-parser/tests/coordination.rs)
+compares installed dialects to the [live Lean model](../../lean-cbcl/CoordinationOracle.lean).
+It checks 1,729 formulas with eight cache configurations each, 216
+three-valued evaluations, 17 committee sizes and 900 allocation splits.
+The comparison exercises the Rust implementation on those inputs. The
+universal proofs concern the Lean model, with faithful lowering assumed.
+
+```sh
+make proof
+cargo test --locked -p cbcl-parser --test coordination -- --include-ignored
+cargo test --locked -p cbcl-cli --test coordination_cli
+```
 
 ## Witnesses on quorum-certified bounded counters
 
@@ -550,7 +665,7 @@ The [treasury example](../../crates/cbcl-spindle/examples/thread-treasury.cbcl) 
 (threads (registry accreditation))
 (theory mint-policy
   (lang spindle
-    (semantics "f1220e1ce35bcbbc1ee9c2b40b5ef3bdac9f7ec5078c52bc9db504163b9de2ca32be9" 20000000)
+    (semantics "f122049e758b593cd4fa0780f62a44cc2d3a403fce8da5697d4d6b8d6e5f401f83820" 20000000)
     (from (thread registry issuers (at (content :cut))) accredited)
     (normally permit (accredited ?holder) (may (mint ?holder)))))
 
@@ -598,7 +713,7 @@ For example, suppose an independent registry records suspended keys in the set-v
 (set frozen (snapshot "f1220…"))
 (theory mint-policy
   (lang spindle
-    (semantics "f1220e1ce35bcbbc1ee9c2b40b5ef3bdac9f7ec5078c52bc9db504163b9de2ca32be9" 20000000)
+    (semantics "f122049e758b593cd4fa0780f62a44cc2d3a403fce8da5697d4d6b8d6e5f401f83820" 20000000)
     (given (accredited @alice))
     (from frozen suspended)
     (normally permit (accredited ?h) (may (mint ?h)))

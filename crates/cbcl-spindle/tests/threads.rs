@@ -282,7 +282,7 @@ fn binding_cases(mut compare: impl FnMut(&str, char, usize)) {
                         let obligation = goal.replace("GOAL", "(verify eligible (allows ?sender))");
                         let policy = format!(
                             r#"{header}
-                            (theory eligible (lang difference (semantics "f122012c5a67468a10d023bc52d71990c196e004e5d43782baa592b54cb9bb24d5045" 5000000) {} (exclude right) {}))
+                            (theory eligible (lang difference (semantics "f1220e036cd04a0cd9c891cd1f907699030a811c9b4fcbac969adbd745d8edbac1314" 5000000) {} (exclude right) {}))
                             (set people @alice) (set empty)
                             (set historical (snapshot "{pin}"))
                             (set unavailable (snapshot "{absent}"))

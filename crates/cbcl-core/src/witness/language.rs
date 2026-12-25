@@ -4,12 +4,12 @@ use crate::threads::BoundThreads;
 use alloc::format;
 use program::{application_field, form};
 
-enum Cut<'a> {
+pub(super) enum Cut<'a> {
     Pinned(&'a str),
     Content(&'a str),
 }
 
-enum Source<'a> {
+pub(super) enum Source<'a> {
     Set(&'a str),
     Thread {
         alias: &'a str,
@@ -115,6 +115,7 @@ impl<'a> Block<'a> {
     }
 }
 
+#[derive(PartialEq, Eq)]
 pub(super) struct Goal<'a> {
     pub name: &'a str,
     pub goal: &'a SExpr,
@@ -157,7 +158,7 @@ pub(super) struct Language<'a> {
     pub declarations: &'a [&'a SExpr],
     pub goal: &'a SExpr,
     pub scope: Scope,
-    sources: &'a BTreeMap<&'a str, Source<'a>>,
+    pub(super) sources: &'a BTreeMap<&'a str, Source<'a>>,
 }
 
 impl<'a> Language<'a> {

@@ -233,6 +233,12 @@ checks that hash directly. The authenticated `with-threads` root selects the
 registry instance and `at` selects the historical state to read. Run `cargo test --locked -p cbcl-spindle --test threads`
 for the [treasury example](crates/cbcl-spindle/examples/thread-treasury.cbcl).
 
+To [analyse coordination](docs/reference/witnesses.md#static-coordination-analysis)
+before starting a thread, run
+`cargo run --locked -q -p cbcl-cli -- analyse coordination < dialects/example-collective-tickets.cbcl`.
+The report separates direct predecessors, evidence alternatives and resource
+certificates. Add `--json` to inspect the minimal supports and missing assumptions.
+
 ## Message store
 
 Each agent keeps a local, content-addressed message store. Messages belong to threads and cite predecessor content addresses through `:caused-by`. Each message’s address commits to those references. With authenticated content addresses and admission requiring already-accepted predecessors, accepted history forms a causal Merkle DAG; the raw store alone does not enforce these conditions. The store is an append-only, deduplicated set: exchanging messages merges knowledge by set union, without requiring a global delivery order. The core provides an in-memory implementation; transport and durable storage belong to the host.
