@@ -10,7 +10,7 @@
   (set accreditation-authorities "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
   (predicate researcher (key organisation)
     (lang w3c-researcher-jwt-v1
-      :pin "f12204119b3e75807e867b26bfd1e0cdf2dc993fc35754e8e96f1d6682e9ee318d0cd"
+      :pin "f122008a79971daef4d89739cda1511fbb5cdc64f46577af3db75ff1a0662c7c9ff42"
       :fuel 20000000
       (from accreditation-authorities issuers)
       (at "2026-07-01T00:00:00Z")))

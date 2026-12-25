@@ -211,7 +211,7 @@ fn shape(message: &Message, c: &Context, root: bool) -> Result<()> {
         let SExpr::Atom(Atom::Keyword(k)) = &pair[0] else {
             return Err(Error::Invalid("keyword grammar"));
         };
-        if !seen.insert(k) || ["thread", "sender", "caused-by"].contains(&k.as_str()) {
+        if !seen.insert(k) || cbcl_core::keyword::is_lifted(k) {
             // These three fields have dedicated native Message slots. A second
             // spelling in params would serialize to duplicate routing fields.
             return Err(Error::Invalid("duplicate keyword"));
@@ -220,7 +220,7 @@ fn shape(message: &Message, c: &Context, root: bool) -> Result<()> {
             .performative()
             .ok_or(Error::Invalid("performative"))?
             .name();
-        if !cbcl_core::state::ROUTING_KEYWORDS.contains(&k.as_str())
+        if !cbcl_core::keyword::is_routing(k)
             && !cbcl_core::r7::declared_keywords(&c.target.shapes, verb).contains(k)
         {
             return Err(Error::Invalid("closed target fields"));
@@ -971,9 +971,8 @@ impl Member {
                 return Err(Error::Invalid("endorsement keyword grammar"));
             };
             if !seen.insert(k)
-                || ["thread", "sender", "caused-by"].contains(&k.as_str())
-                || (!declared.contains(k)
-                    && !cbcl_core::state::ROUTING_KEYWORDS.contains(&k.as_str()))
+                || cbcl_core::keyword::is_lifted(k)
+                || (!declared.contains(k) && !cbcl_core::keyword::is_routing(k))
             {
                 return Err(Error::Invalid("endorsement closed fields"));
             }

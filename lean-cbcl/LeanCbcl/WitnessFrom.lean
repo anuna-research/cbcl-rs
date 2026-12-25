@@ -42,10 +42,16 @@ theorem no_evidence_cut (p : Proposal) (check : String → Bool) (r d f : String
     dynamic (α := α) p check r d f "witness" = .malformed := by
   simp [dynamic,evidence_hidden]
 
-theorem no_routing_cut (p : Proposal) (check : String → Bool) (r d f k : String)
-    (routing : StateKeywordExtraction.routing k = true) :
+theorem no_reserved_cut (p : Proposal) (check : String → Bool) (r d f k : String)
+    (h : Keywords.application k = false) :
     dynamic (α := α) p check r d f k = .malformed := by
-  simp [dynamic,select,routing]
+  simp [dynamic,reserved_hidden _ _ h]
+
+theorem no_routing_cut (p : Proposal) (check : String → Bool) (r d f k : String)
+    (routing : k ∈ Keywords.routingKeys) :
+    dynamic (α := α) p check r d f k = .malformed := by
+  apply no_reserved_cut
+  exact Bool.eq_false_iff.mpr (fun allowed => ((Keywords.application_iff k).mp allowed).2.2.2.1 routing)
 
 /-- A raw snapshot can be upgraded with monitor provenance. -/
 abbrev Cuts (α : Type) := Store (α × Option Threads.Projection)

@@ -181,6 +181,30 @@ fn boundary_cases() -> Vec<(Value, Value)> {
             json!([
                 "list",
                 [
+                    ["keyword", "amount"],
+                    ["num", 5],
+                    ["keyword", "signer"],
+                    ["str", "alice"]
+                ]
+            ]),
+            json!({"accepted":false}),
+        ),
+        (
+            json!([
+                "list",
+                [
+                    ["keyword", "amount"],
+                    ["num", 5],
+                    ["keyword", "other"],
+                    ["keyword", "signer"]
+                ]
+            ]),
+            json!({"accepted":true, "amount":5}),
+        ),
+        (
+            json!([
+                "list",
+                [
                     ["keyword", "thread"],
                     ["str", "a"],
                     ["keyword", "amount"],

@@ -80,7 +80,7 @@ pub fn obligations(d: &Dialect) -> Result<BTreeMap<Option<&str>, &SExpr>, String
             shape.rules.iter().any(|rule| {
                 matches!(rule,
                     ShapeRule::Require{ keyword, .. } | ShapeRule::Optional{ keyword, .. }
-                        if keyword == "witness")
+                        if keyword == crate::keyword::WITNESS)
             })
         })
     {

@@ -163,6 +163,8 @@ positional-param = content
 ; token. This uniqueness check is semantic and supplements the ABNF.
 keyword-param   = reserved-param / user-param
 
+; :signer is forbidden in key position on simple messages and in witness rows.
+; A keyword used as a value is data, including :label :signer.
 user-param      = keyword ws expression
 
 ; -- Reserved keyword parameters -----------------------------------
@@ -383,7 +385,10 @@ witness-test = ( ( %s"all" / %s"any" ) ws obligation 1*( ws obligation ) )
 ; The named declaration selects predicate terms or a single opaque theory proposition.
 verifier-name = input-name ; excludes reserved witness syntax heads
 witness-domain = %s"cast" / ( list-open %s"role" ws role-name list-close )
-; In a term a keyword reads an act field. It excludes routing and :witness.
+; Act fields, participant fields, theory field slots and dynamic cuts exclude
+; :signer, :witness, :sender, :thread, :caused-by, :from, :to, :replaces,
+; :escrow-prev, :escrow-deps and :escrow-nonce. The theory context slot
+; ?sender reads the authenticated signer. :pin and :fuel are local options.
 ; Use (literal :key) for a keyword value. Positional content is act-only.
 ; Canonical dialect bytes retain (act verb), (verify name ...), sender,
 ; (content [:key]) and (semantics digest units). See canonical-encoding.md.

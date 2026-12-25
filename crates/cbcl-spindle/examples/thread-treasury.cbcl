@@ -10,7 +10,7 @@
   (protocol (then begin mint))
   (theory mint-policy
     (lang spindle
-      :pin "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692"
+      :pin "f1220dea6a063d1863a337581a4c9e686c4ed85da37d4828810264d7aabe45797cf32"
       :fuel 5000000
       (from (thread registry issuers (at :cut)) accredited)
       (normally permit (accredited ?holder) (may (mint ?holder)))))

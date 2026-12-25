@@ -73,7 +73,10 @@ pub(super) fn split_act(msg: &Message) -> Result<(Message, Option<&SExpr>), Verd
     while let Some(x) = iter.next() {
         if let SExpr::Atom(Atom::Keyword(k)) = x {
             let value = iter.next().ok_or(Invalid)?;
-            if k == "witness" {
+            if k == crate::keyword::SIGNER {
+                return Err(Invalid);
+            }
+            if k == crate::keyword::WITNESS {
                 if found.replace(value).is_some() {
                     return Err(Invalid);
                 }

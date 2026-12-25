@@ -510,7 +510,7 @@ pub fn parse_dialect_pin(value: &SExpr) -> Result<String, R6Violation> {
 /// repaired (LangSec principle 4).
 pub fn parse_wrapper_cast(params: &[SExpr], roles: &[RoleDecl]) -> Result<Cast, R6Violation> {
     let params = match params {
-        [_, _, _, SExpr::Atom(Atom::Keyword(k)), _] if k == "witness" => &params[..3],
+        [_, _, _, SExpr::Atom(Atom::Keyword(k)), _] if k == crate::keyword::WITNESS => &params[..3],
         _ => params,
     };
     let (bindings, pin) = match params {

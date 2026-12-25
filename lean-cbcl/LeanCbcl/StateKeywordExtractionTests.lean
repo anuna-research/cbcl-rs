@@ -5,6 +5,10 @@ import LeanCbcl.StateNonnegativeAdmissionTests
 namespace CBCL.StateKeywordExtractionTests
 open State StateKeywordExtraction
 
+#guard (parseBoundary (encode [("signer", .atom (.symbol "@mallory"))])).isNone
+#guard (parseBoundary (encode [("label", .atom (.keyword "signer"))])).isSome
+#guard (dataRows [("replaces", .list []), ("signer", .list [])]).length == 1
+
 /-- A valid numeric writer supplies the exact typed field used by the sum. -/
 theorem numeric_extracted : extract [.atom (.keyword "amount"),.atom (.num 5)] = some [("amount",.int 5)] := by decide
 

@@ -47,7 +47,10 @@ impl<'a> Content<'a> {
 
     pub(super) fn select(&self, key: Option<&str>) -> Option<&SExpr> {
         let value = match key {
-            Some(k) => self.fields.get(k).copied().flatten()?,
+            Some(k) if cbcl_core::keyword::application_field(k) => {
+                self.fields.get(k).copied().flatten()?
+            }
+            Some(_) => return None,
             None => self.payload,
         };
         // Repeated selection inside a quantifier must not amplify an
@@ -129,6 +132,9 @@ impl<'a> Context<'a> {
                 let [SExpr::Atom(Atom::Keyword(k)), value] = pair else {
                     return Err(trace.invalid("malformed witness field"));
                 };
+                if k == cbcl_core::keyword::SIGNER {
+                    return Err(trace.invalid(":signer is reserved for authenticated identity"));
+                }
                 if values.insert(k.as_str(), value).is_some() {
                     return Err(trace.invalid("duplicate witness field"));
                 }

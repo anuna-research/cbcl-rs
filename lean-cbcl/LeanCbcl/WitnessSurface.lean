@@ -39,9 +39,22 @@ def bind (p : Proposal) : Input → Option SExpr
   | .signer => some (.atom (.symbol p.header.signer))
   | .payload => some p.payload
   | .field k =>
-    if k = "witness" ∨ StateKeywordExtraction.routing k = true then none
-    else (fields (clean p.params)).lookup k
+    if Keywords.application k then (fields (clean p.params)).lookup k else none
   | .literal k => some (.atom (.keyword k))
+
+/-- The two context slots take precedence over act fields in theory questions.
+The caller supplies the innermost participant as subject. -/
+def slot (p : Proposal) (subject k : String) : Option SExpr :=
+  if k = "sender" then bind p .signer
+  else if k = "subject" then some (.atom (.symbol subject))
+  else bind p (.field k)
+
+theorem sender_slot (p : Proposal) (subject : String) :
+    slot p subject "sender" = some (.atom (.symbol p.header.signer)) := rfl
+
+theorem reserved_slot (p : Proposal) (subject k : String)
+    (sender : k ≠ "sender") (participant : k ≠ "subject") (h : Keywords.application k = false) :
+    slot p subject k = none := by simp [slot, sender, participant, bind, h]
 
 /-- Reading the signed selectors from the canonical projection. -/
 def readTerm (p : Proposal) : SExpr → Option SExpr
@@ -55,12 +68,11 @@ def readTerm (p : Proposal) : SExpr → Option SExpr
 theorem signer_from_header (p : Proposal) :
     readTerm p (lower .signer) = some (.atom (.symbol p.header.signer)) := rfl
 
-/-- No routing metadata or evidence can be read with the keyword shorthand. -/
+/-- No reserved name can be read with the keyword shorthand. -/
 theorem reserved_hidden (p : Proposal) (k : String)
-    (h : k = "witness" ∨ StateKeywordExtraction.routing k = true) :
+    (h : Keywords.application k = false) :
     readTerm p (lower (.field k)) = none := by
-  change select (project p) (some k) = none
-  simp only [select, h, ↓reduceIte]
+  exact Witness.reserved_hidden (project p) k h
 
 /-- Projection preserves every allowed field value, including a keyword in
 value position. Missing fields stay missing. -/
@@ -69,17 +81,14 @@ theorem lower_correct (p : Proposal)
     readTerm p (lower x) = bind p x := by
   cases x with
   | field k =>
-    by_cases h : k = "witness" ∨ StateKeywordExtraction.routing k = true
+    cases h : Keywords.application k
     · rw [reserved_hidden p k h]
-      simp only [bind, h, ↓reduceIte]
-    · have allowed := (not_or.mp h).1
-      have data : StateKeywordExtraction.routing k = false :=
-        Bool.eq_false_iff.mpr (not_or.mp h).2
-      change select (project p) (some k) = _
+      simp [bind, h]
+    · change select (project p) (some k) = _
       simp only [bind, h, ↓reduceIte]
       apply Option.ext
       intro v
-      rw [select_iff p k v allowed data unique]
+      rw [select_iff p k v h unique]
       constructor
       · exact StateKeywordExtraction.lookup_member _ unique k v
       · intro found

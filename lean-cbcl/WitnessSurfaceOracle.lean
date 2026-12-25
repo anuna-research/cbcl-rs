@@ -8,12 +8,12 @@ open CBCL CBCL.Witness CBCL.Witness.Surface CBCL.VerificationResult
 private def proposal : Proposal :=
   ⟨⟨"records", "act", .list [], "@alice", "t", "publish", .list []⟩,
    .atom (.str "paper"),
-   [.field "amount" (.atom (.num 9)), .field "signer" (.atom (.symbol "@mallory")),
+   [.field "amount" (.atom (.num 9)), .field "claimed-signer" (.atom (.symbol "@mallory")),
     .field "kind" (.atom (.keyword "draft")), .field "input" (.list [.atom (.num 9)]),
     .field "witness" (.list [])]⟩
 
 private def terms : List Input :=
-  [.signer, .payload, .field "amount", .field "signer", .field "input", .field "kind",
+  [.signer, .payload, .field "amount", .field "claimed-signer", .field "input", .field "kind",
    .field "absent", .literal "draft", .literal "amount"]
 
 private def equals (xs : Option (List SExpr)) : Rule SExpr :=

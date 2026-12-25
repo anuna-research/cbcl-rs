@@ -55,8 +55,7 @@ The installed dialect enforces scope, arity and reserved-name checks too. -/
 def select (p : Proposal) : Option String → Option SExpr
   | none => some p.payload
   | some k =>
-    if k = "witness" ∨ StateKeywordExtraction.routing k = true then none
-    else (fields p.params).lookup k
+    if Keywords.application k then (fields p.params).lookup k else none
 
 /-- Attachment insertion anywhere leaves the proposal unchanged. -/
 theorem attachment_irrelevant (h : Header) (v proof : SExpr)
@@ -68,16 +67,24 @@ theorem attachment_irrelevant (h : Header) (v proof : SExpr)
 theorem payload_preserved (p : Proposal) : select (project p) none = some p.payload := rfl
 
 /-- The witness itself cannot be selected as an application claim. -/
-theorem evidence_hidden (p : Proposal) : select p (some "witness") = none := by
-  simp [select]
+theorem evidence_hidden (p : Proposal) : select p (some "witness") = none := rfl
+
+/-- Even a forged projection cannot expose a reserved parameter. -/
+theorem reserved_hidden (p : Proposal) (k : String) (h : Keywords.application k = false) :
+    select p (some k) = none := by simp [select,h]
+
+theorem bookkeeping_hidden (p : Proposal) (k : String) (h : k ∈ Keywords.bookkeepingKeys) :
+    select p (some k) = none := by
+  apply reserved_hidden
+  exact Bool.eq_false_iff.mpr (fun allowed => ((Keywords.application_iff k).mp allowed).2.2.2.2 h)
 
 /-- A successful read comes from a real, complete field in the original
 message, even if a witness row or a nested payload uses the same name. -/
 theorem select_iff (p : Proposal) (k : String) (value : SExpr)
-    (allowed : k ≠ "witness") (data : StateKeywordExtraction.routing k = false)
+    (allowed : Keywords.application k = true)
     (unique : ((fields (clean p.params)).map Prod.fst).Nodup) :
     select (project p) (some k) = some value ↔ (k, value) ∈ fields (clean p.params) := by
-  simp only [select, allowed, data, Bool.false_eq_true, or_self, ↓reduceIte, project]
+  simp only [select, allowed, ↓reduceIte, project]
   have perm := canonical_preserves (clean p.params)
   constructor
   · intro found

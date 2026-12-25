@@ -13,9 +13,7 @@ use crate::r7::{bounds_of, declared_keywords, verify_state_shape};
 use crate::role::{parse_wrapper_cast, AgentKey, Cast, Endpoint};
 use crate::sexpr::{Atom, SExpr};
 use crate::shape::ShapeViolation;
-use crate::state::{
-    opener, root, wire_address, Act, Rule, StateClause, Value, RESERVED_REPLACES, ROUTING_KEYWORDS,
-};
+use crate::state::{opener, root, wire_address, Act, Rule, StateClause, Value, RESERVED_REPLACES};
 use crate::store::{ContentHash, MessageStore, ThreadId, ThreadedMessageStore};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
@@ -454,13 +452,7 @@ fn intend_impl(
         return Err(Reject::Opener);
     }
     for k in fields.keys() {
-        if ROUTING_KEYWORDS.contains(&k.as_str())
-            || (k == "witness" && (!d.witnesses.is_empty() || !d.threads.is_empty()))
-            || k == RESERVED_REPLACES
-            || k == crate::escrow::PREV
-            || k == crate::escrow::DEPS
-            || k == crate::escrow::NONCE
-        {
+        if !crate::keyword::author_field(k, crate::witness::required(d)) {
             return Err(Reject::Forge(k.clone()));
         }
     }
@@ -754,7 +746,7 @@ fn intend_impl(
                 }
                 if let Message::Dialect { inner, .. } = &mut message {
                     if let Message::Simple { params, .. } = inner.as_mut() {
-                        params.push(SExpr::Atom(Atom::Keyword("witness".into())));
+                        params.push(SExpr::Atom(Atom::Keyword(crate::keyword::WITNESS.into())));
                         params.push(data);
                         *params = crate::canonical::canonical_params(params);
                     }

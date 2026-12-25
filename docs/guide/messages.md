@@ -14,6 +14,8 @@ A CBCL message is an S-expression. Parentheses group a form, the first symbol na
 
 The outer `lang` wrapper selects the installed dialect. In the inner message, `propose` is the verb, also called a performative. `@team` identifies the recipient. A keyword introduces a named field. The question is a string, and the options are a list of two strings. The final fields connect the proposal to a thread and identify the claimed sender.
 
+A message can also carry a `:sender` routing field. Anyone can write `:sender @alice`. The host verifies the signed envelope to establish who signed the act. A witness reads that identity with `(context act signer)`. CBCL reserves `:signer` so an application cannot supply that identity as a message field.
+
 ## How the participants agree on meaning
 
 The receiver uses the definition of `lunch-vote` to interpret `propose`. The definition gives the expansion of the verb and the types of its fields. The protocol specifies where the verb can occur. The installer checks the definition. For example, it rejects a definition that changes a core verb.

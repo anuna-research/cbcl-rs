@@ -806,7 +806,7 @@ pub fn recognize_coordination(message: &Message, d: &Dialect) -> Result<()> {
         if !seen.insert(k) {
             return Err(Error::Invalid("duplicate coordination field"));
         }
-        if cbcl_core::state::ROUTING_KEYWORDS.contains(&k.as_str()) {
+        if cbcl_core::keyword::is_routing(k) {
             continue;
         }
         fields.push(k.as_str());

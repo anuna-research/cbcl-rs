@@ -266,7 +266,7 @@ fn source_selectors_match_lean_and_signed_replay() {
         evidence: Evidence::default(),
         profiles: NoProfiles,
     };
-    let fields = r#":amount 9 :signer @mallory :kind :draft :input (9) :witness ()"#;
+    let fields = r#":amount 9 :claimed-signer @mallory :kind :draft :input (9) :witness ()"#;
     let mut seen = std::collections::BTreeSet::new();
     for case in cases.lines() {
         let mut items = case.split('\t');
@@ -297,4 +297,58 @@ fn source_selectors_match_lean_and_signed_replay() {
     }
     assert_eq!(cases.lines().count(), 243);
     assert_eq!(seen.len(), 3);
+}
+
+#[test]
+fn signer_binding_comes_from_the_envelope_even_with_a_sender_claim() {
+    // The fixture supplies an authenticated @alice. A transport may also
+    // require the routing field to agree before submitting the act.
+    let input = fixture(RULE, "", ":sender @mallory :witness ()");
+    assert_eq!(
+        input.1.innermost_simple().unwrap().sender(),
+        Some("@mallory")
+    );
+    assert_eq!(
+        gate(
+            &input,
+            &Policy {
+                profiles: NoProfiles,
+                evidence: Evidence::default()
+            }
+        ),
+        Verdict::Valid
+    );
+    assert_eq!(gate(&input, &Probe(Verdict::Valid)), Verdict::Valid);
+}
+
+#[test]
+fn signer_is_reserved_only_as_a_parameter_name() {
+    let forged = parse("(tell :signer @mallory)").unwrap();
+    assert!(parse_message(&forged).is_err());
+    assert!(Message::parse_lax(&forged).is_err());
+    let mut m = message("(tell :sender @alice :label :signer :nested (:signer @mallory))");
+    assert_eq!(m.sender(), Some("@alice"));
+    let mut act = Act::from_message(m.clone(), "@alice").unwrap();
+    assert_eq!(act.fields["label"], parse(":signer").unwrap());
+    let Message::Simple { params, .. } = &mut m else {
+        unreachable!()
+    };
+    params.extend([parse(":signer").unwrap(), parse("@mallory").unwrap()]);
+    assert!(!cbcl_core::state::keyword_fields(&m).contains_key("signer"));
+    assert!(Act::from_message(m.clone(), "@alice").is_err());
+    act.message = m;
+    assert!(act.validate_identity().is_err());
+
+    for rule in ["require", "optional"] {
+        let shape = |key| {
+            format!(
+                "(define records (cbcl) @owner
+            (extend publish (to) (tell to))
+            (shape publish ({rule} :{key} string)))"
+            )
+        };
+        install(&shape("claimed-signer"));
+        let err = cbcl_parser::parse_dialect(&parse(&shape("signer")).unwrap()).unwrap_err();
+        assert!(err.contains(":signer"), "{err}");
+    }
 }

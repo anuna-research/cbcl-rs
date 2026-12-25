@@ -28,23 +28,8 @@ pub const MAX_CONTRACT_BYTES: usize = 16384;
 const CORE: &[&str] = &[
     "tell", "ask", "reply", "error", "ok", "cancel", "hello", "bye", "lang",
 ];
-/// Keywords the binder owns; never a field name.
-const ROUTING: &[&str] = &[
-    "from",
-    "thread",
-    "dialect",
-    "caused-by",
-    "to",
-    "sender",
-    "replaces",
-    "audience",
-    "sig",
-    "key",
-    "signing-key",
-    "escrow-prev",
-    "escrow-deps",
-    "escrow-nonce",
-];
+// Additional names used by the JSON contract and signing envelope.
+const CONTRACT_NAMES: &[&str] = &["dialect", "audience", "sig", "key", "signing-key"];
 const RESERVED_NAMES: &[&str] = &["begin", "constructor", "prototype", "__proto__"];
 const RESOURCE_KEYS: &[(&str, &str, u64)] = &[
     ("maxDepth", "max-depth", 16),
@@ -127,8 +112,17 @@ fn identifier(s: &str) -> bool {
         && s.len() <= 48
         && s.chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-        && !ROUTING.contains(&s)
+        && !matches!(
+            cbcl_core::keyword::classify(s),
+            cbcl_core::keyword::Class::Routing | cbcl_core::keyword::Class::Bookkeeping
+        )
+        && !CONTRACT_NAMES.contains(&s)
         && !RESERVED_NAMES.contains(&s)
+}
+
+// The unprefixed symbol signer remains a valid role, verb or type name.
+fn field_name(s: &str) -> bool {
+    identifier(s) && cbcl_core::keyword::author_field(s, false)
 }
 
 fn handle(s: &str) -> bool {
@@ -161,7 +155,7 @@ fn counter_option(value: &Json, depth: usize) -> Result<cbcl_core::sexpr::SExpr,
     }
     if let Some(s) = value.as_str() {
         if let Some(key) = s.strip_prefix(':') {
-            if !identifier(key) {
+            if !field_name(key) {
                 return err("invalid counter keyword");
             }
             return Ok(SExpr::Atom(Atom::Keyword(key.into())));
@@ -433,7 +427,7 @@ fn recognize(json: &Json) -> Result<Contract<'_>, String> {
         }
         let mut fields = Vec::new();
         for (field, ty) in field_map {
-            if !identifier(field) {
+            if !field_name(field) {
                 return err(format!("invalid field name {field}"));
             }
             match ty {
@@ -506,7 +500,7 @@ fn recognize(json: &Json) -> Result<Contract<'_>, String> {
     let mut state = Vec::new();
     let mut escrow = Vec::new();
     for (field, expr) in state_map {
-        if !identifier(field) {
+        if !field_name(field) {
             return err(format!("invalid state field {field}"));
         }
         let Some(items) = expr.as_array() else {

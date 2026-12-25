@@ -18,10 +18,10 @@ the original environment exclusively for custom verbs and dialect names. -/
 def lexicon (ds : List Dialect) : List Dialect :=
   { baseDialect with
     name := "dialect"
-    performatives := heads.map (fun p => ⟨p.1, [], .list []⟩) } :: ds
+    performatives := ⟨"signer", [], .list []⟩ :: heads.map (fun p => ⟨p.1, [], .list []⟩) } :: ds
 
-/-- Two fresh codes for the keyword slots which have witness-specific syntax. -/
-abbrev size (ds : List Dialect) := (symbolTable (lexicon ds)).length + 7 + 2
+/-- Three fresh codes distinguish evidence, dialect pins and the reserved signer. -/
+abbrev size (ds : List Dialect) := (symbolTable (lexicon ds)).length + 7 + 3
 
 private def special {ds : List Dialect} (s : Raw.State (lexicon ds))
     (a : Raw.AtomCode (lexicon ds)) : Fin (size ds) :=
@@ -29,7 +29,8 @@ private def special {ds : List Dialect} (s : Raw.State (lexicon ds))
     (fun i => Raw.nameMatches s i && (Raw.names (lexicon ds))[i] == k)
   if s.mode == 5 && exactName "witness" then 0
   else if s.mode == 5 && exactName "dialect" then 1
-  else a.succ.succ
+  else if s.mode == 5 && exactName "signer" then 2
+  else a.succ.succ.succ
 
 /-- Relabel completed keywords without changing token boundaries or rejection. -/
 def lexer (ds : List Dialect) : FiniteLexer 0x10f800 (size ds) (Raw.State (lexicon ds)) where
@@ -50,20 +51,22 @@ structure Letter (n : Nat) where
   witness : Bool := false
   /-- The dialect keyword in a role wrapper. -/
   pin : Bool := false
+  /-- Reject this name only when a simple message expects a key. -/
+  signer : Bool := false
 
 /-- Exact-name classification uses the stored lexicon only to recover the
 spelling. A lexical entry cannot grant permission to invoke a verb. -/
 def letter (ds : List Dialect) (code : Fin (size ds)) : Letter ds.length :=
-  if code.val < 2 then
+  if code.val < 3 then
     { info := InstalledSyntax.classify ds (.keyword "witness"), tag := .keyword,
-      witness := code.val == 0, pin := code.val == 1 }
-  else if h : code.val - 2 < 7 then
-    let i := code.val - 2
+      witness := code.val == 0, pin := code.val == 1, signer := code.val == 2 }
+  else if h : code.val - 3 < 7 then
+    let i := code.val - 3
     { info := decodeAtom ds ⟨i, by unfold i; omega⟩,
       tag := if i == 0 then .scalar else if i == 1 then .text else
           if i < 5 then .keyword else .symbol }
   else
-    let name := (symbolTable (lexicon ds))[code.val - 9]'(by
+    let name := (symbolTable (lexicon ds))[code.val - 10]'(by
       have lim := code.isLt
       unfold size at lim
       omega)
@@ -76,10 +79,11 @@ the role wrapper with optional pin and evidence before the inner message. -/
 abbrev Mode := Fin 11
 
 private def advanceMode {n : Nat} (m : Mode) (s : Accumulator n) (x : Value n)
-    (roleHead proof pin data : Bool) : Mode :=
+    (roleHead proof pin signer data : Bool) : Mode :=
   if s.count == 0 then if roleHead then 4 else 0
   else if s.head.tag == 1 then
-    if m == 1 then if data then 2 else 3
+    if s.pending == 0 && signer then 3
+    else if m == 1 then if data then 2 else 3
     else if s.pending == 0 && proof then if m == 0 then 1 else 3
     else m
   else match m.val with
@@ -99,9 +103,9 @@ abbrev Combined (n : Nat) := Accumulator n × Frame × Mode
 def codec (n : Nat) := (Accumulator.codec n).product (frames.product (FiniteCodec.fin 10))
 
 private def consume {n : Nat} (p : Combined n) (x : Value n) (c : Child)
-    (roleHead proof pin : Bool) : Combined n :=
+    (roleHead proof pin signer : Bool) : Combined n :=
   (appendValue p.1 x, advance p.2.1 c,
-    advanceMode p.2.2 p.1 x roleHead proof pin (accept .evidence (advance start c)))
+    advanceMode p.2.2 p.1 x roleHead proof pin signer (accept .evidence (advance start c)))
 
 private def finish {n : Nat} (s : Combined n) : Value n :=
   let v := listValue s.1
@@ -115,15 +119,15 @@ def combined (ds : List Dialect) (entry : Option Entry) :
   empty := (InstalledSyntax.empty ds.length, start, 0)
   atom p i :=
     let a := letter ds i
-    consume p (atomValue a.info) (.atom a.tag) a.roles a.witness a.pin
-  list p child := consume p (finish child) (.node child.2.1) false false false
+    consume p (atomValue a.info) (.atom a.tag) a.roles a.witness a.pin a.signer
+  list p child := consume p (finish child) (.node child.2.1) false false false false
   accept p := match entry with
     | none => p.1.count == 1 && p.1.singleton 0
     | some e => accept e p.2.1
 
 /-- Complete set of finite token classes after lexical relabelling. -/
 def alphabet (ds : List Dialect) : FiniteCodec (Fin (size ds)) :=
-  FiniteCodec.fin ((symbolTable (lexicon ds)).length + 8)
+  FiniteCodec.fin ((symbolTable (lexicon ds)).length + 9)
 
 /-- Independently of machine execution, a word must lex successfully and
 encode a forest accepted by the two typed components. -/

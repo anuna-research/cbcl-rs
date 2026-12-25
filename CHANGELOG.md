@@ -18,6 +18,10 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 
 ### Changed
 
+- `:signer` is reserved in simple messages, their shapes and witness rows.
+  Use `(context act signer)` for authenticated identity. [Witness selectors](docs/reference/witnesses.md#selecting-act-data)
+  exclude routing, evidence and compiler bookkeeping. The bundled Spindle
+  and researcher Wasm modules have new pins.
 - [Witness syntax](docs/reference/witnesses.md#migrating-draft-dialects)
   supports direct predicate and theory calls, flat verb targets,
   `(context act signer)`, keyword field selectors and explicit `:pin` and

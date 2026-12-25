@@ -10,7 +10,6 @@ use crate::sexpr::{Atom, SExpr};
 use crate::shape::{ShapeConstraint, ShapeRule, ShapeViolation, TypeConstraint};
 use crate::state::{
     field_type, keyword_fields, opener_verb, Rule, StateBounds, StateClause, RESERVED_REPLACES,
-    ROUTING_KEYWORDS,
 };
 use alloc::collections::BTreeSet;
 use alloc::format;
@@ -366,6 +365,12 @@ pub fn r7_violations(d: &Dialect) -> Vec<R7Violation> {
             )));
             continue;
         }
+        if !crate::keyword::author_field(key, crate::witness::required(d)) {
+            out.push(R7Violation::Typing(format!(
+                "'{verb}' reads reserved :{key} as data"
+            )));
+            continue;
+        }
         match ty(verb, key) {
             None => {
                 if defined(verb) {
@@ -406,16 +411,7 @@ pub fn r7_violations(d: &Dialect) -> Vec<R7Violation> {
                 Rule::LwwMap { key, value, .. } => clock == key || clock == value,
                 _ => false,
             };
-            if conflicts
-                || ROUTING_KEYWORDS.contains(&clock)
-                || [
-                    RESERVED_REPLACES,
-                    crate::escrow::PREV,
-                    crate::escrow::DEPS,
-                    crate::escrow::NONCE,
-                ]
-                .contains(&clock)
-            {
+            if conflicts || !crate::keyword::author_field(clock, crate::witness::required(d)) {
                 out.push(R7Violation::Typing(
                     "LWW clock must be a distinct application field".into(),
                 ));
@@ -951,7 +947,7 @@ pub fn verify_state_shape(d: &Dialect, msg: &Message) -> Result<(), ShapeViolati
         while i < params.len() {
             match &params[i] {
                 SExpr::Atom(Atom::Keyword(k)) => {
-                    if !ROUTING_KEYWORDS.contains(&k.as_str()) && !seen_fields.insert(k) {
+                    if !crate::keyword::is_routing(k) && !seen_fields.insert(k) {
                         return Err(violation(
                             "closed",
                             Some(k),
@@ -960,11 +956,8 @@ pub fn verify_state_shape(d: &Dialect, msg: &Message) -> Result<(), ShapeViolati
                     }
                     // A witness is authenticated protocol metadata. Keep
                     // duplicate detection and the closed payload schema.
-                    let attachment = k == "witness" && !d.witnesses.is_empty();
-                    if !attachment
-                        && !declared.contains(k)
-                        && !ROUTING_KEYWORDS.contains(&k.as_str())
-                    {
+                    let attachment = k == crate::keyword::WITNESS && !d.witnesses.is_empty();
+                    if !attachment && !declared.contains(k) && !crate::keyword::is_routing(k) {
                         return Err(violation(
                             "closed",
                             Some(k),

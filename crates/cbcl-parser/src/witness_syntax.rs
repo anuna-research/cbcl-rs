@@ -154,10 +154,7 @@ fn rule(expr: &mut SExpr, names: &BTreeMap<String, Kind>, act: bool) -> Result<(
 fn term(x: &mut SExpr, act: bool) -> Result<()> {
     match x {
         SExpr::Atom(Atom::Keyword(key)) => {
-            if !act
-                || key == "witness"
-                || cbcl_core::state::ROUTING_KEYWORDS.contains(&key.as_str())
-            {
+            if !act || !cbcl_core::keyword::application_field(key) {
                 return Err(format!(":{key} is not an application field in this scope"));
             }
             *x = SExpr::List(vec![symbol("content"), x.clone()]);

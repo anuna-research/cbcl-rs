@@ -18,13 +18,8 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-/// The reserved bookkeeping keyword (SPEC-019 ADR-1901). Inserted into the
-/// shapes of every writer, delete, and remove verb by the compiler; never
-/// declared by an author; never read as data by any rule.
-pub const RESERVED_REPLACES: &str = "replaces";
-
-/// Routing keywords that a closed shape admits beside the declared fields.
-pub const ROUTING_KEYWORDS: &[&str] = &["caused-by", "thread", "from", "to", "sender"];
+// Preserve the existing public names for state and checkpoint clients.
+pub use crate::keyword::{REPLACES as RESERVED_REPLACES, ROUTING_KEYWORDS};
 
 // ---------------------------------------------------------------------------
 // Clause types
@@ -614,7 +609,13 @@ impl Act {
             .into_iter()
             .map(String::from)
             .collect();
-        let fields = keyword_fields(simple);
+        let mut fields = BTreeMap::new();
+        for (key, value) in state_pairs(simple) {
+            if key == crate::keyword::SIGNER {
+                return Err(":signer is reserved for authenticated identity".into());
+            }
+            fields.insert(String::from(key), value.clone());
+        }
         let address = wire_address(state_identity_message(&message, simple));
         Ok(Act {
             address,
@@ -642,22 +643,12 @@ impl Act {
             Some(CausedBy::Single(h)) => self.predecessors.as_slice() == core::slice::from_ref(h),
             Some(CausedBy::Multiple(hs)) => self.predecessors == *hs,
         };
-        // Mirror keyword_fields exactly, including last-value-wins and its
-        // permissive scan of malformed lists. Structural admission checks the
-        // complete parameter grammar afterward, at the original rejection point.
         let mut fields = BTreeMap::new();
-        if let Message::Simple { params, .. } = simple {
-            let mut i = 0;
-            while i + 1 < params.len() {
-                if let SExpr::Atom(Atom::Keyword(k)) = &params[i] {
-                    if !ROUTING_KEYWORDS.contains(&k.as_str()) {
-                        fields.insert(k.as_str(), &params[i + 1]);
-                    }
-                    i += 2;
-                } else {
-                    i += 1;
-                }
+        for (key, value) in state_pairs(simple) {
+            if key == crate::keyword::SIGNER {
+                return Err(":signer is reserved for authenticated identity".into());
             }
+            fields.insert(key, value);
         }
         let fields_match = fields.len() == self.fields.len()
             && fields
@@ -719,24 +710,30 @@ pub fn wire_address(message: &Message) -> String {
     message_content_hash(message)
 }
 
-/// The keyword parameters of a simple message as a map, routing keywords
-/// excluded.
-pub fn keyword_fields(simple: &Message) -> BTreeMap<String, SExpr> {
-    let mut out = BTreeMap::new();
-    if let Message::Simple { params, .. } = simple {
-        let mut i = 0;
-        while i + 1 < params.len() {
-            if let SExpr::Atom(Atom::Keyword(k)) = &params[i] {
-                if !ROUTING_KEYWORDS.contains(&k.as_str()) {
-                    out.insert(k.clone(), params[i + 1].clone());
-                }
-                i += 2;
-            } else {
-                i += 1;
+// Scan only keys. Keyword values and nested forms never start a new pair.
+// Compiler fields remain available to the state kernels.
+fn state_pairs(simple: &Message) -> impl Iterator<Item = (&str, &SExpr)> {
+    let mut iter = match simple {
+        Message::Simple { params, .. } => params.as_slice(),
+        _ => &[],
+    }
+    .iter();
+    core::iter::from_fn(move || loop {
+        if let SExpr::Atom(Atom::Keyword(k)) = iter.next()? {
+            let value = iter.next()?;
+            if !crate::keyword::is_routing(k) {
+                return Some((k.as_str(), value));
             }
         }
-    }
-    out
+    })
+}
+
+/// State fields, including compiler metadata. Never project a signer from data.
+pub fn keyword_fields(simple: &Message) -> BTreeMap<String, SExpr> {
+    state_pairs(simple)
+        .filter(|(k, _)| *k != crate::keyword::SIGNER)
+        .map(|(k, v)| (String::from(k), v.clone()))
+        .collect()
 }
 
 /// The accepted opener, if present: the act of the protocol's opener verb.

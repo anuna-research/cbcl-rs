@@ -783,11 +783,15 @@ fn parse_simple(
                     )));
                 }
                 let val = &tail[i + 1];
-                if k == "thread" {
+                if k == crate::keyword::SIGNER {
+                    return Err(MessageParseError(String::from(
+                        ":signer is reserved for authenticated identity",
+                    )));
+                } else if k == crate::keyword::THREAD {
                     thread = Some(extract_string_or_symbol(val));
-                } else if k == "sender" {
+                } else if k == crate::keyword::SENDER {
                     sender_val = Some(extract_string_or_symbol(val));
-                } else if k == "caused-by" {
+                } else if k == crate::keyword::CAUSED_BY {
                     caused_by = Some(parse_caused_by(val)?);
                 } else {
                     params.push(tail[i].clone());

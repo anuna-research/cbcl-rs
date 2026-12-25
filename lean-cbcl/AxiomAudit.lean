@@ -2901,7 +2901,14 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.StateKeywordExtraction.shape_member
 #print axioms CBCL.StateKeywordExtraction.shape_numeric
 #print axioms CBCL.StateKeywordExtraction.header_lookup
-#print axioms CBCL.StateKeywordExtraction.routing_absent
+#print axioms CBCL.Keywords.application_iff
+#print axioms CBCL.Keywords.guarded_iff
+#print axioms CBCL.Keywords.signer_reserved
+#print axioms CBCL.StateKeywordExtraction.parseBoundary_sound
+#print axioms CBCL.StateKeywordExtraction.excluded_absent
+#print axioms CBCL.Witness.reserved_hidden
+#print axioms CBCL.Witness.bookkeeping_hidden
+#print axioms CBCL.Witness.From.no_reserved_cut
 #print axioms CBCL.StateKeywordExtraction.extract_sound
 #print axioms CBCL.StateKeywordExtraction.checked_amount
 #print axioms CBCL.StateKeywordExtraction.successive_compiled
@@ -3632,6 +3639,8 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.Routes.admitted_optimal
 
 -- Witness source arguments and their signed representations.
+#print axioms CBCL.Witness.Surface.sender_slot
+#print axioms CBCL.Witness.Surface.reserved_slot
 #print axioms CBCL.Witness.Surface.signer_from_header
 #print axioms CBCL.Witness.Surface.reserved_hidden
 #print axioms CBCL.Witness.Surface.lower_correct

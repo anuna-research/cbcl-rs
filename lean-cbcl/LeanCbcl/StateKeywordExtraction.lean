@@ -1,5 +1,6 @@
 import LeanCbcl.StateNonnegativeAdmission
 import LeanCbcl.InstalledSyntax
+import LeanCbcl.Keyword
 
 /-! Numeric extraction from recognized keyword/value rows. Shape's first-match
 scan and the native state's last-value map are deliberately distinct. R7's
@@ -9,8 +10,8 @@ set_option autoImplicit false
 namespace CBCL.StateKeywordExtraction
 open State StateNonnegativeAdmission
 
-/-- Routing metadata is excluded from native state fields. -/
-def routing (key : String) : Bool := ["caused-by","thread","from","to","sender"].contains key
+/-- State retains bookkeeping for internal use and omits envelope identities. -/
+def excluded (key : String) : Bool := Keywords.routingKeys.contains key || key == "signer"
 
 /-- Raw parameter rows, retaining order and duplicates for recognition. -/
 abbrev Rows := List (String × SExpr)
@@ -49,23 +50,21 @@ theorem parse_sound (params : List SExpr) (rows : Rows) (parsed : parse params =
   | case3 params => simp [parse] at parsed
 
 /-- Message-boundary recognition rejects all duplicate keywords, including
-lifted routing metadata. This is stronger than the R7 data-only gate below. -/
+lifted routing metadata. The signer is supplied by the authenticated envelope. -/
 def parseBoundary (params : List SExpr) : Option Rows := do
   let rows ← parse params
-  if (rows.map Prod.fst).Nodup then some rows else none
+  if (rows.map Prod.fst).Nodup ∧ "signer" ∉ rows.map Prod.fst then some rows else none
 
 /-- The boundary recognizes the complete input with no duplicate keyword names. -/
 theorem parseBoundary_sound (params : List SExpr) (rows : Rows)
     (accepted : parseBoundary params = some rows) :
-    encode rows = params ∧ (rows.map Prod.fst).Nodup := by
+    encode rows = params ∧ (rows.map Prod.fst).Nodup ∧ "signer" ∉ rows.map Prod.fst := by
   cases parsed : parse params with
   | none => simp [parseBoundary,parsed] at accepted
   | some found =>
-    by_cases unique : (found.map Prod.fst).Nodup
-    · have same : found = rows := by simpa [parseBoundary,parsed,unique] using accepted
-      subst rows
-      exact ⟨parse_sound params found parsed,unique⟩
-    · simp [parseBoundary,parsed,unique] at accepted
+    simp [parseBoundary, parsed] at accepted
+    obtain ⟨⟨unique, absent⟩, rfl⟩ := accepted
+    exact ⟨parse_sound params found parsed, unique, by simpa using absent⟩
 
 /-- Canonical message-boundary order. Whole rows move; values stay opaque.
 The oracle's closed profile has only keyword/value rows, no positional slots. -/
@@ -76,8 +75,8 @@ def canonicalRows (rows : Rows) : Rows :=
 theorem canonicalRows_perm (rows : Rows) : (canonicalRows rows).Perm rows :=
   List.mergeSort_perm rows _
 
-/-- State-bearing data rows after the native routing-key exclusion. -/
-def dataRows (rows : Rows) : Rows := rows.filter (fun row => !routing row.1)
+/-- State-bearing data rows after the native envelope exclusion. -/
+def dataRows (rows : Rows) : Rows := rows.filter (fun row => !excluded row.1)
 
 /-- Native R7's duplicate-data-key condition. Routing keys are not included. -/
 def Unique (rows : Rows) : Prop := ((dataRows rows).map Prod.fst).Nodup
@@ -187,7 +186,7 @@ theorem shape_member (rows : Rows) (key : String) (n : Int)
 /-- The admitted first-shape/last-state numeric equality follows from grammar,
 R7 uniqueness and routing exclusion, not a NumericExtraction oracle. -/
 theorem shape_numeric (rows : Rows) (unique : Unique rows) (key : String) (n : Int)
-    (dataKey : routing key = false) (found : findItems key (encode rows) = some (.atom (.num n))) :
+    (dataKey : excluded key = false) (found : findItems key (encode rows) = some (.atom (.num n))) :
     (fields rows).lookup key = some (.int n) := by
   apply numeric_member rows unique key n
   exact List.mem_filter.mpr ⟨shape_member rows key n found,by simp [dataKey]⟩
@@ -209,13 +208,13 @@ theorem header_lookup (header params : List SExpr) (key : String) (clean : clean
       | keyword _ => contradiction
       | str _ | symbol _ | num _ | bool _ => exact ih parts.2
 
-/-- No routing key can appear among materialized state fields. -/
-theorem routing_absent (rows : Rows) (key : String) (route : routing key = true) : (fields rows).lookup key = none := by
+/-- No excluded key can appear among materialized state fields. -/
+theorem excluded_absent (rows : Rows) (key : String) (route : excluded key = true) : (fields rows).lookup key = none := by
   apply List.lookup_eq_none_iff.mpr
   intro pair member
   obtain ⟨raw,inside,decoded⟩ := List.mem_filterMap.mp member
   obtain ⟨name,value⟩ := raw
-  have allowed : routing name = false := by
+  have allowed : excluded name = false := by
     have original : (name,value) ∈ dataRows rows := by simpa using inside
     simpa using (List.mem_filter.mp original).2
   cases found : decode value with
@@ -253,9 +252,9 @@ theorem checked_amount (shapes : List StateInstalledLegacy.WriterShape) (verb ke
     (mandatory : StateInstalledLegacy.mandatoryNonnegative shapes verb key = true) (writer : act.verb = verb)
     (checked : checkedWriter shapes act (.list (header ++ params)) = true) : 0 ≤ amount key act := by
   obtain ⟨rows,encoded,unique,extracted⟩ := extract_sound params act.fields accepted
-  cases route : routing key with
+  cases route : excluded key with
   | true =>
-    have absent : act.get key = none := by simp only [Act.get,← extracted,routing_absent rows key route]
+    have absent : act.get key = none := by simp only [Act.get,← extracted,excluded_absent rows key route]
     simp [amount,absent]
   | false =>
     obtain ⟨n,found,positive⟩ := checked_numeric shapes verb key act (.list (header ++ params)) mandatory writer checked

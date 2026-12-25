@@ -811,3 +811,132 @@ fn source_checks_scope_arity_headers_and_reserved_names() {
         );
     }
 }
+
+fn check_keyword_selectors(k: &str, visible: bool, cut: bool, slot: bool) {
+    let registry = dialect_hash(&dialect(""));
+    let lang = format!(r#":pin "{FIXTURE_PIN}" :fuel 5000000"#);
+    let check = |clauses: String, expected| {
+        let result = parse_dialect(&parse(&format!("{PREFIX} {clauses})")).unwrap());
+        assert_eq!(result.is_ok(), expected, "{clauses} {:?}", result.err());
+    };
+    check(format!("(witness submit (= :{k} 1))"), visible);
+    check(
+        format!("(witness (act submit) (= (content :{k}) 1))"),
+        visible,
+    );
+    check(
+        format!("(witness cast (every p cast (= (field p :{k}) 1)))"),
+        visible,
+    );
+    check(
+        format!("(witness submit (= (literal :{k}) (literal :{k})))"),
+        true,
+    );
+    check(
+        format!(
+            "(predicate permit (x) (lang demo {lang}))
+        (witness submit (any (= 1 1) (permit :{k})))"
+        ),
+        visible,
+    );
+    check(
+        format!(
+            "(theory access (lang demo {lang}))
+        (witness submit (access (ok ?{k})))"
+        ),
+        slot,
+    );
+    for pin in [format!(":{k}"), format!("(content :{k})")] {
+        check(
+            format!(
+                "(threads (registry {registry}))
+            (theory access (lang demo {lang} (from (thread registry people (at {pin})) approved)))
+            (witness submit (access (ok)))"
+            ),
+            cut,
+        );
+    }
+}
+
+#[test]
+fn witnesses_can_only_select_application_fields() {
+    use cbcl_core::keyword::{BOOKKEEPING_KEYWORDS, ROUTING_KEYWORDS};
+    for k in ROUTING_KEYWORDS
+        .iter()
+        .chain(BOOKKEEPING_KEYWORDS)
+        .chain(&["signer", "witness"])
+    {
+        check_keyword_selectors(k, false, false, *k == "sender");
+    }
+    for k in [
+        "amount",
+        "escrow-next",
+        "replaces-id",
+        "claimed-signer",
+        "pin",
+        "fuel",
+    ] {
+        check_keyword_selectors(k, true, true, true);
+    }
+    let d = dialect("(witness cast (= (context act signer) @a))");
+    assert_eq!(
+        result(&d, ":witness ((@a :label :signer))"),
+        AdmissionState::Accepted
+    );
+    assert!(matches!(
+        result(&d, ":witness ((@a :signer @b))"),
+        AdmissionState::Rejected(_)
+    ));
+}
+
+#[test]
+#[ignore = "requires lake build in lean-cbcl"]
+fn keyword_boundaries_agree_with_lean() {
+    use cbcl_core::keyword;
+    let run = std::process::Command::new("lake")
+        .args(["env", "lean", "--run", "KeywordOracle.lean"])
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean-cbcl"))
+        .output()
+        .unwrap();
+    let cases = String::from_utf8(run.stdout).unwrap();
+    assert!(
+        run.status.success(),
+        "{cases}{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let mut seen = std::collections::BTreeSet::new();
+    for row in cases.lines() {
+        let cols: Vec<_> = row.split('\t').collect();
+        let &[k, class, plain, guarded, act, accepted, literal, allowed, visible, lowered, cut, slot] =
+            cols.as_slice()
+        else {
+            panic!("unexpected Lean output {row}")
+        };
+        assert!(seen.insert(k));
+        assert_eq!(format!("{:?}", keyword::classify(k)), class, "{k}");
+        assert_eq!(keyword::author_field(k, false).to_string(), plain, "{k}");
+        assert_eq!(keyword::author_field(k, true).to_string(), guarded, "{k}");
+        for (input, ok) in [(act, accepted), (literal, allowed)] {
+            assert_eq!(
+                parse_message(&parse(input).unwrap()).is_ok().to_string(),
+                ok,
+                "{input}"
+            );
+        }
+        assert_eq!(keyword::application_field(k).to_string(), visible, "{k}");
+        assert_eq!(visible, lowered, "{k}");
+        check_keyword_selectors(
+            k,
+            visible.parse().unwrap(),
+            cut.parse().unwrap(),
+            slot.parse().unwrap(),
+        );
+    }
+    for k in keyword::ROUTING_KEYWORDS
+        .iter()
+        .chain(keyword::BOOKKEEPING_KEYWORDS)
+        .chain(&["signer", "witness", "amount", "pin", "fuel"])
+    {
+        assert!(seen.contains(k), "missing Lean case {k}");
+    }
+}

@@ -2,7 +2,8 @@
 use super::*;
 use crate::threads::BoundThreads;
 use alloc::format;
-use program::{application_field, form};
+use cbcl_core::keyword::application_field;
+use program::form;
 
 pub(super) enum Cut<'a> {
     Pinned(&'a str),

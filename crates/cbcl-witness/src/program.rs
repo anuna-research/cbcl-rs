@@ -2,6 +2,7 @@
 use super::*;
 
 use alloc::{boxed::Box, format};
+use cbcl_core::keyword::application_field;
 use language::{Block, Goal};
 
 type Result<T> = core::result::Result<T, String>;
@@ -120,7 +121,7 @@ impl<'a> Program<'a> {
                 }
                 (kind @ ("theory" | "predicate"), [name, rest @ ..]) => {
                     let name = language::name(name)?;
-                    if syntax::reserved(name) {
+                    if syntax::reserved(name) || name == cbcl_core::keyword::SIGNER {
                         return Err(format!("reserved witness operator {name}"));
                     }
                     let (params, body) = match (kind, rest) {
@@ -297,10 +298,6 @@ impl Rule<'_> {
     }
 }
 
-pub(super) fn application_field(key: &str) -> bool {
-    !key.is_empty() && key != "witness" && !cbcl_core::state::ROUTING_KEYWORDS.contains(&key)
-}
-
 // Only the judgement has CBCL input slots. Variables inside a signed theory
 // belong to its own language. A value replacing a slot is never evaluated.
 fn collect_inputs<'a>(
@@ -375,7 +372,9 @@ fn term<'a>(d: &Dialect, x: &'a SExpr, scope: Scope, vars: &[&str]) -> Result<Te
             Ok(Term::Content(Some(k)))
         }
         ("key", [p]) => Ok(Term::Key(var(p)?)),
-        ("field", [p, SExpr::Atom(Atom::Keyword(k))]) if k != "evidence" => {
+        ("field", [p, SExpr::Atom(Atom::Keyword(k))])
+            if k != "evidence" && application_field(k) =>
+        {
             Ok(Term::Field(var(p)?, k))
         }
         ("count", [domain]) => Ok(Term::Count(collection(d, domain)?)),

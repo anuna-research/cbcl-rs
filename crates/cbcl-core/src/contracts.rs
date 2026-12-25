@@ -833,6 +833,15 @@ pub fn install(d: &mut crate::dialect::Dialect) -> Result<(), String> {
     }
     for shape in &mut d.shapes {
         let location = format!("dialect {} shape {}", d.name, shape.performative);
+        for rule in &shape.rules {
+            if matches!(rule, ShapeRule::Require { keyword, .. } | ShapeRule::Optional { keyword, .. }
+                if keyword == crate::keyword::SIGNER)
+            {
+                return Err(format!(
+                    "{location}: :signer is reserved for authenticated identity"
+                ));
+            }
+        }
         rules(&mut shape.rules, &mut compiler, &location)?;
     }
     Ok(())

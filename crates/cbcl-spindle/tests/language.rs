@@ -9,7 +9,7 @@ use cbcl_witness::{self as witness, Evidence, NoProfiles, Profiles};
 use Admission::*;
 
 mod fixture;
-const SPINDLE_PIN: &str = "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692";
+const SPINDLE_PIN: &str = "f1220dea6a063d1863a337581a4c9e686c4ed85da37d4828810264d7aabe45797cf32";
 const TREASURY: &str = include_str!("../examples/treasury.cbcl");
 
 fn install(src: &str) -> Dialect {
@@ -99,6 +99,28 @@ fn typed_slots_are_values_and_cannot_add_rules() {
         )
     };
     assert_eq!(trial(":recipient @bob :amount 9 :witness ()"), Accepted);
+    // The theory binds ?sender to the authenticated key in both directions.
+    assert_eq!(
+        trial(":sender @mallory :recipient @bob :amount 9 :witness ()"),
+        Accepted
+    );
+    let spoof = mint(
+        "@mallory",
+        ":sender @alice :recipient @bob :amount 9 :witness ()",
+    );
+    // No fact grants or denies Mallory this payment.
+    assert_eq!(
+        check(&d, &spoof, &Evidence::default(), &Spindle::new()),
+        Pending
+    );
+    let denied = theory(
+        "(given (may (pay @alice @bob 9))) (given (forbidden (pay @mallory @bob 9)))",
+        "(may (pay ?sender ?recipient ?amount))",
+    );
+    assert!(matches!(
+        check(&denied, &spoof, &Evidence::default(), &Spindle::new()),
+        Rejected(_)
+    ));
     for fields in [
         ":recipient @bob :amount 8 :witness ()",
         ":recipient @mallory :amount 9 :witness ()",

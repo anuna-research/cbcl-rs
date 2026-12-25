@@ -140,9 +140,22 @@ Run the [example](../../crates/cbcl-parser/examples/proof_carrying_act/main.rs) 
 | `(field p :input)` | A scalar supplied by participant `p` in the witness, subject to verification. |
 | `(context act signer)` | The authenticated signer key. |
 
-Use `(= :kind (literal :draft))` to check for a keyword value. In a predicate argument or built-in test, `:kind` reads a field, while `(literal :draft)` supplies data. Set members, field names in `(field p :name)`, adapter declarations and theory propositions keep their own syntax. `(context act signer)` is also available on the signed nomination. A field named `:signer` can never change that identity.
+Use `(= :kind (literal :draft))` to check for a keyword value. In a predicate argument or built-in test, `:kind` reads a field, while `(literal :draft)` supplies data. Set members, field names in `(field p :name)`, adapter declarations and theory propositions keep their own syntax. `(context act signer)` is also available on the signed nomination. The host must authenticate the signed envelope before relying on this identity.
 
-Application fields and positional content are valid only in act obligations. The parser rejects `:witness` and the routing keys `:thread`, `:caused-by`, `:sender`, `:from` and `:to` as selectors. Named lookups use the same unexpanded simple act that supplies the challenge. A nested field, a keyword in value position or a witness row cannot supply a missing act parameter. Missing or ambiguous fields make the individual test `Invalid`. The usual `any` rules still permit an explicitly declared alternative.
+**Sender and signer.** In `(tell :sender @alice)`, `:sender` records a routing claim. Reading it cannot establish who signed the act. In a witness, `(context act signer)`, its canonical spelling `sender`, and the theory slot `?sender` all refer to the authenticated signer. None reads the `:sender` parameter. CBCL rejects `:signer` as a top-level act parameter, a shape field on that act or a claim in a witness row. Use a descriptive name such as `:claimed-signer` for a separate application claim.
+
+The [core keyword classifier](../../crates/cbcl-core/src/keyword.rs) determines which names a witness may select.
+
+| Name | Meaning |
+| --- | --- |
+| `:sender`, `:from`, `:to`, `:thread`, `:caused-by` | Routing and causal metadata |
+| `:signer` | Reserved for the envelope identity |
+| `:witness` | Evidence attachment in a guarded dialect |
+| `:replaces`, `:escrow-prev`, `:escrow-deps`, `:escrow-nonce` | Bookkeeping used by the state machine |
+
+These names are unavailable to act field selectors, `(field p :name)`, application slots in theory questions and dynamic snapshot selectors such as `(at :cut)`. Installation checks every alternative, including the branches of `any`. Matching uses the entire key. For example, `:escrow-next` remains available. The options `:pin` and `:fuel` are local to the language header and remain ordinary act fields elsewhere. Keyword values such as `:label :signer` and opaque nested data keep their meaning.
+
+Application fields and positional content are valid only in act obligations. Named lookups use the same unexpanded simple act that supplies the challenge. A nested field, a keyword in value position or a witness row cannot supply a missing act parameter. Missing or ambiguous fields make the individual test `Invalid`. The usual `any` rules still permit an explicitly declared alternative.
 
 The adapter receives each typed argument under its formal name in `call.bindings`. Lists retain their order, nesting and atom types. For example, the integer `9` differs from the string `"9"`. Compare structured values with `=` or pass them to a profile. Set members remain scalar. Each selected value allows at most 256 nodes, 4 KiB of atoms and depth 32. Larger inputs can use signed content addresses with a profile that verifies the evidence against those addresses.
 
@@ -155,7 +168,7 @@ The issuer can publish rules in the dialect and use them to decide who may perfo
 (set frozen @bob)
 (theory mint-policy
   (lang spindle
-    :pin "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692"
+    :pin "f1220dea6a063d1863a337581a4c9e686c4ed85da37d4828810264d7aabe45797cf32"
     :fuel 20000000
     (from accredited eligible)
     (from frozen suspended)
@@ -198,7 +211,7 @@ The [source parser](../../crates/cbcl-parser/src/witness_syntax.rs) lowers the f
 | `:pin "digest" :fuel 5000000` | `(semantics "digest" 5000000)` |
 | `(at :cut)` in a thread read | `(at (content :cut))` |
 
-Equivalent forms retain the same dialect hash and proposal challenge. For a flat act target, call the verifier directly. Inside an existing `(act verb)` obligation, bare keywords still denote literals. The parser resolves forward declarations before distinguishing evaluated predicate arguments from an opaque theory proposition. Built-in witness operators are reserved as verifier names.
+Equivalent forms retain the same dialect hash and proposal challenge. For a flat act target, call the verifier directly. Inside an existing `(act verb)` obligation, bare keywords still denote literals. The parser resolves forward declarations before distinguishing evaluated predicate arguments from an opaque theory proposition. Built-in witness operators and `signer` are reserved as verifier names. Rename any existing `:signer` claim and re-sign the changed dialect.
 
 Earlier drafts using unnamed language blocks, unpinned interpreters or symbolic thread types require migration. Choose a local name, pin the execution profile, name each proof field after the local predicate and use an explicit historical cut. If these changes alter the signed bytes, reissue the dialect and presentations together. Keep the original verifier revision and artifacts for prior transcripts. See [typed thread bindings](#typed-thread-bindings).
 
@@ -277,7 +290,7 @@ Use `(from <source> <local-name>)` in any language block. CBCL reads the source 
 | `(from (thread registry issuers (at "f1220…")) accredited)` | The `issuers` set at a fixed cut of the bound registry becomes `accredited`. |
 | `(from (thread registry issuers (at :cut)) accredited)` | The act supplies the cut digest in its signed `:cut` field. |
 
-The signed block includes the sources and local names. The local names must be unique within that block. Several names may refer to the same source. A named set may be declared later in the dialect. A field selector requires act scope and cannot select routing metadata or evidence. CBCL validates these constraints before dispatch, including branches of `any` and blocks in unsupported languages.
+The signed block includes the sources and local names. The local names must be unique within that block. Several names may refer to the same source. A named set may be declared later in the dialect. A dynamic cut requires an [application field](#selecting-act-data) in act scope. CBCL validates these constraints before dispatch, including branches of `any` and blocks in unsupported languages.
 
 CBCL resolves the whole block before calling the language. A bad pin or mismatched provenance makes this leaf `Invalid`, including when another source is missing. Otherwise any missing source yields `Unknown`. Only complete inputs reach the adapter. An empty set is complete and retains its declared element type when it comes from state. Other leaves continue to combine through `all` and `any`.
 
@@ -373,7 +386,7 @@ The [complete dialect](../../crates/cbcl-vc/examples/peer-review.cbcl) separates
 (set accreditation-authorities "did:key:z6Mk…")
 (predicate researcher (key organisation)
   (lang w3c-researcher-jwt-v1
-    :pin "f12204119b3e75807e867b26bfd1e0cdf2dc993fc35754e8e96f1d6682e9ee318d0cd"
+    :pin "f122008a79971daef4d89739cda1511fbb5cdc64f46577af3db75ff1a0662c7c9ff42"
     :fuel 20000000
     (from accreditation-authorities issuers)
     (at "2026-07-01T00:00:00Z")))
@@ -778,7 +791,7 @@ The [treasury example](../../crates/cbcl-spindle/examples/thread-treasury.cbcl) 
 (threads (registry accreditation))
 (theory mint-policy
   (lang spindle
-    :pin "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692"
+    :pin "f1220dea6a063d1863a337581a4c9e686c4ed85da37d4828810264d7aabe45797cf32"
     :fuel 20000000
     (from (thread registry issuers (at :cut)) accredited)
     (normally permit (accredited ?holder) (may (mint ?holder)))))
@@ -827,7 +840,7 @@ For example, suppose an independent registry records suspended keys in the set-v
 (set frozen (snapshot "f1220…"))
 (theory mint-policy
   (lang spindle
-    :pin "f122077009c59f3d7922f4aaffa94e01b3e9df2d6fbaf9d53d22b8fb304866a094692"
+    :pin "f1220dea6a063d1863a337581a4c9e686c4ed85da37d4828810264d7aabe45797cf32"
     :fuel 20000000
     (given (accredited @alice))
     (from frozen suspended)
@@ -928,7 +941,8 @@ The structural grammar accepts a single symbol-headed question or a sequence of 
 1. [`table_correct`](../../lean-cbcl/LeanCbcl/WitnessTable.lean) checks all 82 rows with kernel reduction. Each row contains an acceptance mask, 28 atom transitions and 82 completed-list transitions. Every one of the 9,020 transitions stays in bounds and implements the specified update.
 2. [`rustGrammarEquivalence`](../../lean-cbcl/LeanCbcl/WitnessRefinement.lean) lifts those finite checks by induction to **every finite parsed forest**. The model of the table traversal and the pushdown recogniser agree for each entry point.
 3. `raw_table_equivalence` connects the scalar recogniser to the table whenever the front ends produce the same classified forest. Rust tests exercise each transition with concrete trees and compare 147 text fixtures through the parser and admission paths. These checks supplement the separate 540 computation cases.
-4. [`lower_correct` and `verdict_equivalence`](../../lean-cbcl/LeanCbcl/WitnessSurface.lean) relate source selectors on an authenticated proposal with unique fields to reads on the canonical projection. The relation holds for every evidence store after the scope, arity and resource checks. [Rust](../../crates/cbcl-parser/tests/witness_boundary.rs) compares canonical bytes and verdicts against [243 live Lean cases](../../lean-cbcl/WitnessSurfaceOracle.lean), including keyword literals, absent fields and a signed application field named `:signer`.
+4. [`lower_correct` and `verdict_equivalence`](../../lean-cbcl/LeanCbcl/WitnessSurface.lean) relate source selectors on an authenticated proposal with unique fields to reads on the canonical projection. The relation holds for every evidence store after the scope, arity and resource checks. [Rust](../../crates/cbcl-parser/tests/witness_boundary.rs) compares canonical bytes and verdicts against [243 live Lean cases](../../lean-cbcl/WitnessSurfaceOracle.lean), including keyword literals, absent fields and a distinct application field named `:claimed-signer`.
+5. [Keyword classification](../../lean-cbcl/LeanCbcl/Keyword.lean) characterises application names for all strings. The [selector proofs](../../lean-cbcl/LeanCbcl/Witness.lean) rule out bookkeeping reads even on a forged projection. [Rust](../../crates/cbcl-parser/tests/witness.rs) checks installation, authoring, message recognition and selector behaviour against the [live keyword oracle](../../lean-cbcl/KeywordOracle.lean) for every reserved name and a sample of application names.
 
 The trusted boundary includes Rust execution of byte indexing, symbol comparison and tree traversal. Lexical agreement is an explicit premise. The SPEC-018 lexer covers signed integer syntax. The Rust structural classifier groups its additional floating-point and decimal atoms with other scalar literals. The proof does not establish general lexer, compiler, resource-limit, binding, verifier or cryptographic equivalence.
 

@@ -10,9 +10,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-pub const PREV: &str = "escrow-prev";
-pub const DEPS: &str = "escrow-deps";
-pub const NONCE: &str = "escrow-nonce";
+pub use crate::keyword::{ESCROW_DEPS as DEPS, ESCROW_NONCE as NONCE, ESCROW_PREV as PREV};
 
 /// The default preserves existing per-signer resource ownership.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -1051,10 +1049,7 @@ pub fn declaration_errors(d: &crate::dialect::Dialect) -> Vec<String> {
     let Some(clause) = &d.state else {
         return errors;
     };
-    let reserved = |key: &str| {
-        [PREV, DEPS, NONCE, crate::state::RESERVED_REPLACES].contains(&key)
-            || crate::state::ROUTING_KEYWORDS.contains(&key)
-    };
+    let reserved = |key: &str| !crate::keyword::author_field(key, crate::witness::required(d));
     for (name, rule) in clause.fields() {
         let Rule::BoundedCounter(c) = rule else {
             continue;

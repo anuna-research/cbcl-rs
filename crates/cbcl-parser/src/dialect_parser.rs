@@ -15,7 +15,7 @@ use cbcl_core::role::{
 };
 use cbcl_core::sexpr::{Atom, SExpr};
 use cbcl_core::shape::ShapeConstraint;
-use cbcl_core::state::{StateBounds, StateClause, RESERVED_REPLACES};
+use cbcl_core::state::{StateBounds, StateClause};
 
 /// Parse a dialect definition from a `(define name extends author clauses...)` form (REQ-045).
 ///
@@ -157,7 +157,7 @@ pub(crate) fn parse_definition(
         for shape in &shapes {
             let declares = shape.rules.iter().any(|r| matches!(r,
                 cbcl_core::shape::ShapeRule::Require { keyword, .. }
-                | cbcl_core::shape::ShapeRule::Optional { keyword, .. } if keyword == RESERVED_REPLACES || keyword == cbcl_core::escrow::PREV || keyword == cbcl_core::escrow::DEPS || keyword == cbcl_core::escrow::NONCE));
+                | cbcl_core::shape::ShapeRule::Optional { keyword, .. } if cbcl_core::keyword::classify(keyword) == cbcl_core::keyword::Class::Bookkeeping));
             if declares {
                 return Err(alloc::format!(
                     "shape '{}' declares compiler bookkeeping (:replaces or :escrow-*), which is reserved and inserted by the compiler (SPEC-019 REQ-1907)",
