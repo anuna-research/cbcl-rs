@@ -14,7 +14,7 @@ print(pathlib.Path(p["manifest_path"]).parents[2])')
 fi
 git -C "$SPINDLE_ROOT" diff --exit-code "$revision" -- lean/
 test -z "$(git -C "$SPINDLE_ROOT" ls-files --others --exclude-standard -- 'lean/*.lean')"
-(cd lean-cbcl && lake build LeanCbcl.SpindleBindings)
+(cd lean-cbcl && lake build LeanCbcl.WitnessEntries)
 cd "$SPINDLE_ROOT/lean"
 export MATHLIB_NO_CACHE_ON_UPDATE=1
 lake build Spindle.Modal.Reason

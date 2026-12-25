@@ -7,7 +7,7 @@ CBCL has three layers. The reader converts text into values. The message parser 
 - [[definitions|Dialect definitions and templates]] — define verbs, substitute arguments, select a template branch, or set expansion limits.
 - [[shapes|Shapes and types]] — declare field types, defaults, constraints, and named types.
 - [[protocols|Protocols and roles]] — specify order, alternatives, joins, repetition, participants, and causal evidence.
-- [[witnesses|Witnesses]] — require evidence for a cast or an act, and replay the check.
+- [[witnesses|Witnesses]] — inspect a pinned language, check its policy and verify evidence for a cast or act.
 - [[state-language|State language]] — calculate state, define a threshold, freeze a result, or allocate rights.
 
 ## How to read a form

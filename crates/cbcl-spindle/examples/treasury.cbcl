@@ -6,23 +6,24 @@
   (protocol (then begin mint))
   (witness mint
     (lang spindle
-      :pin "f12208fb0cad367f9394bd57d2264a43c55203209874cb66c4d8227810b1f5c782040"
-      (predicate accredited ((holder symbol)))
-      (predicate mandate ((to symbol) (amount integer) (book string)))
-      (predicate mint ((holder symbol) (to symbol) (amount integer) (book string)))
-      (given (mandate @room 9 "t"))
-      (given (trusted @bank))
-      (given (attests @bank @alice))
-      (given (attests @bank @bob))
-      (given (suspended @bob))
-      (always recognise
-        (and (trusted ?issuer) (attests ?issuer ?holder))
-        (accredited ?holder))
-      (normally permit
-        (and (accredited ?holder) (mandate ?to ?n ?book))
-        (may (mint ?holder ?to ?n ?book)))
-      (normally freeze
-        (and (suspended ?holder) (mandate ?to ?n ?book))
-        (forbidden (mint ?holder ?to ?n ?book)))
-      (prefer freeze permit)
-      (query (may (mint ?signer ?recipient ?amount ?thread))))))
+      :pin "f1220244b7785c65bd9384b455902556d55be631d2f235daff07ab0ec3cf5ab12bfed"
+      (verify
+        (predicate accredited ((holder symbol)))
+        (predicate mandate ((to symbol) (amount integer) (book string)))
+        (predicate mint ((holder symbol) (to symbol) (amount integer) (book string)))
+        (given (mandate @room 9 "t"))
+        (given (trusted @bank))
+        (given (attests @bank @alice))
+        (given (attests @bank @bob))
+        (given (suspended @bob))
+        (always recognise
+          (and (trusted ?issuer) (attests ?issuer ?holder))
+          (accredited ?holder))
+        (normally permit
+          (and (accredited ?holder) (mandate ?to ?n ?book))
+          (may (mint ?holder ?to ?n ?book)))
+        (normally freeze
+          (and (suspended ?holder) (mandate ?to ?n ?book))
+          (forbidden (mint ?holder ?to ?n ?book)))
+        (prefer freeze permit)
+        (may (mint ?signer ?recipient ?amount ?thread))))))

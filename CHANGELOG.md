@@ -10,6 +10,7 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 
 - [Witnesses](docs/reference/witnesses.md) require one pinned verifier for a cast or named act. Evidence travels inline. The core and parser have no runtime dependency on Wasm.
 - Optional metered Wasm execution and examples for Spindle, credentialed review and shortest-path certificates.
+- Optional Wasm `describe` and `check` entry points expose operator help and static diagnostics. Spindle supports both and the explicit `(verify …)` form. The v3 verification ABI is unchanged.
 - Spindle act queries can bind typed application fields, the single recipient and the thread ID. The updated [treasury](crates/cbcl-spindle/examples/treasury.cbcl) pins the new module. Keep the previous module for replay.
 - The `agent-key` state type and `roles` alias for `:roles`.
 

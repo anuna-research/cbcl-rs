@@ -54,7 +54,7 @@ macro_rules! witness_adapter {
             use $crate::{abi::Request, Verdict};
             use super::*;
             std::thread_local! {
-                static INPUT: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+                pub(super) static INPUT: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
             }
             #[no_mangle]
             pub extern "C" fn cbcl_buffer(len: u32) -> *mut u8 {

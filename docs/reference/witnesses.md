@@ -74,6 +74,32 @@ Implement `cbcl_core::witness::Verifier` for a trusted native verifier, or enabl
 
 Use `witness::statement` to construct a challenge before collecting a proposal-specific proof. The challenge binds the dialect hash, scope, signer, cast bindings or root address, and witness-free act. A role-free opener uses `begin`. This avoids circular commitments. The final signature covers the attachment too. A verifier decides whether the proof is reusable or tied to this particular challenge.
 
+## Language entry points
+
+Each `lang` declaration identifies one dependency by language name and exact pin. There is no separate dependency list. Hosts can enumerate `cbcl_core::witness::obligations`, cache packages by pin and replay a pending act after obtaining its package. See the [Rust host example](../../docs/guide/rust-host.md#inspect-a-witness-before-receiving-a-message).
+
+The host supplies a different typed context for each operation. A caller cannot supply the context as an extra argument in the policy.
+
+| Operation | Implicit input | Result |
+| --- | --- | --- |
+| `describe` | `DescribeContext` with the selected language name and pin | A list of topics and explanations, or one topic |
+| `check` | `CheckContext` with the language, dialect name, target and field constraints, plus the signed policy | `(ok)` or a diagnostic |
+| `verify` | `Request` with the signed policy, scope, authenticated signer, typed act, cast, proposal challenge and evidence | `valid`, `invalid` or `unknown` |
+
+For an installed dialect, select an act such as `mint` or the `cast` target and ask the package directly.
+
+```cbcl
+(lang spindle (describe))
+(lang spindle (describe may))
+(lang spindle (check))
+```
+
+The [inspection API](../../crates/cbcl-witness-wasm/src/runtime/inspect.rs) takes the pin and policy from that target. `describe` receives no policy. `check` gets the policy without live data. Both run in fresh, metered stores. Neither can execute a verification through the host or affect admission. The package authors provide the help text. A pin fixes those bytes without establishing that the text accurately describes the implementation.
+
+Only `verify` receives the authenticated request. The host invokes it during admission and replay, even if nobody previously called `check`. A failed or unavailable inspection does not change the verdict. The signed witness must contain a verification policy. An inspection form alone is invalid as a Spindle policy.
+
+Any verifier language can implement the [Wasm interface](../../crates/cbcl-witness-wasm/README.md). The v3 verification export `cbcl_run` is unchanged. The optional `cbcl_describe` and `cbcl_check` exports work independently. A host returns `Unsupported` for a missing inspection export. CBCL core does not need the interpreter or any knowledge of its operators.
+
 ## Other verifiers
 
 ### Cast credentials
@@ -98,31 +124,43 @@ The [treasury](../../crates/cbcl-spindle/examples/treasury.cbcl) contains a loca
 ```cbcl
   (witness mint
     (lang spindle
-      :pin "f12208fb0cad367f9394bd57d2264a43c55203209874cb66c4d8227810b1f5c782040"
-      (predicate accredited ((holder symbol)))
-      (predicate mandate ((to symbol) (amount integer) (book string)))
-      (predicate mint ((holder symbol) (to symbol) (amount integer) (book string)))
-      (given (mandate @room 9 "t"))
-      (given (trusted @bank))
-      (given (attests @bank @alice))
-      (given (attests @bank @bob))
-      (given (suspended @bob))
-      (always recognise
-        (and (trusted ?issuer) (attests ?issuer ?holder))
-        (accredited ?holder))
-      (normally permit
-        (and (accredited ?holder) (mandate ?to ?n ?book))
-        (may (mint ?holder ?to ?n ?book)))
-      (normally freeze
-        (and (suspended ?holder) (mandate ?to ?n ?book))
-        (forbidden (mint ?holder ?to ?n ?book)))
-      (prefer freeze permit)
-      (query (may (mint ?signer ?recipient ?amount ?thread)))))
+      :pin "f1220244b7785c65bd9384b455902556d55be631d2f235daff07ab0ec3cf5ab12bfed"
+      (verify
+        (predicate accredited ((holder symbol)))
+        (predicate mandate ((to symbol) (amount integer) (book string)))
+        (predicate mint ((holder symbol) (to symbol) (amount integer) (book string)))
+        (given (mandate @room 9 "t"))
+        (given (trusted @bank))
+        (given (attests @bank @alice))
+        (given (attests @bank @bob))
+        (given (suspended @bob))
+        (always recognise
+          (and (trusted ?issuer) (attests ?issuer ?holder))
+          (accredited ?holder))
+        (normally permit
+          (and (accredited ?holder) (mandate ?to ?n ?book))
+          (may (mint ?holder ?to ?n ?book)))
+        (normally freeze
+          (and (suspended ?holder) (mandate ?to ?n ?book))
+          (forbidden (mint ?holder ?to ?n ?book)))
+        (prefer freeze permit)
+        (may (mint ?signer ?recipient ?amount ?thread)))))
 ```
+
+`verify` takes local declarations followed by the literal to prove. The earlier spelling with declarations followed by `(query literal)` is also accepted. Both go through the same parser and evaluator. Rule variables are local. Only variables in the final goal read the request.
+
+Run the [inspection example](../../crates/cbcl-spindle/examples/inspect.rs) from the workspace root. It defaults to the treasury's `mint` target.
+
+```sh
+cargo run --locked -p cbcl-spindle --example inspect -- '(lang spindle (describe may))'
+cargo run --locked -p cbcl-spindle --example inspect -- '(lang spindle (check))'
+```
+
+`describe may` explains permission and its opposing prohibition. `check` validates the policy grammar, predicate arities and sorts, variables, priorities, scope and known top-level field types. For example, declaring `amount` as a string in the query predicate conflicts with the integer shape on `mint`. Unconstrained or optional fields can still be missing or unsuitable at runtime. A successful check promises neither a proof nor sufficient execution budget.
 
 An act signed by `@alice` with `(mint @room :amount 9 :thread t :caused-by begin :witness ())` satisfies the mandate. Changing the recipient, amount or thread removes that support. Bob has the same accreditation, but the suspension rule takes priority.
 
-Only the final query can read the act. The [adapter](../../crates/cbcl-spindle/guest/src/bindings.rs) resolves each variable once. Variables in a rule are local to that rule, even when their names match query variables.
+The [adapter](../../crates/cbcl-spindle/guest/src/bindings.rs) resolves each goal variable once.
 
 | Query variable | Source | Spindle sort |
 | --- | --- | --- |
@@ -187,6 +225,8 @@ The [installed grammar](../../lean-cbcl/LeanCbcl/WitnessInstalled.lean) is deter
 
 Rust tests compare concrete headers, keywords, admission, route certificates, grounding plans and quorum traces against live Lean oracles. The [Spindle binding proofs](../../lean-cbcl/LeanCbcl/SpindleBindings.lean) establish exact types, scope, independence from field order and all-or-nothing binding on decoded inputs. The `participant_agreement` theorem shows that participants who agree on the selected inputs obtain the same verdict under the same policy. The [Spindle bridge](../../lean-cbcl/SpindleBridge.lean) connects successful binding to support in the upstream modal closure, assuming faithful grounding and completed evaluation.
 
+The [typed entry point proofs](../../lean-cbcl/LeanCbcl/WitnessEntries.lean) show that only verification produces an admission result. Given a parsed policy and a conforming act, successful verification implies successful static slot checks. The converse fails. [Rust tests](../../crates/cbcl-spindle/tests/entries.rs) compare [Lean decisions](../../lean-cbcl/WitnessEntriesOracle.lean) for 192 combinations of scope and types and 17 operator lookups. They also exercise a separate Wasm implementation without Spindle.
+
 The [Rust admission tests](../../crates/cbcl-spindle/tests/bindings.rs) compare the pinned Wasm module with a [live Lean model](../../lean-cbcl/SpindleBindingsOracle.lean) on single-fact theories. They distinguish invalid inputs, unsupported queries and proven facts. These comparisons are finite. Signature authentication, hash binding, Wasm execution, serialization and the example credential implementation remain trusted.
 
 ```sh
@@ -199,3 +239,26 @@ cargo test --locked -p cbcl-parser --test quorum_runtime witness_quorum -- --inc
 cargo test --locked -p cbcl-spindle -- --include-ignored
 cargo test --locked -p cbcl-spindle-guest --lib expansion_plan_matches_lean -- --ignored
 ```
+
+## Proposal for combining verifiers
+
+**Design sketch only.** The current grammar accepts one `lang` per witness. The existing `all` and `any` inside `protocol` combine causal prerequisites. They cannot currently combine witness verdicts.
+
+A possible extension would keep one signed expression per target and allow complete verifier calls as leaves. This sketch uses symbolic names for pinned calls.
+
+```text
+(witness mint
+  (all mandate
+       (any bank-credential cooperative-credential)))
+```
+
+The mint would require a mandate plus either credential. Every leaf would see the same authenticated act and only its own evidence. A missing verifier package would leave that leaf unknown.
+
+| Operator | Valid | Invalid | Unknown |
+| --- | --- | --- | --- |
+| `all` | Every child is valid | At least one child is invalid | Otherwise |
+| `any` | At least one child is valid | Every child is invalid | Otherwise |
+
+For example, if the bank credential verifies and the cooperative verifier is unavailable, the credential choice is valid. An unknown mandate still leaves the whole check unknown. An invalid mandate rejects the mint.
+
+A specification would also need to define how the signature covers each call, how attachments map to leaves and how to bound the total work. The sketch assumes nonempty groups. It changes neither the current wire format nor the checked Lean claims above.

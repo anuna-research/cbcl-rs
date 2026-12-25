@@ -5,7 +5,7 @@ use cbcl_parser::{
     state_exports::{admit, admit_with_verifier, Admission},
 };
 use Admission::*;
-const SPINDLE_PIN: &str = "f12208fb0cad367f9394bd57d2264a43c55203209874cb66c4d8227810b1f5c782040";
+const SPINDLE_PIN: &str = "f1220244b7785c65bd9384b455902556d55be631d2f235daff07ab0ec3cf5ab12bfed";
 const TREASURY: &str = include_str!("../examples/treasury.cbcl");
 
 fn install(src: &str) -> Dialect {

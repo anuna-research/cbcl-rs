@@ -216,11 +216,16 @@ requires a shortest-path certificate.
 
 The host authenticates the complete message including `:witness`.
 Missing required evidence is invalid. A missing verifier leaves admission pending.
-Use the workspace revision to run the examples.
+A dialect's `lang` clauses identify its verifier dependencies. The Spindle
+package also supports [read-only inspection](docs/reference/witnesses.md#language-entry-points).
+Ask what `may` means, check the treasury's types, then verify an authenticated mint.
+Only verification can affect admission.
 
 ```sh
 cargo run --locked -p cbcl-parser --example proof_carrying_act
 cargo run --locked -p cbcl-vc --example credentialed_review
+cargo run --locked -p cbcl-spindle --example inspect -- '(lang spindle (describe may))'
+cargo run --locked -p cbcl-spindle --example inspect -- '(lang spindle (check))'
 cargo run --locked -p cbcl-spindle --example mint
 ```
 

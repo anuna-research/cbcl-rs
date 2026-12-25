@@ -57,6 +57,26 @@ If the verdict is rejected, record the reason and the message address. In this p
 
 The native fold takes the accepted history supplied by its caller. The [[js-host|JavaScript runtime]] also offers a read operation that checks admission for the records in the inbox.
 
+## Inspect a witness before receiving a message
+
+`cbcl_core::witness::obligations(dialect)` lists the signed verifier dependencies by target. Use `None` for the opening cast or `Some("mint")` for the mint act. Each entry gives the language, exact pin and opaque policy. The host supplies the verifier bytes. There is no automatic package download.
+
+For the [[witnesses|treasury example]], pass the installed `Dialect` to the bundled Spindle module.
+
+```rust
+fn inspect_mint(dialect: &cbcl_core::dialect::Dialect)
+    -> Result<(), cbcl_witness_wasm::InspectionError>
+{
+    let module = cbcl_spindle::module();
+    let target = Some("mint");
+    let help = module.describe(dialect, target, Some("may"))?;
+    println!("{help}");
+    module.check(dialect, target)
+}
+```
+
+The `cbcl-spindle` example `inspect` shows the equivalent S-expression interface. Each call selects the exact pin. Only `check` receives the policy and declared field types. Neither operation gets a message, signer, evidence or thread history.
+
 ## Admit a message with a witness
 
 For a [[witnesses|witness]] dialect, use `cbcl_core::admission::AdmissionMonitor::with_verifier` or `cbcl_parser::state_exports::admit_with_verifier`. Authenticate the entire envelope first. The default monitor leaves a well-formed obligation pending when it has no verifier.

@@ -3,7 +3,7 @@
 //! reach Spindle's interner, so keys cannot inject terms, rules or modes.
 use crate::bindings::{bind, Sort};
 use cbcl_core::sexpr::{Atom, SExpr};
-use cbcl_witness_wasm::{abi::Request, Verdict};
+use cbcl_witness_wasm::{abi::Request, inspection::CheckContext, Verdict};
 use spindle_core::{
     literal::Literal,
     mode::Mode,
@@ -234,9 +234,25 @@ fn reserve(remaining: &mut usize, widths: &[usize]) -> std::result::Result<usize
 }
 
 impl<'a> Policy<'a> {
-    pub fn parse(lang: &'a Request) -> Result<Self> {
-        let (last, declarations) = lang.policy.split_last().ok_or("missing query")?;
-        let goal = unary(last, "query").ok_or("expected final (query literal)")?;
+    pub fn parse(language: &str, forms: &'a [SExpr]) -> Result<Self> {
+        if language != "spindle" {
+            return Err("expected lang spindle".into());
+        }
+        // An explicit (verify declaration ... literal) and the original
+        // declaration ... (query literal) have the same internal policy.
+        let (goal, declarations) = match forms {
+            [SExpr::List(xs)] if xs.first().is_some_and(|op| op.is_symbol("verify")) => {
+                xs[1..].split_last().ok_or("verify needs a final literal")?
+            }
+            _ => {
+                let (last, declarations) = forms.split_last().ok_or("missing query")?;
+                (
+                    unary(last, "query")
+                        .ok_or("expected (verify ... literal) or final (query literal)")?,
+                    declarations,
+                )
+            }
+        };
         let mut sig = Signature::new();
         for x in declarations {
             if let ("predicate", args) = form(x)? {
@@ -323,6 +339,13 @@ impl<'a> Policy<'a> {
             goal,
             slots,
         })
+    }
+
+    pub fn check(&self, ctx: &CheckContext) -> Result<()> {
+        for (&name, &sort) in &self.slots {
+            crate::bindings::check(ctx, name, sort)?;
+        }
+        Ok(())
     }
 
     pub fn bind(&self, request: &Request) -> Option<BTreeMap<&'a str, Atom>> {

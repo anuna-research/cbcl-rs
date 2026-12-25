@@ -9,7 +9,18 @@ pub enum Trap {
     Execution,
 }
 
-use wasmi::{Config, Engine, Linker, Module, Store, StoreLimitsBuilder};
+use wasmi::{
+    Config, Engine, Instance, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder,
+};
+mod inspect;
+pub use inspect::InspectionError;
+
+fn trap(e: wasmi::Error) -> Trap {
+    match e.as_trap_code() {
+        Some(wasmi::core::TrapCode::OutOfFuel) => Trap::FuelExhausted(FUEL),
+        _ => Trap::Execution,
+    }
+}
 
 // Cargo feature unification must never change the value-copy tariff,
 // stack capacity or accepted instructions of the v3 profile.
@@ -102,8 +113,7 @@ impl LanguageModule {
         }
     }
 
-    fn run(&self, bytes: &[u8]) -> Result<Output, Trap> {
-        let fuel = FUEL;
+    fn prepare(&self, bytes: &[u8]) -> Result<(Store<StoreLimits>, Instance, Memory), Trap> {
         if bytes.len() > MAX_REQUEST {
             return Err(Trap::Execution);
         }
@@ -120,11 +130,7 @@ impl LanguageModule {
         let engine = self.module.engine();
         let mut store = Store::new(engine, limits);
         store.limiter(|limits| limits);
-        let trap = |e: wasmi::Error| match e.as_trap_code() {
-            Some(wasmi::core::TrapCode::OutOfFuel) => Trap::FuelExhausted(fuel),
-            _ => Trap::Execution,
-        };
-        store.set_fuel(fuel).map_err(trap)?;
+        store.set_fuel(FUEL).map_err(trap)?;
         let instance = Linker::new(engine)
             .instantiate(&mut store, &self.module)
             .map_err(trap)?
@@ -136,9 +142,6 @@ impl LanguageModule {
         let alloc = instance
             .get_typed_func::<u32, u32>(&store, "cbcl_buffer")
             .map_err(trap)?;
-        let run = instance
-            .get_typed_func::<(), i32>(&store, "cbcl_run")
-            .map_err(trap)?;
         let offset = alloc.call(&mut store, bytes.len() as u32).map_err(trap)? as usize;
         if offset.checked_add(bytes.len()).ok_or(Trap::Execution)? > memory.data_size(&store) {
             return Err(Trap::Execution);
@@ -146,6 +149,14 @@ impl LanguageModule {
         memory
             .write(&mut store, offset, bytes)
             .map_err(|_| Trap::Execution)?;
+        Ok((store, instance, memory))
+    }
+
+    fn run(&self, bytes: &[u8]) -> Result<Output, Trap> {
+        let (mut store, instance, memory) = self.prepare(bytes)?;
+        let run = instance
+            .get_typed_func::<(), i32>(&store, "cbcl_run")
+            .map_err(trap)?;
         let value = run.call(&mut store, ()).map_err(trap)?;
         // Read only a fixed-size code after the metered call. A missing or
         // malformed extension has no bearing on its return value.

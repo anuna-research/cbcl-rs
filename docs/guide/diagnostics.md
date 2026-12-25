@@ -20,6 +20,17 @@ In Rust, check the outer `Result` of `admit_str` before you decode its JSON verd
 
 If the dialect requires a [[witnesses|witness]], a vote can stay pending even after the proposal arrives. Check whether the host has the exact verifier named by the pin. A verifier can also return `Unknown` when its evidence is inconclusive. A missing required `:witness` field is invalid. The sender must sign a corrected act.
 
+## Check a verifier policy
+
+Use [[rust-host|the Rust host]] to inspect the target declared by the dialect. For Spindle, `(lang spindle (describe may))` explains the permission operator. `(lang spindle (check))` checks the target's policy before you have a live message.
+
+| Result | Next step |
+| --- | --- |
+| `PinMismatch` | Load the exact verifier from the signed declaration. |
+| `Unsupported` | The package lacks that inspection entry point. It can still verify acts. |
+| `Diagnostic` | Read the package's explanation. For example, check that `?amount` has the sort required by its predicate. |
+| `(ok)` followed by a rejected act | Inspect the signed inputs and actual proof. Static checking leaves missing fields, value checks, inference and fuel for verification. |
+
 ## Check a refused vote
 
 Run the [[poll|lunch poll example]]. Bob first votes for Sushi. The receiver accepts that vote. Bob then tries to vote for Soup. The sender refuses that choice because the proposal lists only Sushi and Pizza. The receiver gets no second vote. The example prints:

@@ -1,5 +1,5 @@
 import Spindle.Modal.Reason
-import LeanCbcl.SpindleBindings
+import LeanCbcl.WitnessEntries
 
 /-! Link the actual Spindle modal calculus with CBCL's native verdict proof.
 Build using scripts/check-spindle-bridge.sh, which checks the upstream revision.
@@ -65,6 +65,18 @@ theorem typed_modal_admission (ctx : Context) (slots : List Slot)
   intro vs
   apply and_congr_right'
   rw [← supported_iff, evaluate, rust_verdict_eq, verdict_iff]
+
+-- A successful modal verdict entails both preflight and actual support.
+-- Passing preflight never replaces the upstream proof obligation.
+open CBCL.Witness.Spindle CBCL.Witness.Entries in
+theorem checked_modal_admission (d : Definition) (ctx : Context) (slots : List Slot)
+    (theory : List Value → MTheory) (query : List Value → Lit) (ok : Conforms d ctx) :
+    call .verify (ctx, slots, fun vs => (reason (theory vs)).map (classify (query vs))) = valid ↔
+      call .check (d, slots) = true ∧
+      ∃ vs, List.Forall₂ (Supplies ctx) slots vs ∧
+        Supports (reason (theory vs)) (query vs) := by
+  rw [← typed_modal_admission]
+  exact ⟨fun v => ⟨valid_requires_check d ctx slots _ ok v, v⟩, fun h => h.2⟩
 
 def profile : List (String × RuleType) :=
   [("always", .strict), ("normally", .defeasible), ("except", .defeater)]

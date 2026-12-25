@@ -1,6 +1,6 @@
 import LeanCbcl.WitnessInstalled
 import LeanCbcl.WitnessQuorum
-import LeanCbcl.SpindleBindings
+import LeanCbcl.WitnessEntries
 import LeanCbcl.WitnessBudget
 import LeanCbcl.WitnessScope
 import LeanCbcl.WitnessTrace
@@ -3659,6 +3659,12 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.Spindle.ground_iff
 #print axioms CBCL.Witness.Spindle.participant_agreement
 #print axioms CBCL.Witness.Spindle.check_iff
+#print axioms CBCL.Witness.Entries.describe_iff
+#print axioms CBCL.Witness.Entries.supplied_slot_checks
+#print axioms CBCL.Witness.Entries.grounded_checks
+#print axioms CBCL.Witness.Entries.only_verify
+#print axioms CBCL.Witness.Entries.valid_requires_check
+#print axioms CBCL.Witness.Entries.static_success_is_insufficient
 
 #print axioms CBCL.Witness.Budget.sound
 #print axioms CBCL.Witness.Budget.complete

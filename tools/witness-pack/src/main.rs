@@ -8,7 +8,17 @@ fn main() {
     let discard: Vec<_> = module
         .exports
         .iter()
-        .filter(|e| !matches!(e.name.as_str(), "cbcl_buffer" | "cbcl_run" | "memory" | "cbcl_reason"))
+        .filter(|e| {
+            !matches!(
+                e.name.as_str(),
+                "cbcl_buffer"
+                    | "cbcl_run"
+                    | "cbcl_describe"
+                    | "cbcl_check"
+                    | "memory"
+                    | "cbcl_reason"
+            )
+        })
         .map(|e| e.id())
         .collect();
     for id in discard {

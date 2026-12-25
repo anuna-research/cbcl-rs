@@ -256,7 +256,7 @@ fn typed_bindings_match_live_lean() {
         };
         assert!(seen.insert((slot, sort, claim, input)), "duplicate: {row}");
         let d = policy(&format!(
-            "(predicate matches ((x {sort}))) (given (matches {claim})) (query (matches {slot}))"
+            "(verify (predicate matches ((x {sort}))) (given (matches {claim})) (matches {slot}))"
         ));
         let params = format!(":sender @mallory :recipient @bob :value {input}");
         let result = mint(&d, "@room", "t", &params);

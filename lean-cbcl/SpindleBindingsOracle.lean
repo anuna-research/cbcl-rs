@@ -1,4 +1,4 @@
-import LeanCbcl.SpindleBindings
+import LeanCbcl.WitnessEntries
 
 /-! Compare the decoded Lean model with the bundled Wasm module on a
 one-fact theory. A different tuple has no conclusions. An unavailable or
@@ -20,7 +20,8 @@ private def emit (slot sort : String) (expected : Value) (claim : String)
     [.field "sender" (some (.symbol "@mallory")), .field "recipient" (some (.symbol "@bob")),
      .field "value" (some input)]⟩
   let ty := if sort == "any" then none else some (kind expected)
-  let result := check ctx [(slot, ty)] fun vs => if vs == [expected] then [.strict] else []
+  let result : CBCL.VerificationResult := CBCL.Witness.Entries.call .verify
+    (ctx, [(slot, ty)], fun vs => if vs == [expected] then [.strict] else [])
   let status := match result with
     | .valid => "valid"
     | .violation => "invalid"

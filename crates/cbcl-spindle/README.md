@@ -1,12 +1,31 @@
 # Spindle witnesses
 
-Run `cargo run --locked -p cbcl-spindle --example mint` from the workspace root.
-The [treasury dialect](examples/treasury.cbcl) defines the rules and final query
-in one pinned language block.
+Try all three operations on the [treasury dialect](examples/treasury.cbcl)
+from the workspace root.
+
+```sh
+cargo run --locked -p cbcl-spindle --example inspect -- '(lang spindle (describe may))'
+cargo run --locked -p cbcl-spindle --example inspect -- '(lang spindle (check))'
+cargo run --locked -p cbcl-spindle --example mint
+```
+
+The inspection example accepts an optional target and dialect file after
+the expression. It defaults to `mint` in the treasury. The signed witness
+supplies the language pin and policy. Use `(lang spindle (describe))` to
+list all supported topics. `check` returns `(ok)` or a diagnostic. A successful
+static check does not grant admission.
+
+In the dialect, `verify` takes declarations followed by the goal. A minimal
+example of the policy body is
 
 ```cbcl
-(query (may (mint ?signer ?recipient ?amount ?thread)))
+(verify
+  (given (may (mint @alice @room 9 "t")))
+  (may (mint ?signer ?recipient ?amount ?thread)))
 ```
+
+The full treasury adds accreditation, suspension and priority rules. The earlier
+form of the policy ending in `(query literal)` is still supported.
 
 For Alice's `(mint @room :amount 9 :thread t :caused-by begin :witness ())`,
 every participant asks whether `(may (mint @alice @room 9 "t"))` holds.

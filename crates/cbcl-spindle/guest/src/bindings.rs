@@ -4,10 +4,11 @@ use cbcl_core::{
     keyword,
     message::Message,
     sexpr::{Atom, SExpr},
+    shape::TypeConstraint,
 };
-use cbcl_witness_wasm::{abi::Request, Scope};
+use cbcl_witness_wasm::{abi::Request, inspection::CheckContext, Scope};
 
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Sort {
     Symbol,
     Integer,
@@ -63,9 +64,6 @@ fn field(message: &Message, name: &str) -> Option<Atom> {
     let Message::Simple { params, .. } = message else {
         return None;
     };
-    if !keyword::application_field(name) {
-        return None;
-    }
     let mut found = None;
     let mut iter = params.iter();
     while let Some(param) = iter.next() {
@@ -82,14 +80,92 @@ fn field(message: &Message, name: &str) -> Option<Atom> {
     }
 }
 
+// Both entry points resolve exactly the same names. Static checking can
+// reject an impossible source without constructing a fictitious live act.
+enum Source<'a> {
+    Signer,
+    Recipient,
+    Thread,
+    Field(&'a str),
+}
+
+fn source(slot: &str, scope: Scope) -> Option<Source<'_>> {
+    Some(match slot.strip_prefix('?')? {
+        "signer" => Source::Signer,
+        _ if scope == Scope::Cast => return None,
+        "recipient" => Source::Recipient,
+        "thread" => Source::Thread,
+        name => {
+            let key = name.strip_prefix("field.").unwrap_or(name);
+            if !keyword::application_field(key) {
+                return None;
+            }
+            Source::Field(key)
+        }
+    })
+}
+
+fn compatible(ty: &TypeConstraint, sort: Sort) -> bool {
+    use TypeConstraint as T;
+    let actual = match ty {
+        T::String | T::Hlc => Sort::String,
+        T::Symbol | T::AgentKey => Sort::Symbol,
+        T::Integer | T::Nonnegative => Sort::Integer,
+        T::Keyword => Sort::Keyword,
+        T::Bool => Sort::Bool,
+        T::Decimal => Sort::Decimal,
+        T::Float => Sort::Float,
+        T::Number => {
+            return matches!(
+                sort,
+                Sort::Any | Sort::Integer | Sort::Decimal | Sort::Float
+            )
+        }
+        T::List => return false,
+        T::Contract(_) => return true,
+    };
+    sort == Sort::Any || sort == actual
+}
+
+pub(super) fn check(ctx: &CheckContext, slot: &str, sort: Sort) -> Result<(), String> {
+    let scope = if ctx.target.is_some() {
+        Scope::Act
+    } else {
+        Scope::Cast
+    };
+    let Some(src) = source(slot, scope) else {
+        return Err(format!(
+            "{slot} is reserved or unavailable in {scope:?} scope"
+        ));
+    };
+    let expected = match src {
+        Source::Signer | Source::Recipient => Sort::Symbol,
+        Source::Thread => Sort::String,
+        Source::Field(key) => {
+            for (name, ty) in &ctx.fields {
+                if name == key && !compatible(ty, sort) {
+                    return Err(format!("{slot} expects {sort:?}, but :{key} has type {ty}"));
+                }
+            }
+            // A dialect can leave a field unconstrained. Check its value at runtime.
+            return Ok(());
+        }
+    };
+    if sort != Sort::Any && sort != expected {
+        return Err(format!(
+            "{slot} expects {sort:?}, but supplies {expected:?}"
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn bind(request: &Request, slot: &str, sort: Sort) -> Option<Atom> {
     let act = &request.simple;
-    let value = match slot.strip_prefix('?')? {
-        "signer" => Atom::Symbol(request.signer.clone()),
-        _ if request.scope != Scope::Act => return None,
-        "recipient" => Atom::Symbol(act.recipient()?.into()),
-        "thread" => Atom::Str(act.thread()?.into()),
-        name => field(act, name.strip_prefix("field.").unwrap_or(name))?,
+    let value = match source(slot, request.scope)? {
+        Source::Signer => Atom::Symbol(request.signer.clone()),
+        Source::Recipient => Atom::Symbol(act.recipient()?.into()),
+        Source::Thread => Atom::Str(act.thread()?.into()),
+        Source::Field(name) => field(act, name)?,
     };
     sort.accepts(&value).then_some(value)
 }

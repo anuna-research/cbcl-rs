@@ -2,22 +2,22 @@
 use cbcl_witness_wasm::{abi::Request, Verdict};
 use spindle_core::{conclusion::ConclusionType, literal::Literal, reason::reason};
 mod bindings;
+pub mod inspection;
 mod policy;
 use policy::Policy;
-cbcl_witness_wasm::witness_adapter!(run, report);
+cbcl_witness_wasm::witness_adapter!(verify, report);
+cbcl_witness_wasm::inspection_adapter!(inspection::describe, inspection::check);
 
-pub fn run(request: Request) -> Verdict {
-    let Ok(policy) = Policy::parse(&request) else {
+pub fn verify(request: Request) -> Verdict {
+    let Ok(policy) = Policy::parse(&request.name, &request.policy) else {
         report(1);
         return Verdict::Invalid;
     };
-    verify(policy, &request).unwrap_or_else(|v| v)
+    evaluate(policy, &request).unwrap_or_else(|v| v)
 }
 
-fn verify(policy: Policy<'_>, request: &Request) -> Result<Verdict, Verdict> {
-    if request.name != "spindle"
-        || !matches!(&request.evidence,cbcl_core::sexpr::SExpr::List(xs) if xs.is_empty())
-    {
+fn evaluate(policy: Policy<'_>, request: &Request) -> Result<Verdict, Verdict> {
+    if !matches!(&request.evidence,cbcl_core::sexpr::SExpr::List(xs) if xs.is_empty()) {
         report(2);
         return Err(Verdict::Invalid);
     }

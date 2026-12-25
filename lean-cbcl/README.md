@@ -11,6 +11,13 @@ grounding, [typed_modal_admission](SpindleBridge.lean) characterises successful
 verification using the upstream modal closure. [Rust tests](../crates/cbcl-spindle/tests/bindings.rs)
 compare the bundled Wasm module with the [Lean oracle](SpindleBindingsOracle.lean).
 
+[Typed entry points](LeanCbcl/WitnessEntries.lean) separate operator lookup,
+static checking and admission. For decoded, well-shaped inputs, a successful
+verification entails successful static slot checks. [The oracle](WitnessEntriesOracle.lean)
+exercises scope, declared representations and operator lookup. The upstream
+bridge composes the same result with modal support. Package loading, parsing,
+help text accuracy and Wasm execution remain outside these claims.
+
 The recursive token and raw Unicode-scalar installation theorems for
 [[SPEC-018-dcfl-installation]] are implemented and independently reviewed.
 There is no claim of Rust parser or installation-gate equivalence.

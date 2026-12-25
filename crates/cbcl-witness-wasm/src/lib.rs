@@ -5,8 +5,9 @@
 extern crate alloc;
 
 pub mod abi;
+pub mod inspection;
 pub use cbcl_core::witness::{Scope, Verdict};
 #[cfg(feature = "runtime")]
 mod runtime;
 #[cfg(feature = "runtime")]
-pub use runtime::{LanguageModule, Trap, MAX_REQUEST};
+pub use runtime::{InspectionError, LanguageModule, Trap, MAX_REQUEST};

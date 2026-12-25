@@ -108,28 +108,42 @@ theorem field_permutation (c : Context) (ps : List (Piece (Option Value))) (k : 
       exact List.perm_singleton.mp (h ▸ perm.symm)
   exact Option.ext fun v => equiv v
 
-/-- Resolve query variable names once. Only the signer is shared with cast
-checks. An explicit field prefix disambiguates the recipient keyword. -/
-def read (c : Context) (slot : String) : Option Value :=
-  if slot = "?signer" then some (.symbol c.signer)
-  else if !c.act then none
-  else if slot = "?recipient" then c.recipient.map Value.symbol
-  else if slot = "?thread" then c.thread.map Value.text
+/-- The same source classification is used for static and dynamic checks. -/
+inductive Source where
+  | signer | recipient | thread | field (name : String)
+
+/-- Only the signer is shared with cast checks. The explicit field prefix
+disambiguates the recipient keyword. -/
+def source (act : Bool) (slot : String) : Option Source :=
+  if slot = "?signer" then some .signer
+  else if !act then none
+  else if slot = "?recipient" then some .recipient
+  else if slot = "?thread" then some .thread
   else do
     let name := (← slot.dropPrefix? "?").toString
-    field c (((name.dropPrefix? "field.").map (·.toString)).getD name)
+    let key := ((name.dropPrefix? "field.").map (·.toString)).getD name
+    if Keywords.application key then some (.field key) else none
+
+/-- Read data only after a variable has resolved in its scope. -/
+def read (c : Context) (slot : String) : Option Value :=
+  match source c.act slot with
+  | some .signer => some (.symbol c.signer)
+  | some .recipient => c.recipient.map Value.symbol
+  | some .thread => c.thread.map Value.text
+  | some (.field key) => field c key
+  | none => none
 
 theorem cast_only_signer (c : Context) (h : c.act = false) (x : String)
-    (other : x ≠ "?signer") : read c x = none := by simp [read, h, other]
+    (other : x ≠ "?signer") : read c x = none := by simp [read, source, h, other]
 
 theorem signer (c : Context) : read c "?signer" = some (.symbol c.signer) := by
-  simp [read]
+  simp [read, source]
 
 theorem recipient (c : Context) (h : c.act = true) :
-    read c "?recipient" = c.recipient.map Value.symbol := by simp [read,h]
+    read c "?recipient" = c.recipient.map Value.symbol := by simp [read, source,h]
 
 theorem thread (c : Context) (h : c.act = true) :
-    read c "?thread" = c.thread.map Value.text := by simp [read,h]
+    read c "?thread" = c.thread.map Value.text := by simp [read, source,h]
 
 /-- One resolved query variable and its required sort. -/
 abbrev Slot := String × SortTag
@@ -158,7 +172,10 @@ theorem exact_kind (c : Context) (slot : String) (ty : Kind) (v : Value)
 theorem bind_permutation (c : Context) (ps : List (Piece (Option Value))) (x : Slot)
     (same : (fields c.params).Perm (fields ps)) :
     bind { c with params := ps } x = bind c x := by
-  simp only [bind, read, field_permutation c ps _ same]
+  unfold bind read
+  cases e : source c.act x.1 with
+  | none => rfl
+  | some src => cases src <;> simp [field_permutation c ps _ same]
 
 /-- Variable resolution is all-or-nothing, with no defaults. -/
 theorem ground_iff (c : Context) (xs : List Slot) (vs : List Value) :
