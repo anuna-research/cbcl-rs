@@ -1,5 +1,7 @@
 # Witnesses
 
+**Source build.** Run the examples from a checkout that includes `crates/cbcl-witness`. If your published packages predate witnesses, use the workspace versions of all CBCL crates.
+
 An authenticated message identifies its author. Causal verification checks its predecessors. A witness establishes a dialect's additional claims about the cast or the act. The [grammar](../cbcl-grammar.abnf) and [canonical encoding](canonical-encoding.md) specify the surface forms and signed policy.
 
 ## Choosing a verifier

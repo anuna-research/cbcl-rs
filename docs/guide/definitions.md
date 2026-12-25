@@ -19,7 +19,10 @@ Here `delivery` extends the base language. In the template, `parcel` refers to a
 | `(extend verb (parameters…) template)` | Declare a verb and one expansion template. Add `:from` and `:to` for a role-scoped verb. |
 | `(type name expression)`, `(shape verb rules…)` | Declare field contracts. |
 | `(protocol (then …) …)` | Declare permitted causal relationships. |
-| `(:roles (declarations…))`, `(:causal-locality mode)` | Declare participants and the policy for causal evidence. |
+| `(roles (declarations…))`, `(:causal-locality mode)` | Declare participants and the policy for causal evidence. The parser also accepts `:roles`. |
+| `(threads (alias source)…)` | Pin the dialect for each source. The opener selects a particular thread with `with-threads`. |
+| `(witness cast rule)`, `(witness (act verb) rule)` | Require a check on the opening cast or on each occurrence of a verb. |
+| `(set name …)`, `(predicate name (parameters…) (lang …))`, `(theory name (lang …))` | Define named sets and checks for the reference witness interpreter. |
 | `(state entries…)`, `(:state-bounds bounds…)` | Declare projections and limits for state-bearing messages. |
 | `(:resource-requirements ((max-depth n) (max-expansion-size n)))` | Limit expansion. The default depth is 16. The permitted range is 1–64. The default size is 1024. The permitted range is 1–8192. |
 | `(:examples expressions…)` | Attach example data to the definition. |
@@ -27,7 +30,7 @@ Here `delivery` extends the base language. In the template, `parcel` refers to a
 | `(:signature value)` or `(:signed value)` | Supply a dialect signature. |
 | `(:protocol value)` | Identify the signature algorithm. The leading colon distinguishes this clause from the causal protocol. |
 
-See [[shapes|Shapes and types]], [[protocols|Protocols and roles]], and [[state-language|State language]] for clause arguments.
+See [[shapes|Shapes and types]], [[protocols|Protocols and roles]], [[witnesses|Witnesses]], and [[state-language|State language]] for clause arguments.
 
 ## Template forms
 

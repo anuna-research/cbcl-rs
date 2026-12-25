@@ -13,7 +13,7 @@ Bob sees the proposal on his phone. He sends a vote. A second receiver gets his 
 | Retry Bob’s vote | The cited predecessor now satisfies the protocol | Accept the vote |
 | Second copy of Bob’s vote | The receiver has the address | The duplicate adds no ballot |
 
-A pending result means that the receiver must get more evidence. Keep the pending message. If the transport supports retrieval by address, request the missing predecessor. The receiver can check a field type before the predecessor arrives.
+In this poll, the missing proposal keeps the vote pending. Other dialects may also require a [[witnesses|witness]] before admission. Keep the pending message. If the transport supports retrieval by address, request the missing predecessor. The receiver can check a field type before the predecessor arrives.
 
 ## Concurrency and clocks
 

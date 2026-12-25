@@ -122,6 +122,16 @@ The role `chair` has one key. The indexed role `(* reviewer)` has one or more ke
 
 The receiver checks the authenticated signer against the cast. For an indexed-role join, it also checks the required participants. Two messages from one participant cannot establish participation by two distinct keys.
 
+### Require evidence for a cast
+
+To require exactly two reviewers, add this clause to the review definition above.
+
+```cbcl
+(witness cast (= (count (role reviewer)) 2))
+```
+
+The opener pins the dialect and supplies `:witness ()` on `with-roles`. The reference verifier counts the reviewer keys in the cast. Bob and Carol meet the rule. Bob alone fails it. The receiver still checks who signs each review and which request it follows. See [[witnesses|Witnesses]] for rules on individual acts.
+
 ## Local evidence
 
 The default locality mode is `(:causal-locality reject)`. The installer checks the evidence routes for each endpoint. With `(:causal-locality derive)`, the installer can derive routes for more header evidence. The header can identify a predecessor without its payload. Some completion checks use only full acts.

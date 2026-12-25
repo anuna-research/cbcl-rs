@@ -3,7 +3,7 @@
 # CBCL
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Latest release: v0.2.0](https://img.shields.io/badge/release-v0.2.0-blue)](https://git.anuna.io/anuna-research/cbcl-rs/releases/tag/v0.2.0)
+[![Latest release: v0.3.1](https://img.shields.io/badge/release-v0.3.1-blue)](https://git.anuna.io/anuna-research/cbcl-rs/src/tag/v0.3.1)
 [![Stage: pre-1.0](https://img.shields.io/badge/stage-pre--1.0-orange)](CHANGELOG.md#unreleased)
 [![Rust: 1.75+](https://img.shields.io/badge/rust-1.75%2B-orange)](Cargo.toml)
 [![AI Disclosure: ai-assisted](https://img.shields.io/badge/AI_Disclosure-ai--assisted-6B7280?style=flat-square&labelColor=20232a)](https://github.com/dcondrey/ai-disclosure-badges/blob/main/docs/ai-assisted.md)
@@ -200,6 +200,10 @@ For bindings, see [JavaScript/TypeScript](js/README.md), [WebAssembly](crates/cb
 Field-openings preserve the need for causal evidence: a bare hash cannot establish a missing predecessor's type.
 
 ## Witnesses
+
+The v0.3.1 packages predate witnesses. Run the examples from the repository
+root using the workspace crates. See the [Rust migration guide](docs/reference/witnesses.md#migrating-rust-callers)
+for changes since the first witness implementation.
 
 A dialect can require evidence for a sealed cast or for individual acts.
 The [core witness interface](docs/reference/witnesses.md#choosing-a-verifier)

@@ -53,6 +53,18 @@ Run `cargo run`. The program checks three verdicts. It prints `{"Sushi":1}`. The
 
 If a frame is unreadable or installation fails, `admit_str` returns a Rust error. For a valid frame, the function gives the admission verdict in JSON. Check the verdict before you add a record to the history for `fold_str`.
 
-If the verdict is rejected, record the reason and the message address. If the verdict is pending, record the missing predecessor. Retry the candidate when the predecessor arrives.
+If the verdict is rejected, record the reason and the message address. In this poll, a pending vote needs its missing proposal. Retry the candidate when the predecessor arrives.
 
-The native fold takes the accepted history supplied by its caller. The [[js-host|JavaScript runtime]] also offers an read operation that checks admission for the records in the inbox.
+The native fold takes the accepted history supplied by its caller. The [[js-host|JavaScript runtime]] also offers a read operation that checks admission for the records in the inbox.
+
+## Admit a message with a witness
+
+The poll above uses ordinary admission. For dialects with [[witnesses|witnesses]], use matching revisions of the core, parser and policy crates from the repository workspace.
+
+The core monitor checks the signed scope and attachment. Without a verifier, a well-formed request that needs a witness stays pending. Choose the verifier when you construct the monitor.
+
+- Use `cbcl_witness::AdmissionMonitor::new` for the built-in rules.
+- For pinned language adapters, enable `cbcl-witness/wasm` and use `cbcl_witness::AdmissionMonitor::with_profiles`.
+- For an agreed custom interpreter, use `cbcl_core::admission::AdmissionMonitor::with_verifier`. The host must ensure the interpreter implements the agreed semantics.
+
+Keep the authenticated message and the dependencies it cites. When a referenced object arrives, call `provide_evidence` on the reference monitor, then `drain_ready`. See [[diagnostics|Diagnose a missing vote]] for other causes of a pending result.

@@ -6,6 +6,24 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 
 ## Unreleased
 
+### Added
+
+- [Witnesses](docs/reference/witnesses.md) let a dialect require evidence
+  for a cast or an act. Hosts can replay the reference rules, verify pinned
+  Wasm adapters and read typed state from authenticated source threads.
+- [Static coordination analysis](docs/reference/witnesses.md#static-coordination-analysis)
+  reports the predecessor, evidence and quorum requirements of a dialect.
+- [Lean proofs and Rust comparisons](docs/reference/witnesses.md#machine-checked-guarantees)
+  cover admission, replay and the separation of the verifier from core.
+
+### Changed
+
+- [Rust migration](docs/reference/witnesses.md#migrating-rust-callers).
+  Core checks the signed scope and proposal binding. Use `cbcl-witness`
+  for the reference policy and enable its `wasm` feature for metered
+  language adapters. Guarded requests stay pending without a verifier.
+  Preserve the original modules for replay of previously signed dialects.
+
 ## [0.3.1] — 2026-12-01
 
 ### Added
@@ -126,6 +144,8 @@ present at the tag rather than changes from an earlier tagged version.
   and pushes a release commit and annotated tag. It does not publish packages
   or binaries.
 
-[Unreleased]: https://git.anuna.io/anuna-research/cbcl-rs/compare/v0.2.0...main
+[Unreleased]: https://git.anuna.io/anuna-research/cbcl-rs/compare/v0.3.1...main
+[0.3.1]: https://git.anuna.io/anuna-research/cbcl-rs/compare/v0.3.0...v0.3.1
+[0.3.0]: https://git.anuna.io/anuna-research/cbcl-rs/compare/v0.2.0...v0.3.0
 [0.2.0]: https://git.anuna.io/anuna-research/cbcl-rs/compare/v0.1.1...v0.2.0
 [0.1.1]: https://git.anuna.io/anuna-research/cbcl-rs/releases/tag/v0.1.1

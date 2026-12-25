@@ -14,7 +14,17 @@ Identify the first stage that gives an unexpected result. Save the dialect defin
 
 Use [[cli|the command line]] to isolate parsing or examine a definition. In a JavaScript receiver, `runtime.admit(thread, history, candidate)` returns the individual verdict. `runtime.verdicts(thread, records)` shows which records are pending, accepted or rejected after replay. `runtime.read(thread, records)` exposes the projections. Examine the per-signer ballots map before its histogram.
 
-In Rust, check the outer `Result` of `admit_str` before you decode its JSON verdict. A frame error prevents evaluation. A pending verdict means evaluation succeeded with incomplete causal evidence. Supply only accepted records to the native fold, as in [[rust-host|Admit and fold a thread in Rust]].
+In Rust, check the outer `Result` of `admit_str` before you decode its JSON verdict. A frame error prevents evaluation. In this poll, a pending vote is waiting for the proposal. Supply only accepted records to the native fold, as in [[rust-host|Admit and fold a thread in Rust]].
+
+## Diagnose a pending witness
+
+If the dialect requires a [[witnesses|witness]], a vote can stay pending even after the proposal arrives. The host needs the agreed verifier. With the reference interpreter, use `cbcl_witness::explain` to identify missing inputs. A rule can also return `Unknown` without requesting more data.
+
+| What the receiver sees | What to do |
+|---|---|
+| A signed reference to an unavailable object | Get the object, check its address and retry the same message. |
+| An unavailable language adapter | Load the exact module for the signed semantics pin and replay the message. |
+| A required `:witness` field is absent | Reject the malformed message. The sender must sign a corrected message. |
 
 ## Check a refused vote
 
