@@ -120,8 +120,9 @@ fn display(report: &Report) {
     }
     for (name, act) in &report.acts {
         println!("\nact {name}");
-        for (step, patterns) in &act.predecessors {
-            let options: Vec<_> = patterns
+        for (step, direct) in &act.predecessors {
+            let options: Vec<_> = direct
+                .alternatives
                 .iter()
                 .map(|verbs| {
                     if verbs.is_empty() {
@@ -131,11 +132,17 @@ fn display(report: &Report) {
                     }
                 })
                 .collect();
-            let min = patterns.iter().map(Vec::len).min().unwrap_or(0);
-            println!(
-                "  {step} after {} (minimum {min} direct predecessors)",
-                options.join(" or ")
-            );
+            if let Some(min) = direct.minimum_types {
+                println!(
+                    "  {step} after {} (minimum {min} predecessor types)",
+                    options.join(" or ")
+                );
+            } else {
+                println!("  {step} has no direct predecessor pattern");
+            }
+            for (verb, role) in &direct.indexed_senders {
+                println!("  fan-in       {verb} from every {role} (count depends on the cast)");
+            }
         }
         scope(&act.witness);
         for r in &act.resources {

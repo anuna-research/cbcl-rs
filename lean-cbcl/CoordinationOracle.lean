@@ -58,3 +58,14 @@ def main : IO Unit := do
                 | .valid => "Valid"
                 | .violation => "Invalid"
                 | .unknown => "Unknown")
+  let clauses : List CBCL.R6DCFLPreservation.PredClause :=
+    [.single "begin", .single "aa", .anyOf ["aa","bb"], .allOf ["aa","bb"], .allOf ["aa","bb","cc"]]
+  let others : List CBCL.R6DCFLPreservation.PredClause :=
+    [.single "dd", .single "ee", .anyOf ["dd","ee"], .allOf ["dd","ee"], .allOf ["dd","ee","ff"]]
+  for first in clauses do
+    for second in others do
+      let ps := [first, second]
+      for mask in List.range 64 do
+        let seen := fun t => mask.testBit (["aa","bb","cc","dd","ee","ff"].idxOf t)
+        let enabled := CBCL.R6DCFLPreservation.justified ps seen
+        IO.println s!"{(minimumTypes ps).getD 9}|{enabled}"

@@ -20,7 +20,7 @@ A predicate may check a computation, an attestation or another form of evidence.
 ```lisp
 (predicate computation (program input output)
   (lang route-certificate-v1
-    (semantics "f12209b6df1f94a44b5c906ff217814e24bc17bfdf22612ff3ef43ad8e8c0777e60b7" 5000000)))
+    (semantics "f122058ae4a04c164c028898b5c63f61e286de836263b60bafd9fab3e862e397a6cff" 5000000)))
 
 (witness (act publish-result)
   (verify computation
@@ -69,7 +69,7 @@ The issuer can publish rules in the dialect and use them to decide who may perfo
 (set frozen @bob)
 (theory mint-policy
   (lang spindle
-    (semantics "f122049e758b593cd4fa0780f62a44cc2d3a403fce8da5697d4d6b8d6e5f401f83820" 20000000)
+    (semantics "f1220f4984d3e7499ddf886746a3746e6a03612652a6d7e9e5f619cb49b99fd7832f6" 20000000)
     (from accredited eligible)
     (from frozen suspended)
     (normally permit (eligible ?h) (may (mint ?h)))
@@ -272,7 +272,7 @@ The [complete dialect](../../crates/cbcl-vc/examples/peer-review.cbcl) separates
 (set accreditation-authorities "did:key:z6Mk…")
 (predicate researcher (key organisation)
   (lang w3c-researcher-jwt-v1
-    (semantics "f1220972b2b95a728f067f91120cbbcaae795c29d8ecad5ac465308c7bf1dc81033b2" 20000000)
+    (semantics "f1220ae418386e9c22025112a4c6f38e7d6ddaeed18418a80be8c36d7fc228abe830e" 20000000)
     (from accreditation-authorities issuers)
     (at "2026-07-01T00:00:00Z")))
 (witness cast
@@ -451,9 +451,15 @@ atom would give the wrong answer in one of them.
 
 ### What requires agreement
 
-* Direct causal predecessors are grouped by expanded protocol step. Each
-  alternative is a list of required predecessor types. The empty list means
-  `begin`. History can already be available locally.
+* Each expanded protocol step reports its alternatives and `minimum_types`.
+  A root or `begin` needs zero prior act types. A single citation can use
+  any pooled single or `any` name. A multiple citation must cover the first
+  `all` declaration, following the runtime. For a multiple citation,
+  `indexed_senders` also lists the types required from every occupant of a
+  sealed role across all fan-in declarations. For example, two types
+  `ballot` and `receipt` can require three voters' ballots plus a receipt.
+  The type minimum assumes the named predecessors are attainable. It does
+  not count messages, prove enactability or imply a network request.
 * A threshold is a read over admitted state. Its count can denote distinct
   acts, which need not have distinct authors. A freeze selects a causal cut.
   Concurrent earliest closes can fault. Neither form certifies global freshness.
@@ -484,13 +490,16 @@ consensus requirement follows from these counts.
 and absorption preserve the gate, each retained row is minimal, and
 `cheapest_iff` establishes attainment and the lower bound over all successful
 worlds. `verdict_iff` proves necessity and sufficiency for the three-valued
-witness evaluator. Separate theorems cover quorum intersection, availability
-under abstention and independent spending limits.
+witness evaluator. `directRows_iff` and `minimumTypes_iff` prove the direct
+type minimum against the existing Lean protocol justification rule.
+Separate theorems cover quorum intersection, availability under abstention
+and independent spending limits.
 
 The [Rust integration test](../../crates/cbcl-parser/tests/coordination.rs)
 compares installed dialects to the [live Lean model](../../lean-cbcl/CoordinationOracle.lean).
 It checks 1,729 formulas with eight cache configurations each, 216
-three-valued evaluations, 17 committee sizes and 900 allocation splits.
+three-valued evaluations, 1,600 causal cases, 17 committee sizes and 900
+allocation splits.
 The comparison exercises the Rust implementation on those inputs. The
 universal proofs concern the Lean model, with faithful lowering assumed.
 
@@ -665,7 +674,7 @@ The [treasury example](../../crates/cbcl-spindle/examples/thread-treasury.cbcl) 
 (threads (registry accreditation))
 (theory mint-policy
   (lang spindle
-    (semantics "f122049e758b593cd4fa0780f62a44cc2d3a403fce8da5697d4d6b8d6e5f401f83820" 20000000)
+    (semantics "f1220f4984d3e7499ddf886746a3746e6a03612652a6d7e9e5f619cb49b99fd7832f6" 20000000)
     (from (thread registry issuers (at (content :cut))) accredited)
     (normally permit (accredited ?holder) (may (mint ?holder)))))
 
@@ -713,7 +722,7 @@ For example, suppose an independent registry records suspended keys in the set-v
 (set frozen (snapshot "f1220…"))
 (theory mint-policy
   (lang spindle
-    (semantics "f122049e758b593cd4fa0780f62a44cc2d3a403fce8da5697d4d6b8d6e5f401f83820" 20000000)
+    (semantics "f1220f4984d3e7499ddf886746a3746e6a03612652a6d7e9e5f619cb49b99fd7832f6" 20000000)
     (given (accredited @alice))
     (from frozen suspended)
     (normally permit (accredited ?h) (may (mint ?h)))

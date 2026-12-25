@@ -9,7 +9,8 @@ use super::{
 use crate::{
     canonical::dialect_hash,
     dialect::Dialect,
-    protocol::{repeat_base_name, NodeRef, BEGIN_KEYWORD},
+    protocol::{allowed_single_predecessors, repeat_base_name, NodeRef, StepDecl, BEGIN_KEYWORD},
+    role::RoleCardinality,
 };
 use alloc::{
     collections::{BTreeMap, BTreeSet},
@@ -120,9 +121,19 @@ pub struct ScopePlan {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct Direct {
+    /// Type-level patterns. An empty row needs no prior act type.
+    pub alternatives: Vec<Vec<String>>,
+    pub minimum_types: Option<usize>,
+    /// A multiple citation additionally needs each sealed sender for
+    /// the given type. The cast determines how many messages this takes.
+    pub indexed_senders: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Operation {
-    /// Each inner list is one legal direct predecessor pattern.
-    pub predecessors: BTreeMap<String, Vec<Vec<String>>>,
+    pub predecessors: BTreeMap<String, Direct>,
     pub witness: ScopePlan,
     pub resources: Vec<Resource>,
     pub freezes: Vec<String>,
@@ -297,28 +308,47 @@ impl<'a> Compiler<'a> {
     }
 }
 
-fn predecessors(d: &Dialect, name: &str) -> Vec<Vec<String>> {
-    let Some(step) = d.causal_protocol.as_ref().and_then(|p| p.steps.get(name)) else {
-        return Vec::new();
-    };
+fn predecessors(d: &Dialect, step: &StepDecl) -> Direct {
     let mut rows = BTreeSet::new();
+    if step.predecessors.is_empty() {
+        rows.insert(vec![]);
+    }
+    for verb in allowed_single_predecessors(step) {
+        rows.insert(if verb == BEGIN_KEYWORD {
+            vec![]
+        } else {
+            vec![verb]
+        });
+    }
+    // verify_causal and repeat::Resolution accept only the first All for
+    // type coverage. Projection's occupant check scans every All (REQ-618).
+    let mut indexed_senders = BTreeMap::new();
+    let mut first = true;
     for node in &step.predecessors {
-        match node {
-            NodeRef::All(verbs) => {
-                rows.insert(verbs.iter().cloned().collect());
-            }
-            _ => {
-                for verb in node.performatives() {
-                    rows.insert(if verb == BEGIN_KEYWORD {
-                        vec![]
-                    } else {
-                        vec![verb.into()]
-                    });
+        let NodeRef::All(verbs) = node else { continue };
+        if first {
+            rows.insert(verbs.iter().cloned().collect());
+            first = false;
+        }
+        for verb in verbs {
+            if let Some(role) = d
+                .find_performative(repeat_base_name(verb))
+                .and_then(|p| p.role.as_ref())
+            {
+                if d.roles
+                    .iter()
+                    .any(|r| r.name == role.from && r.cardinality == RoleCardinality::Indexed)
+                {
+                    indexed_senders.insert(verb.clone(), role.from.clone());
                 }
             }
         }
     }
-    rows.into_iter().collect()
+    Direct {
+        minimum_types: rows.iter().map(Vec::len).min(),
+        alternatives: rows.into_iter().collect(),
+        indexed_senders,
+    }
 }
 
 /// Analyse a verified, installed dialect. The optional roster has the same
@@ -343,20 +373,20 @@ pub fn analyse(d: &Dialect, validators: Option<&[String]>) -> Result<Report, Str
         .scope(d, target)
     };
     let cast = (!d.roles.is_empty()).then(|| scope(None));
-    let mut patterns = BTreeMap::<&str, BTreeMap<String, Vec<Vec<String>>>>::new();
+    let mut patterns = BTreeMap::<&str, BTreeMap<String, Direct>>::new();
     for verb in &d.performatives {
         patterns.entry(&verb.name).or_default();
     }
     if let Some(protocol) = &d.causal_protocol {
-        for step in protocol
+        for (step, decl) in protocol
             .steps
-            .keys()
-            .filter(|k| k.as_str() != BEGIN_KEYWORD)
+            .iter()
+            .filter(|(k, _)| k.as_str() != BEGIN_KEYWORD)
         {
             patterns
                 .entry(repeat_base_name(step))
                 .or_default()
-                .insert(step.clone(), predecessors(d, step));
+                .insert(step.clone(), predecessors(d, decl));
         }
     }
     let mut acts = BTreeMap::new();

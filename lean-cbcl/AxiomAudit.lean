@@ -3786,6 +3786,8 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Coordination.charge_mono
 #print axioms CBCL.Coordination.cheapest_iff
 #print axioms CBCL.Coordination.impossible_iff
+#print axioms CBCL.Coordination.directRows_iff
+#print axioms CBCL.Coordination.minimumTypes_iff
 #print axioms CBCL.Coordination.quorum_iff
 #print axioms CBCL.Coordination.unique_threshold
 #print axioms CBCL.Coordination.settled

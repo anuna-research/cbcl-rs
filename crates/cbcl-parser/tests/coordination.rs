@@ -242,8 +242,42 @@ fn thresholds_and_freezes_are_reads_not_extra_votes() {
     assert_eq!(report.acts["vote"].predecessors.len(), 3);
     let pact = analyse(include_str!("../../../dialects/pact.cbcl"), None).unwrap();
     assert_eq!(
-        pact.acts["request-policy"].predecessors["request-policy"],
+        pact.acts["request-policy"].predecessors["request-policy"].alternatives,
         [vec!["prefer", "propose-choreography"]]
+    );
+}
+
+#[test]
+fn first_fan_in_sets_the_type_minimum_and_cast_coverage_is_separate() {
+    let text = "(define tally (cbcl) @host
+      (roles (owner (* voter)))
+      (extend open (to) :from owner :to (owner voter) (tell to))
+      (extend ballot (to) :from voter :to owner (tell to))
+      (extend receipt (to) :from owner :to owner (tell to))
+      (extend notice (to) :from owner :to owner (tell to))
+      (extend finish (to) :from owner :to owner (tell to))
+      (protocol (then begin open ballot) (then begin receipt) (then begin notice)
+         (then (all ballot receipt notice) finish)))";
+    let report = analyse(text, None).unwrap();
+    let direct = &report.acts["finish"].predecessors["finish"];
+    assert_eq!(direct.minimum_types, Some(3));
+    assert_eq!(direct.alternatives, [vec!["ballot", "notice", "receipt"]]);
+    assert_eq!(direct.indexed_senders["ballot"], "voter");
+    assert_eq!(direct.indexed_senders.len(), 1);
+    // Two disjoint groups in a role-free protocol. The second would
+    // suggest a cheaper route, but the causal verifier never consults it.
+    let other = "(define paths (cbcl) @host
+       (extend aa (to) (tell to)) (extend bb (to) (tell to)) (extend cc (to) (tell to))
+       (extend dd (to) (tell to)) (extend ee (to) (tell to)) (extend finish (to) (tell to))
+       (protocol (then begin aa) (then begin bb) (then begin cc) (then begin dd) (then begin ee)
+                 (then (all aa bb cc) finish) (then (all dd ee) finish)))";
+    assert_eq!(
+        analyse(other, None).unwrap().acts["finish"].predecessors["finish"].minimum_types,
+        Some(3)
+    );
+    assert_eq!(
+        report.acts["open"].predecessors["open"].minimum_types,
+        Some(0)
     );
 }
 
@@ -398,6 +432,45 @@ fn installed_plans_match_live_lean() {
                         }
                     }
                 }
+            }
+        }
+    }
+    // Check first-All selection, pooled names and literal begin. Compare
+    // every inventory of the six predecessor types to Lean's justified.
+    let clauses = [
+        "begin",
+        "aa",
+        "(any aa bb)",
+        "(all aa bb)",
+        "(all aa bb cc)",
+    ];
+    for first in clauses {
+        for second in ["dd", "ee", "(any dd ee)", "(all dd ee)", "(all dd ee ff)"] {
+            let text = format!(
+                "(define flow (cbcl) @host
+              (extend aa (to) (tell to)) (extend bb (to) (tell to))
+              (extend cc (to) (tell to)) (extend finish (to) (tell to))
+              (extend dd (to) (tell to)) (extend ee (to) (tell to)) (extend ff (to) (tell to))
+              (protocol (then begin aa) (then begin bb) (then begin cc)
+                 (then begin dd) (then begin ee) (then begin ff)
+                 (then {first} finish) (then {second} finish)))"
+            );
+            let report = analyse(&text, None).unwrap();
+            let step = &report.acts["finish"].predecessors["finish"];
+            for mask in 0..64 {
+                let seen = |s: &String| {
+                    let i = ["aa", "bb", "cc", "dd", "ee", "ff"]
+                        .iter()
+                        .position(|t| t == s)
+                        .unwrap();
+                    mask & (1 << i) != 0
+                };
+                let enabled = step.alternatives.iter().any(|r| r.iter().all(seen));
+                assert_eq!(
+                    format!("{}|{enabled}", step.minimum_types.unwrap()),
+                    expected.next().unwrap(),
+                    "{first} {second} {mask}"
+                );
             }
         }
     }

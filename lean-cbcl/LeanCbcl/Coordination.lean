@@ -1,5 +1,6 @@
 import LeanCbcl.Witness
 import LeanCbcl.BoundedCounter
+import LeanCbcl.R6DCFLPreservation
 
 /-!
 # Minimum observations for a positive structural gate
@@ -299,6 +300,64 @@ theorem impossible_iff (g : Gate) (priced : List Nat) :
     | cons r rest =>
       have member : r ∈ supports g := by rw [eq]; simp
       exact False.elim (no r ((supports_iff _ _).mp ⟨r, member, fun _ h => h⟩))
+
+open CBCL.R6DCFLPreservation
+
+/-- Direct predecessor types, following the production verifier's
+single-citation pool and its first-declared fan-in. No cast counts here. -/
+def directRows (ps : List PredClause) : List (List String) :=
+  (if ps.isEmpty then [[]] else []) ++
+  ((pooledNames ps).map fun s => if s = "begin" then [] else [s]) ++ (fanInDecls ps).take 1
+
+private theorem choice_iff (names seen : List String) :
+    (∃ r ∈ (names.map fun s => if s = "begin" then [] else [s]), r ⊆ seen) ↔
+      "begin" ∈ names ∨ ∃ s ∈ names, s ∈ seen := by
+  constructor
+  · rintro ⟨r, hr, ok⟩
+    obtain ⟨s, h, rfl⟩ := List.mem_map.mp hr
+    split at ok
+    next eq => exact Or.inl (eq ▸ h)
+    next => exact Or.inr ⟨s, h, ok (by simp)⟩
+  · rintro (h | ⟨s, h, hs⟩)
+    · exact ⟨[], List.mem_map.mpr ⟨"begin", h, by simp⟩, by simp⟩
+    · exact ⟨_, List.mem_map.mpr ⟨s, h, rfl⟩, by split <;> simp [hs]⟩
+
+/-- The rows capture exactly the direct type-level enabling condition of
+the CBCL role protocol. Extra stored types are harmless. -/
+theorem directRows_iff (ps : List PredClause) (seen : List String) :
+    (∃ r ∈ directRows ps, r ⊆ seen) ↔ justified ps (seen.contains ·) = true := by
+  unfold directRows justified
+  simp only [List.mem_append, or_and_right, exists_or]
+  rw [choice_iff]
+  cases fanInDecls ps <;> cases ps.isEmpty <;>
+    simp [List.subset_def, or_assoc]
+
+/-- Count direct predecessor types per expanded step. -/
+def minimumTypes (ps : List PredClause) : Option Nat :=
+  ((directRows ps).map List.length).min?
+
+/-- A minimum is attained and no smaller type inventory suffices.
+Fan-in clauses are sets in Rust, so each direct row has distinct names.
+Extra per-occupant obligations are separate from this type count. -/
+theorem minimumTypes_iff (ps : List PredClause) (k : Nat)
+    (distinct : ∀ r ∈ directRows ps, r.Nodup) :
+    minimumTypes ps = some k ↔
+      (∃ w : List String, justified ps (w.contains ·) = true ∧ w.length = k) ∧
+      ∀ w : List String, justified ps (w.contains ·) = true → k ≤ w.length := by
+  simp only [minimumTypes, List.min?_eq_some_iff, List.mem_map]
+  have ok (r) (hr : r ∈ directRows ps) := (directRows_iff ps r).mp ⟨r, hr, fun _ h => h⟩
+  constructor
+  · rintro ⟨⟨r, hr, eq⟩, least⟩
+    refine ⟨⟨r, ok r hr, eq⟩, ?_⟩
+    intro w yes
+    obtain ⟨s, hs, subrow⟩ := (directRows_iff _ _).mpr yes
+    exact Nat.le_trans (least _ ⟨s, hs, rfl⟩) (List.subperm_of_subset (distinct s hs) subrow).length_le
+  · rintro ⟨⟨w, yes, eq⟩, least⟩
+    obtain ⟨r, hr, subrow⟩ := (directRows_iff _ _).mpr yes
+    have bound := (List.subperm_of_subset (distinct r hr) subrow).length_le
+    refine ⟨⟨r, hr, Nat.le_antisymm (eq ▸ bound) (least _ (ok r hr))⟩, ?_⟩
+    rintro _ ⟨s, hs, rfl⟩
+    exact least s (ok s hs)
 
 /-- The two certificates use disjoint regions of sizes shared, leftOnly,
 and rightOnly. More shared voters than faults guarantees honest overlap.
