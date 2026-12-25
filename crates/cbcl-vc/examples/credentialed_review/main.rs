@@ -15,7 +15,8 @@ use cbcl_core::{
     witness::{signer, statement, Scope},
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
-use cbcl_vc::Researcher;
+use cbcl_vc::{Researcher, SAME_KEY_PROFILE};
+use cbcl_witness_wasm::{InspectionError, LanguageModule};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde_json::Value;
 
@@ -119,9 +120,27 @@ fn replay(d: &Dialect, v: &Value, case: &Value) -> Result<AdmissionState, Admiss
     Ok(monitor.step().unwrap().state)
 }
 
-fn main() {
-    let v: Value = serde_json::from_str(GOLDEN).unwrap();
+fn module() -> &'static LanguageModule {
+    Researcher::module(SAME_KEY_PROFILE).expect("bundled same-key package")
+}
+
+fn inspect(d: &Dialect, form: &str) -> Result<SExpr, String> {
+    let expr = parse(form).map_err(|e| e.to_string())?;
+    module()
+        .inspect(d, Some("review"), &expr)
+        .map_err(|e| match e {
+            InspectionError::Diagnostic(message) => message,
+            _ => format!("{e:?}"),
+        })
+}
+
+fn main() -> Result<(), String> {
     let d = install(SOURCE);
+    if let Some(form) = std::env::args().nth(1) {
+        println!("{}", inspect(&d, &form)?);
+        return Ok(());
+    }
+    let v: Value = serde_json::from_str(GOLDEN).unwrap();
     for case in v["reviews"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         match replay(&d, &v, case) {
@@ -130,4 +149,5 @@ fn main() {
             Err(e) => panic!("unexpected review error {e:?}"),
         }
     }
+    Ok(())
 }

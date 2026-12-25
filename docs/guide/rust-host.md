@@ -77,6 +77,8 @@ fn inspect_mint(dialect: &cbcl_core::dialect::Dialect)
 
 The `cbcl-spindle` example `inspect` shows the equivalent S-expression interface. Each call selects the exact pin. Only `check` receives the policy and declared field types. Neither operation gets a message, signer, evidence or thread history.
 
+For the journal, select `cbcl_vc::Researcher::module(cbcl_vc::SAME_KEY_PROFILE)` and `Some("review")`. Use `describe` with `Some("verify")` to read the credential requirements. `check` validates the issuer, date and policy against the installed dialect. The signed review supplies the actual credential at admission.
+
 ## Admit a message with a witness
 
 For a [[witnesses|witness]] dialect, use `cbcl_core::admission::AdmissionMonitor::with_verifier` or `cbcl_parser::state_exports::admit_with_verifier`. Authenticate the entire envelope first. The default monitor leaves a well-formed obligation pending when it has no verifier.

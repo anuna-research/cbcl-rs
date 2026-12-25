@@ -18,6 +18,12 @@ exercises scope, declared representations and operator lookup. The upstream
 bridge composes the same result with modal support. Package loading, parsing,
 help text accuracy and Wasm execution remain outside these claims.
 
+[Same-key credentials](LeanCbcl/SameKey.lean) cover policy structure, subject
+binding, eligibility boundaries and admission. [Rust tests](../crates/cbcl-vc/examples/credentialed_review/entries.rs)
+compare help lookup, static diagnostics and signed Wasm replay with the
+[oracle](SameKeyOracle.lean). The model assumes correct signature verification
+and decoding of keys, credentials and instants.
+
 The recursive token and raw Unicode-scalar installation theorems for
 [[SPEC-018-dcfl-installation]] are implemented and independently reviewed.
 There is no claim of Rust parser or installation-gate equivalence.

@@ -31,6 +31,8 @@ Use [[rust-host|the Rust host]] to inspect the target declared by the dialect. F
 | `Diagnostic` | Read the package's explanation. For example, check that `?amount` has the sort required by its predicate. |
 | `(ok)` followed by a rejected act | Inspect the signed inputs and actual proof. Static checking leaves missing fields, value checks, inference and fuel for verification. |
 
+For the journal, `(lang w3c-researcher-same-key-v1 (describe signer))` explains how the subject maps to the act key. If `(check)` succeeds and the review still fails, check the credential signature, accreditation, organisation and eligibility at the signed instant. A wrong act signature fails before the credential verifier runs.
+
 ## Check a refused vote
 
 Run the [[poll|lunch poll example]]. Bob first votes for Sushi. The receiver accepts that vote. Bob then tries to vote for Soup. The sender refuses that choice because the proposal lists only Sushi and Pizza. The receiver gets no second vote. The example prints:

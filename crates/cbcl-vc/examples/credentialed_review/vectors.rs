@@ -4,6 +4,9 @@ use common::{did, issue, multikey, present, Case};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::json;
 
+#[path = "entries.rs"]
+mod entries;
+
 fn signed(text: &str, key: &SigningKey) -> Value {
     let msg = message(text);
     let bytes = canonical_encode(&SExpr::from(&msg));
@@ -74,6 +77,23 @@ fn generate(d: &Dialect, case: Case, nominated: u8) -> Value {
 fn golden_vectors() {
     let d = install(SOURCE);
     let mut generated = generate(&d, Case::Good, 2);
+    let obligation = cbcl_core::witness::obligations(&d).unwrap()[&Some("review")];
+    assert_eq!(obligation.language, SAME_KEY_PROFILE);
+    assert_eq!(obligation.pin, module().semantics());
+    let [call] = obligation.policy else {
+        panic!("expected exactly one verify call")
+    };
+    let describe = format!("(lang {SAME_KEY_PROFILE} (describe verify))");
+    let check = format!("(lang {SAME_KEY_PROFILE} (check))");
+    let ok = inspect(&d, &check).unwrap().to_string();
+    assert_eq!(ok, "(ok)");
+    generated["verifier"] = json!({
+        "language": obligation.language,
+        "pin": obligation.pin,
+        "policy": call.to_string(),
+        "describe": {"request": describe, "reply": inspect(&d, &describe).unwrap().to_string()},
+        "check": {"request": check, "reply": ok}
+    });
     generated.sort_all_objects();
     if std::env::var_os("CBCL_WRITE_REVIEW_VECTOR").is_some() {
         let path = concat!(

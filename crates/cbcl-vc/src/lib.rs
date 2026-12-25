@@ -20,7 +20,7 @@ impl Researcher {
                 LanguageModule::new(include_bytes!("same_key.wasm"))
                     .expect("bundled same-key researcher module")
                     .with_reasons(&[
-                        "expected an act-scoped researcher declaration",
+                        "expected an act-scoped verify call with an Ed25519 issuer and RFC 3339 instant",
                         "invalid researcher credential or issuer signature",
                         "expected an authenticated act signer",
                         "credential subject or organisation does not match the act",

@@ -16,12 +16,13 @@ This journal requires a reviewer to present an issuer-signed credential. The rev
 
   (witness review
     (lang w3c-researcher-same-key-v1
-      :pin "f12209da4dcd4973a7e9cf837fdb410def8fbb0e97f6f13a17fce4baf3de567de5f07"
-      (issuer "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
-      (at "2026-07-01T00:00:00Z"))))
+      :pin "f1220188c982911d22a7abb9bb92f73e1a501f2780938bab174371ca785d3a09db7a5"
+      (verify
+        (issuer "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
+        (at "2026-07-01T00:00:00Z")))))
 ```
 
-CBCL reads `review` as the target, `w3c-researcher-same-key-v1` as the verifier name and `:pin` as its exact identity. Only the verifier interprets `issuer` and `at`. They belong to this clause. The entire declaration is part of the [signed dialect](canonical-encoding.md).
+CBCL reads `review` as the target, `w3c-researcher-same-key-v1` as the verifier name and `:pin` as its exact identity. The language takes exactly one `verify` call with two arguments in order. `issuer` names the trusted Ed25519 `did:key`. `at` is the RFC 3339 eligibility instant. The host supplies the signer, act and credential implicitly. The entire declaration is part of the [signed dialect](canonical-encoding.md).
 
 1. The editor nominates an editor and reviewer with `with-roles` and pins the journal dialect using `:dialect`. The host authenticates the whole nomination.
 2. The reviewer attaches the compact VC directly as `:witness "ey…"`. Their signature covers the credential, decision, organisation, thread and predecessor.
@@ -31,9 +32,23 @@ The [same-key verifier](../../crates/cbcl-vc/guest/examples/same_key.rs) verifie
 
 The instant is fixed by the dialect. The validity interval includes its start and excludes its end. This profile does not check current revocation or support arbitrary JSON-LD credentials. Every recipient of the act can read the attached credential.
 
-Run the [example](../../crates/cbcl-vc/examples/credentialed_review/main.rs) with its [signed vectors](../../crates/cbcl-vc/vectors/credentialed-review.json).
+### Inspect the journal policy
+
+Use the [example](../../crates/cbcl-vc/examples/credentialed_review/main.rs) to inspect the pinned module before receiving any review. These operations use the installed `review` target. Keep them outside the signed witness declaration.
+
+```cbcl
+(lang w3c-researcher-same-key-v1 (describe))
+(lang w3c-researcher-same-key-v1 (describe verify))
+(lang w3c-researcher-same-key-v1 (check))
+```
+
+`describe` lists the operations and the topics `issuer`, `at`, `organisation`, `signer` and `witness`. `check` validates act scope, the exact call, the issuer key, the instant and known field types. For example, a declared integer `:organisation` is an error. An unconstrained field still has to be a string on the actual review. The inspector has no credential and cannot decide whether a reviewer qualifies.
+
+Run these from the repository root. The first command prints the package's explanation of `verify`. The second returns `(ok)`. The last replays the [signed golden vectors](../../crates/cbcl-vc/vectors/credentialed-review.json) through admission.
 
 ```sh
+cargo run --locked -p cbcl-vc --example credentialed_review -- '(lang w3c-researcher-same-key-v1 (describe verify))'
+cargo run --locked -p cbcl-vc --example credentialed_review -- '(lang w3c-researcher-same-key-v1 (check))'
 cargo run --locked -p cbcl-vc --example credentialed_review
 ```
 
@@ -115,7 +130,7 @@ The [peer review dialect](../../crates/cbcl-vc/examples/peer-review.cbcl) checks
       (universities "Sydney" "Melbourne" "ANU")))
 ```
 
-The [cast verifier](../../crates/cbcl-vc/guest/src/lib.rs) owns the evidence format `((@key "organisation" "presentation") …)`. It requires distinct participants and institutions. Each participant's wallet signs a presentation bound to the nomination challenge. This separate profile allows a distinct wallet key and checks the credential's `cbclKey` against the nominated key.
+The separate `w3c-researcher-jwt-v1` cast profile retains its own policy syntax and verification-only package. The [cast verifier](../../crates/cbcl-vc/guest/src/lib.rs) owns the evidence format `((@key "organisation" "presentation") …)`. It requires distinct participants and institutions. Each participant's wallet signs a presentation bound to the nomination challenge. This separate profile allows a distinct wallet key and checks the credential's `cbclKey` against the nominated key.
 
 ### Spindle
 
@@ -215,6 +230,8 @@ The core bounds all witness declarations together to 2,048 nodes and 128 KiB of 
 
 ## Migrating draft dialects
 
+The updated `w3c-researcher-same-key-v1` package requires `(verify (issuer …) (at …))`. The old flat argument pair is rejected. Use the new [journal source](../../crates/cbcl-vc/examples/credentialed-review.cbcl) and its new module pin for new threads. The changed declaration changes the dialect address, the nomination and the acts that cite it. Keep the original signed history and verifier bytes for replay.
+
 Earlier unreleased witness dialects and Wasm ABIs require their original implementation for replay. To author a new dialect, place the policy inside its target's `lang` block, move any field selection and combinations into the verifier, attach one value and sign the new dialect and nomination. Keep any historical packages required for replay. Rust `Dialect` literals need `witnesses: Default::default()`. The core and parser do not depend on a policy interpreter.
 
 ## Machine-checked guarantees
@@ -227,7 +244,11 @@ Rust tests compare concrete headers, keywords, admission, route certificates, gr
 
 The [typed entry point proofs](../../lean-cbcl/LeanCbcl/WitnessEntries.lean) show that only verification produces an admission result. Given a parsed policy and a conforming act, successful verification implies successful static slot checks. The converse fails. [Rust tests](../../crates/cbcl-spindle/tests/entries.rs) compare [Lean decisions](../../lean-cbcl/WitnessEntriesOracle.lean) for 192 combinations of scope and types and 17 operator lookups. They also exercise a separate Wasm implementation without Spindle.
 
-The [Rust admission tests](../../crates/cbcl-spindle/tests/bindings.rs) compare the pinned Wasm module with a [live Lean model](../../lean-cbcl/SpindleBindingsOracle.lean) on single-fact theories. They distinguish invalid inputs, unsupported queries and proven facts. These comparisons are finite. Signature authentication, hash binding, Wasm execution, serialization and the example credential implementation remain trusted.
+The [Rust admission tests](../../crates/cbcl-spindle/tests/bindings.rs) compare the pinned Wasm module with a [live Lean model](../../lean-cbcl/SpindleBindingsOracle.lean) on single-fact theories. They distinguish invalid inputs, unsupported queries and proven facts. These comparisons are finite.
+
+The [same-key proofs](../../lean-cbcl/LeanCbcl/SameKey.lean) characterise the exact policy form and successful verification of decoded credentials. They establish subject binding, the half-open eligibility interval, rejection without evidence and composition with ordinary admission. Given a conforming act, valid verification implies a successful static check. [Rust replay tests](../../crates/cbcl-vc/examples/credentialed_review/entries.rs) compare the pinned Wasm package with the [Lean oracle](../../lean-cbcl/SameKeyOracle.lean) on 9 help lookups, 66 static checks and 95 signed review cases.
+
+The model assumes authenticated inputs and faithful key, time and credential decoding. It does not prove the cryptographic libraries, JSON or JOSE processing, help text, serialization, Wasm execution or equivalence of all Rust executions.
 
 ```sh
 make check
@@ -236,6 +257,7 @@ scripts/build-witness-modules.sh --check
 scripts/check-spindle-bridge.sh
 cargo test --locked -p cbcl-parser --test witness --test witness_boundary --example proof_carrying_act -- --include-ignored
 cargo test --locked -p cbcl-parser --test quorum_runtime witness_quorum -- --include-ignored
+cargo test --locked -p cbcl-vc --example credentialed_review -- --include-ignored
 cargo test --locked -p cbcl-spindle -- --include-ignored
 cargo test --locked -p cbcl-spindle-guest --lib expansion_plan_matches_lean -- --ignored
 ```

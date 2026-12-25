@@ -407,6 +407,7 @@ import LeanCbcl.WitnessAdmission
 import LeanCbcl.WitnessGate
 import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessEntries
+import LeanCbcl.SameKey
 import LeanCbcl.WitnessBudget
 import LeanCbcl.WitnessScope
 import LeanCbcl.WitnessTrace
