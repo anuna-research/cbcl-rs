@@ -2,6 +2,7 @@ import LeanCbcl.WitnessSyntaxTests
 import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessLanguage
 import LeanCbcl.Threads
+import LeanCbcl.ThreadPins
 import LeanCbcl.WitnessState
 import LeanCbcl.WitnessFrom
 import LeanCbcl.WitnessBudget
@@ -3766,3 +3767,8 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.Diagnostics.explain_agrees_with_verify
 #print axioms CBCL.Witness.Diagnostics.missing_sound
 #print axioms CBCL.Witness.Diagnostics.observed_erases
+#print axioms CBCL.Threads.Pins.resolve_iff
+#print axioms CBCL.Threads.Pins.order_independent
+#print axioms CBCL.Threads.Pins.portable
+#print axioms CBCL.Threads.Pins.valid_iff
+#print axioms CBCL.Threads.Pins.replay

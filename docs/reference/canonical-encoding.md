@@ -53,8 +53,14 @@ Append optional segments after `examples` in the following order. Compare names 
 4. **Causal locality**, for derive mode. Emit `(causal-locality derive)`. Default reject mode contributes zero children.
 5. **State**, when present. Emit `(state entry ...)` in declaration order, using the projections below.
 6. **State bounds**, when present. Emit `(state-bounds max-string max-list max-number max-fields)` with all four resolved integer values.
-7. **Thread declarations**, when present. Append `(threads (alias dialect) ...)` in declaration order with symbolic names and a symbolic spelling for exact digest types. Instance addresses appear only on the sealed root.
+7. **Thread declarations**, when present. Append `(threads (alias pin) ...)` in declaration order. Both atoms in each row are symbols. The pin is `addr(SHA256(bytes))` of the source dialect's full signable projection, including its name and any upstream pins. [Resolve names](witnesses.md#typed-thread-bindings) before projecting. A quoted input digest emits the same symbol. Instance addresses appear only on the sealed root.
 8. **Witnesses**, when present. Append `(witness-v1 clause ...)` containing the `set`, `predicate`, `theory` and `witness` clauses as typed trees in relative source order. The local verifier name, nested `lang` block, source selectors (including `at`) and `verify` calls all contribute to the hash. Runtime bindings are supplied by the authenticated proposal. The role declaration spellings `roles` and `:roles` both produce the same roles segment above. Dialects without witness declarations retain their form 8 bytes.
+
+For the [treasury example](witnesses.md#typed-thread-bindings), the exact bytes of the thread segment are
+
+```text
+(8:Sthreads(9:Sregistry70:Sf1220718ee0733f5a1760578d9b89ea129cf9484c7ab3ea7f0afb1e6ba2ce792032f4))
+```
 
 Each witness language block starts with a signed `(semantics "digest" fuel)` form. The [semantics digest](witnesses.md#wasm-versioning) covers the execution profile and Wasm bytes. Fuel is a separate integer. Changing either value changes the dialect preimage. The compiler never supplies an implicit local default.
 

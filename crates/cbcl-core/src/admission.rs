@@ -268,11 +268,6 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
         Ok(projection)
     }
 
-    /// Pin a trusted source type by name before accepting its instances.
-    pub fn trust_thread_dialect(&mut self, d: &Dialect) -> Result<(), String> {
-        self.evidence.trust_thread_dialect(d)
-    }
-
     /// Deliver source nominations in any order, then call drain_ready.
     pub fn provide_thread(&mut self, root: crate::threads::ThreadRoot) -> Result<(), String> {
         self.evidence.insert_thread(root)

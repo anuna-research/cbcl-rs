@@ -210,7 +210,7 @@ pub fn address(value: &SExpr) -> String {
 /// Append-only, content-checked dependencies for deterministic replay.
 #[derive(Default)]
 pub struct Evidence {
-    pub(crate) sources: crate::threads::Sources,
+    pub(crate) roots: BTreeMap<String, crate::threads::ThreadRoot>,
     objects: BTreeMap<String, SExpr>,
     pub(crate) snapshots: BTreeMap<String, StateSnapshot>,
 }

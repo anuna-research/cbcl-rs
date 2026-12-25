@@ -140,7 +140,7 @@ jobs:
       - name: Compare cross-thread verification with Lean on every graph up to three vertices
         run: |
           cargo test --locked -p cbcl-core --lib threads::graph -- --include-ignored
-          cargo test --locked -p cbcl-parser --test threads
+          cargo test --locked -p cbcl-parser --test threads -- --include-ignored
 
       - name: Compare the pinned Spindle Lean closure with CBCL witness admission
         run: |

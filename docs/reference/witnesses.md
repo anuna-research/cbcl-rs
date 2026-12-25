@@ -20,7 +20,7 @@ A predicate may check a computation, an attestation or another form of evidence.
 ```lisp
 (predicate computation (program input output)
   (lang route-certificate-v1
-    (semantics "f12205a8697272fc041a3e02149e14c69bb8d4029a7f93d799395d4cf764c1d21c0f8" 5000000)))
+    (semantics "f12202a1647fc6e121a91f77249596d9e8811dad450322c31195f32909eb4cb227411" 5000000)))
 
 (witness (act publish-result)
   (verify computation
@@ -69,7 +69,7 @@ The issuer can publish rules in the dialect and use them to decide who may perfo
 (set frozen @bob)
 (theory mint-policy
   (lang spindle
-    (semantics "f122073e7335f4fae528e3065d78db240c3ca6d647dc50047b8625e3b6453d58f0bc0" 20000000)
+    (semantics "f1220e1ce35bcbbc1ee9c2b40b5ef3bdac9f7ec5078c52bc9db504163b9de2ca32be9" 20000000)
     (from accredited eligible)
     (from frozen suspended)
     (normally permit (eligible ?h) (may (mint ?h)))
@@ -99,7 +99,7 @@ An `all` or `any` can combine several calls. For example, `(all (verify mint-pol
 
 ### Migrating draft dialects
 
-This revision changes the experimental witness syntax. Move a free-standing language block into `(theory local-name (lang …))`, replace witness queries with `(verify local-name goal)`, and wrap each predicate's verifier in a pinned `lang`. Name evidence after its local verifier. Write each historical thread selector as `(at …)`. These edits change the signed dialect hash and proposal challenge. Reissue the dialect and presentations together. For prior transcripts, retain the original dialect, modules and verifier revision. Dialects without witness declarations need no migration.
+This revision changes the experimental witness syntax. Move a free-standing language block into `(theory local-name (lang …))`, replace witness queries with `(verify local-name goal)`, and wrap each predicate's verifier in a pinned `lang`. Name evidence after its local verifier. Write each historical thread selector as `(at …)`. These edits change the signed dialect hash and proposal challenge. Reissue the dialect and presentations together. For prior transcripts, retain the original dialect, modules and verifier revision. The [thread binding change](#typed-thread-bindings) also affects earlier dialects that signed symbolic thread types, even without a witness clause.
 
 ### Pinning execution
 
@@ -272,7 +272,7 @@ The [complete dialect](../../crates/cbcl-vc/examples/peer-review.cbcl) separates
 (set accreditation-authorities "did:key:z6Mk…")
 (predicate researcher (key organisation)
   (lang w3c-researcher-jwt-v1
-    (semantics "f122028b582f1b6ad00787d92382de31ce2fe7b662deebdf0647e93b2a829caa9bd8f" 20000000)
+    (semantics "f1220a1e6cd7e3c529d4b35d755ef723645c3e9696a1bcbc7d32830629b12d67bfc6c" 20000000)
     (from accreditation-authorities issuers)
     (at "2026-07-01T00:00:00Z")))
 (witness cast
@@ -369,7 +369,6 @@ Each diagnostic has a structured path and reason. A path can identify a source r
 | `Evidence(pin)` | The typed object matching the signed reference. Use `provide_evidence`. |
 | `Snapshot(pin)` | The matching state projection. Thread reads require provenance from replaying admitted source messages. Use `provide_snapshot`. |
 | `Thread(pin)` | An authenticated source nomination. Use `provide_thread`. |
-| `TrustedDialect(name)` | The locally agreed source dialect pin. Apply `trust_thread_dialect` under the participant's trust policy. |
 | `Module(pin)` | An approved local module with the exact execution profile and pin. Replay with a registry that supplies it. |
 
 The report performs no network I/O. Never install code or trust a dialect just because a peer supplies it. Use `drain_ready` after delivering evidence to a monitor. The [route example](../../crates/cbcl-parser/examples/proof_carrying_act/main.rs) demonstrates delivery and replay.
@@ -464,11 +463,42 @@ ranges over the two Lean transition functions.
 
 ## Typed thread bindings
 
-A dialect declares which other threads an instance depends on. Its root chooses the instances. For example, every treasury depends on an accreditation registry, but different treasuries can use different registry roots.
+A treasury can require one exact accreditation policy while allowing different registries to run it. Three decisions belong to different parts of the protocol.
+
+| Form | What it selects | When |
+|---|---|---|
+| `threads` | The full hash of the required source dialect | Before signing the consuming dialect |
+| `with-threads` | One authenticated nomination under that dialect | At the consuming thread's root |
+| `at` | A historical state projection of that instance | At a fixed cut or a cut named in the signed act |
+
+In the [treasury source](../../crates/cbcl-spindle/examples/thread-treasury.cbcl), `registry` is a local alias and `accreditation` names an earlier [definition](../../crates/cbcl-spindle/examples/accreditation.cbcl).
 
 ```lisp
 (threads (registry accreditation))
 ```
+
+The canonical declaration for that example is
+
+```lisp
+(threads (registry f1220718ee0733f5a1760578d9b89ea129cf9484c7ab3ea7f0afb1e6ba2ce792032f4))
+```
+
+The pin is the SHA2-256 multihash of the [signable dialect bytes](canonical-encoding.md), including the source's name and any upstream pins. Use `canonical::dialect_hash`. The R7 self-address from `canonical::dialect_name` uses an empty name slot. Both take the form `f1220` followed by 64 lowercase hex digits. Run this command from the repository root to print the full pin of each installed definition.
+
+```sh
+(
+  printf '(dialects\n'
+  cat crates/cbcl-spindle/examples/accreditation.cbcl
+  cat crates/cbcl-spindle/examples/thread-treasury.cbcl
+  printf ')\n'
+) | cargo run --locked -q -p cbcl-cli -- verify
+```
+
+A declaration has one to 32 unique aliases. For each source name, `parse_and_install_dialect` searches earlier definitions in the bundle. `parse_dialect_with_registry` uses an existing installation. Every match must have a verified hash and all matches must agree. Missing, forward and ambiguous names fail before signing. Use the exact pin to disambiguate. A standalone definition requires pins. Strings and symbols starting with `f1220` must be exact pins. Both spellings produce the same signed symbol.
+
+To distribute the bundle's final definition, use `define_text_str`. It replaces the source names with pins. A recipient can verify the thread references without the author's name registry. A changed source definition changes the consuming dialect's hash when recompiled.
+
+**Upgrading earlier drafts** — Recompile and sign any dialect that previously signed symbolic thread types. Reissue the affected roots and presentations. Preserve the old verifier and artifacts for existing transcripts. The encoding of explicit pins and dialects without thread declarations is unchanged.
 
 At nomination, put the bindings outside the cast. The addresses below are abbreviated. The string beside `registry` is the canonical address of the source nomination. The string beside `:dialect` is the receiving dialect's hash.
 
@@ -479,7 +509,7 @@ At nomination, put the bindings outside the cast. The addresses below are abbrev
     (signed @alice (hello :thread "coin" :caused-by begin))))
 ```
 
-A thread declaration has one to 32 unique local names. Its second column is an installed dialect name or an exact dialect digest. Use a name with a trusted name-to-hash mapping or put the required hash directly in the declaration. Receiving a root never establishes that mapping. A name alone cannot distinguish two issuers of different dialects with the same spelling. The source cast must also enforce the intended authority. The [accreditation example](../../crates/cbcl-spindle/examples/accreditation.cbcl) requires the registrar to be `@bank`.
+The source cast must also enforce the intended authority. The [accreditation example](../../crates/cbcl-spindle/examples/accreditation.cbcl) requires the registrar to be `@bank`.
 
 The implementation uses authenticated, role-bearing roots. Each declared alias must appear exactly once. The receiver rejects missing, extra, repeated, misplaced or malformed bindings. A source reference uses the full address of a sealed nomination, including any upstream bindings. A transport label such as `"registry-42"` cannot identify the source. Changing a binding changes the instance address and the cast's proposal challenge. Existing dialects with no thread declarations retain their encoding.
 
@@ -488,12 +518,11 @@ The implementation uses authenticated, role-bearing roots. Each declared alias m
 Construct each `AdmissionMonitor` with a gate that authenticates the entire envelope and returns the canonical state address. A source monitor can export its authenticated nomination before all dependencies arrive. The consuming monitor rechecks the source's own witness obligations against its evidence and installed profiles. Provide every reachable nomination, including transitive dependencies. The order of delivery is immaterial.
 
 ```rust
-treasury.trust_thread_dialect(&accreditation)?;
 treasury.provide_thread(registry.thread_root()?)?;
 let root_events = treasury.drain_ready();
 ```
 
-The equivalent methods for standalone and quorum replay are `Evidence::trust_thread_dialect` and `Evidence::insert_thread`. A whole thread graph uses one fixed set of verifier implementations and trusted dialect pins. Missing evidence or a missing name resolution yields `Unknown`. A mismatched type or failed required obligation yields `Invalid`. If the treasury root is pending, its descendants wait too. Only the reachable closure is checked. Shared dependencies are evaluated once per traversal. The limit is 256 distinct roots including the receiver and unresolved addresses.
+For standalone and quorum replay use `Evidence::insert_thread`. The verifier checks the authenticated source's dialect against the signed pin on each edge. Missing evidence yields `Unknown`. A different dialect, even one with the same name, or a failed required obligation yields `Invalid`. If the treasury root is pending, its descendants wait too. Only the reachable closure is checked. Shared dependencies are evaluated once per traversal. The limit is 256 distinct roots including the receiver and unresolved addresses.
 
 The host can inspect the sealed names using `BoundThreads`. Both kinds of verifier receive [named inputs](#binding-language-inputs) instead. Only aliases declared by the consuming dialect are available. These operations do no network I/O. A root reference establishes identity. A state read additionally requires an exact historical cut. After admitting the source messages, the host can export a projection.
 
@@ -521,7 +550,7 @@ The [treasury example](../../crates/cbcl-spindle/examples/thread-treasury.cbcl) 
 (threads (registry accreditation))
 (theory mint-policy
   (lang spindle
-    (semantics "f122073e7335f4fae528e3065d78db240c3ca6d647dc50047b8625e3b6453d58f0bc0" 20000000)
+    (semantics "f1220e1ce35bcbbc1ee9c2b40b5ef3bdac9f7ec5078c52bc9db504163b9de2ca32be9" 20000000)
     (from (thread registry issuers (at (content :cut))) accredited)
     (normally permit (accredited ?holder) (may (mint ?holder)))))
 
@@ -539,6 +568,8 @@ In this example, membership in a grow-only set establishes that accreditation oc
 
 ### Well-founded verification
 
+[ThreadPins.lean](../../lean-cbcl/LeanCbcl/ThreadPins.lean) proves that resolution requires unanimous verified pins, is independent of the order of matching definitions and gives the same signed row as a literal pin. An accepted edge agrees with every matching definition used at signing. The model assumes parsing, hashing and source authentication. The [Rust integration test](../../crates/cbcl-parser/tests/threads.rs) compares installation and admission with a [live Lean oracle](../../lean-cbcl/ThreadPinsOracle.lean) across 144 cases. Separate Rust tests compare the signing bytes and reload the exported definition in a fresh registry.
+
 The [Lean model](../../lean-cbcl/LeanCbcl/Threads.lean) specifies acceptance by accessibility of the required dependency relation and successful checks at every reachable vertex. A digest describing the subject of a claim is data. An edge represents reliance on an established verification result.
 
 The [Rust evaluator](../../crates/cbcl-core/src/threads/graph.rs) starts with a vector of `Invalid` verdicts. Each round recomputes each vertex from its local check and the previous round's required children. After as many rounds as vertices, every acyclic path has been covered. Unavailable roots are explicit `Unknown` leaves. A reachable cycle can never justify itself. The algorithm has no recursive host callbacks for resolving the graph.
@@ -550,7 +581,7 @@ The proof assumes a faithful graph, authenticated immutable records, correct loc
 ```sh
 make proof
 cargo test --locked -p cbcl-core --lib threads::graph -- --include-ignored
-cargo test --locked -p cbcl-parser --test threads
+cargo test --locked -p cbcl-parser --test threads -- --include-ignored
 cargo test --locked -p cbcl-spindle --test threads
 cargo test --locked -p cbcl-spindle --test language typed_state -- --include-ignored
 ```
@@ -567,7 +598,7 @@ For example, suppose an independent registry records suspended keys in the set-v
 (set frozen (snapshot "f1220…"))
 (theory mint-policy
   (lang spindle
-    (semantics "f122073e7335f4fae528e3065d78db240c3ca6d647dc50047b8625e3b6453d58f0bc0" 20000000)
+    (semantics "f1220e1ce35bcbbc1ee9c2b40b5ef3bdac9f7ec5078c52bc9db504163b9de2ca32be9" 20000000)
     (given (accredited @alice))
     (from frozen suspended)
     (normally permit (accredited ?h) (may (mint ?h)))

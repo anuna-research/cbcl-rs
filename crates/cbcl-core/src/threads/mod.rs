@@ -1,9 +1,9 @@
 //! Immutable, typed references to independently authenticated thread roots.
-//! A name is resolved by the verifier's trusted installation, never by the
-//! presenting party. A literal dialect digest avoids name resolution entirely.
+//! Source names are an authoring convenience. Only an exact dialect pin
+//! reaches canonical encoding, signing and replay.
 use crate::{
     canonical::dialect_hash,
-    dialect::Dialect,
+    dialect::{Dialect, DialectRegistry},
     message::{Message, WrapperType},
     role::{parse_dialect_pin, parse_wrapper_cast, Cast},
     sexpr::{Atom, SExpr},
@@ -26,11 +26,65 @@ use graph::Node;
 const MAX_BINDINGS: usize = 32;
 const MAX_ROOTS: usize = 256;
 
+/// The hash of the complete signable dialect, including its name.
+/// A symbolic source reference can never inhabit this type, even via serde.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(try_from = "String")
+)]
+pub struct DialectPin(String);
+
+impl TryFrom<String> for DialectPin {
+    type Error = String;
+
+    fn try_from(pin: String) -> Result<Self, String> {
+        crate::multihash::decode(&pin)
+            .map(|_| Self(pin))
+            .ok_or_else(|| {
+                "expected a canonical thread dialect hash (f1220 and 64 lowercase hex digits)"
+                    .into()
+            })
+    }
+}
+
+impl DialectPin {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    fn resolve(name: &str, registry: Option<&DialectRegistry>) -> Result<Self, String> {
+        let mut found = None;
+        for source in registry
+            .into_iter()
+            .flat_map(DialectRegistry::iter)
+            .filter(|d| d.name == name)
+        {
+            // Installation may retain a declared :hash for later verification.
+            // Never copy an unchecked claim into another signed dialect.
+            let pin = dialect_hash(source);
+            if source.hash.as_ref() != Some(&pin) {
+                return Err(format!("unverified thread dialect hash for {name}"));
+            }
+            if found.as_ref().is_some_and(|prior| prior != &pin) {
+                return Err(format!(
+                    "ambiguous thread dialect {name}, specify its exact hash"
+                ));
+            }
+            found = Some(pin);
+        }
+        found.map(Self).ok_or_else(|| format!(
+            "unknown thread dialect {name}, define it earlier in (dialects ...) or specify its exact hash"
+        ))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ThreadDecl {
     pub name: String,
-    pub dialect: String,
+    pub dialect: DialectPin,
 }
 
 fn symbol(value: &SExpr) -> Result<&str, String> {
@@ -62,16 +116,30 @@ fn pairs(rows: &[SExpr]) -> Result<Vec<(&str, &SExpr)>, String> {
         .collect()
 }
 
-/// Parse an ordered declaration. A digest may use the string spelling on wire.
+/// A stand-alone declaration must carry the exact source dialect hash.
 pub fn parse_declaration(rows: &[SExpr]) -> Result<Vec<ThreadDecl>, String> {
+    parse_declaration_in(rows, None)
+}
+
+/// Resolve symbolic references before constructing the signable dialect.
+/// Both spellings of an explicit pin have the same canonical symbol encoding.
+pub fn parse_declaration_in(
+    rows: &[SExpr],
+    registry: Option<&DialectRegistry>,
+) -> Result<Vec<ThreadDecl>, String> {
     pairs(rows)?
         .into_iter()
         .map(|(name, value)| {
             let dialect = match value {
-                SExpr::Atom(Atom::Str(_)) => {
-                    parse_dialect_pin(value).map_err(|e| format!("{e}"))?
+                SExpr::Atom(Atom::Str(pin)) => DialectPin::try_from(pin.clone())?,
+                _ => {
+                    let target = symbol(value)?;
+                    if target.starts_with(crate::multihash::TEXT_PREFIX) {
+                        DialectPin::try_from(String::from(target))?
+                    } else {
+                        DialectPin::resolve(target, registry)?
+                    }
                 }
-                _ => symbol(value)?.into(),
             };
             Ok(ThreadDecl {
                 name: name.into(),
@@ -81,13 +149,14 @@ pub fn parse_declaration(rows: &[SExpr]) -> Result<Vec<ThreadDecl>, String> {
         .collect()
 }
 
-pub(crate) fn declaration(decls: &[ThreadDecl]) -> SExpr {
+/// Signed order of local aliases and canonical full dialect pins.
+pub fn declaration(decls: &[ThreadDecl]) -> SExpr {
     let sym = |v: &str| SExpr::Atom(Atom::Symbol(v.into()));
     let mut xs = vec![sym("threads")];
     xs.extend(
         decls
             .iter()
-            .map(|t| SExpr::List(vec![sym(&t.name), sym(&t.dialect)])),
+            .map(|t| SExpr::List(vec![sym(&t.name), sym(t.dialect.as_str())])),
     );
     SExpr::List(xs)
 }
@@ -102,7 +171,7 @@ pub(crate) fn validate(d: &Dialect) -> Result<(), String> {
     let SExpr::List(xs) = declaration(&d.threads) else {
         unreachable!()
     };
-    parse_declaration(&xs[1..]).map(|_| ())
+    pairs(&xs[1..]).map(|_| ())
 }
 
 pub(crate) fn is_root(m: &Message) -> bool {
@@ -209,57 +278,17 @@ impl ThreadRoot {
     }
 }
 
-#[derive(Default)]
-pub(crate) struct Sources {
-    types: BTreeMap<String, String>,
-    roots: BTreeMap<String, ThreadRoot>,
-}
-
 impl Evidence {
-    /// Bind a symbolic type to an independently trusted installed dialect.
-    /// Delivery of a source root alone cannot install or replace this pin.
-    pub fn trust_thread_dialect(&mut self, d: &Dialect) -> Result<(), String> {
-        let pin = dialect_hash(d);
-        if d.hash.as_ref() != Some(&pin) {
-            return Err("expected installed thread dialect".into());
-        }
-        let current = self
-            .sources
-            .types
-            .entry(d.name.clone())
-            .or_insert_with(|| pin.clone());
-        if current != &pin {
-            return Err("conflicting thread dialect pin".into());
-        }
-        Ok(())
-    }
-
     pub fn insert_thread(&mut self, root: ThreadRoot) -> Result<(), String> {
         let pin = root.address();
-        if let Some(old) = self.sources.roots.get(&pin) {
+        if let Some(old) = self.roots.get(&pin) {
             if old != &root {
                 return Err("conflicting sealed root".into());
             }
         } else {
-            self.sources.roots.insert(pin, root);
+            self.roots.insert(pin, root);
         }
         Ok(())
-    }
-}
-
-fn matches_type(t: &ThreadDecl, child: &ThreadRoot, sources: &Sources) -> Verdict {
-    let Some(pin) = child.dialect.hash.as_deref() else {
-        return Invalid;
-    };
-    if crate::multihash::decode(&t.dialect).is_some() {
-        return Verdict::check(pin == t.dialect);
-    }
-    if child.dialect.name != t.dialect {
-        return Invalid;
-    }
-    match sources.types.get(&t.dialect) {
-        Some(expected) => Verdict::check(expected == pin),
-        None => Unknown,
     }
 }
 
@@ -281,7 +310,7 @@ pub(crate) fn verify(
     if d.threads.is_empty() {
         return local;
     }
-    let sources = &objects.sources;
+    let roots = &objects.roots;
     let mut ids = BTreeMap::from([(root.0.as_str(), 0)]);
     let mut order = vec![root.0.as_str()];
     let mut nodes = Vec::new();
@@ -289,7 +318,7 @@ pub(crate) fn verify(
         let pin = order[nodes.len()];
         let (decls, bindings, mut value) = if nodes.is_empty() {
             (d, cast, local)
-        } else if let Some(child) = sources.roots.get(pin) {
+        } else if let Some(child) = roots.get(pin) {
             let mark = trace.mark();
             let local = witness::verify_local(
                 &child.dialect,
@@ -314,20 +343,15 @@ pub(crate) fn verify(
             let Some(address) = bindings.threads.get(&t.name) else {
                 return trace.invalid("missing sealed thread binding");
             };
-            if let Some(child) = sources.roots.get(address) {
-                let mark = trace.mark();
-                let matches = matches_type(t, child, sources);
-                match matches {
-                    Unknown => {
-                        trace.missing(|| Dependency::TrustedDialect(t.dialect.clone()));
-                    }
-                    Invalid => {
-                        trace.invalid("source dialect does not match the declared thread type");
-                    }
-                    Valid => (),
+            if let Some(child) = roots.get(address) {
+                // AdmissionMonitor checked the installed hash and the root's
+                // :dialect against the same canonical bytes before export.
+                if child.dialect.hash.as_deref() != Some(t.dialect.as_str()) {
+                    let mark = trace.mark();
+                    value =
+                        trace.invalid("source dialect does not match the pinned thread dialect");
+                    trace.wrap(mark, || Frame::Thread(address.clone()));
                 }
-                trace.wrap(mark, || Frame::Thread(address.clone()));
-                value = value.min(matches);
             }
             let id = *ids.entry(address.as_str()).or_insert_with(|| {
                 order.push(address);
@@ -370,11 +394,7 @@ impl<'a> BoundThreads<'a> {
     }
 
     pub fn root(&self, name: &str) -> Result<&'a ThreadRoot, Verdict> {
-        self.objects
-            .sources
-            .roots
-            .get(self.address(name)?)
-            .ok_or(Unknown)
+        self.objects.roots.get(self.address(name)?).ok_or(Unknown)
     }
 
     /// The pin commits to the complete source cut. Check provenance separately

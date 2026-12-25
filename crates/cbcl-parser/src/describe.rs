@@ -27,30 +27,58 @@ fn symbol(s: &SExpr) -> Option<&str> {
     }
 }
 
-/// The `(define …)` form of a dialect text, a `(meta (define …))`, or a
-/// `(meta (teach (define …)))` teach frame, in canonical serialisation.
+/// The pinned `(define …)` form of a dialect, a bundle's final definition,
+/// or a definition nested inside a `meta` or `teach` frame.
 pub fn define_form(input: &str) -> Result<SExpr, String> {
     let form = crate::parser::parse(input).map_err(|e| alloc::format!("parse error: {e}"))?;
     let mut current = &form;
     loop {
         let SExpr::List(items) = current else {
             return Err(String::from(
-                "expected a (define …), (meta (define …)) or (meta (teach (define …))) form",
+                "expected a (define …), (dialects …), (meta (define …)) or (meta (teach (define …))) form",
             ));
         };
         match items.first().and_then(symbol) {
-            Some("define") => return Ok(current.clone()),
+            Some("define") => return pinned_definition(current, None),
+            Some("dialects") => {
+                let registry = crate::parse_and_install_dialect(current)?;
+                let leaf = registry.iter().last().ok_or("empty dialect bundle")?;
+                return pinned_definition(
+                    items.last().ok_or("missing dialect definition")?,
+                    Some(leaf),
+                );
+            }
             Some("meta") | Some("teach") if items.len() >= 2 => current = &items[1],
             _ => {
                 return Err(String::from(
-                    "expected a (define …), (meta (define …)) or (meta (teach (define …))) form",
+                    "expected a (define …), (dialects …), (meta (define …)) or (meta (teach (define …))) form",
                 ))
             }
         }
     }
 }
 
-/// `define_text`: the canonical text of the `(define …)` a frame carries.
+// Retain the author's source forms, including integrity fields. Only the
+// thread declarations need elaboration to make the leaf portable.
+fn pinned_definition(form: &SExpr, installed: Option<&Dialect>) -> Result<SExpr, String> {
+    let SExpr::List(mut definition) = form.clone() else {
+        return Err("expected a dialect definition".into());
+    };
+    for clause in definition.iter_mut().skip(4) {
+        let SExpr::List(items) = clause else { continue };
+        if items.first().is_some_and(|h| h.is_symbol("threads")) {
+            *clause = match installed {
+                Some(d) => cbcl_core::threads::declaration(&d.threads),
+                None => cbcl_core::threads::declaration(&cbcl_core::threads::parse_declaration(
+                    &items[1..],
+                )?),
+            };
+        }
+    }
+    Ok(SExpr::List(definition))
+}
+
+/// `define_text`: the canonical text of the definition or the pinned bundle leaf.
 pub fn define_text_str(input: &str) -> Result<String, String> {
     Ok(serialize(&define_form(input)?))
 }
@@ -311,7 +339,7 @@ pub fn describe(d: &Dialect, text: &str) -> Json {
         output["threads"] = json!(d
             .threads
             .iter()
-            .map(|t| json!({"name": t.name, "dialect": t.dialect}))
+            .map(|t| json!({"name": t.name, "dialect": t.dialect.as_str()}))
             .collect::<Vec<_>>());
     }
     if !d.witnesses.is_empty() {

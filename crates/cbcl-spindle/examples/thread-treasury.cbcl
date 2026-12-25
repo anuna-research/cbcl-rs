@@ -1,3 +1,4 @@
+; Load accreditation.cbcl first in a (dialects ...) bundle.
 ; A historical question. A positive fact in this grow-only set establishes
 ; past accreditation. There is no inference of current non-revocation.
 (define treasury (cbcl) @council
@@ -9,7 +10,7 @@
   (protocol (then begin mint))
   (theory mint-policy
     (lang spindle
-      (semantics "f122073e7335f4fae528e3065d78db240c3ca6d647dc50047b8625e3b6453d58f0bc0" 5000000)
+      (semantics "f1220e1ce35bcbbc1ee9c2b40b5ef3bdac9f7ec5078c52bc9db504163b9de2ca32be9" 5000000)
       (from (thread registry issuers (at (content :cut))) accredited)
       (normally permit (accredited ?holder) (may (mint ?holder)))))
   (witness (act mint)

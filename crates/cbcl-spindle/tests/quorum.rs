@@ -107,7 +107,7 @@ fn payment(source: Option<cbcl_core::threads::ThreadRoot>) {
         .replace(
             "(state",
             "(theory payment (lang spindle
-              (semantics \"f122073e7335f4fae528e3065d78db240c3ca6d647dc50047b8625e3b6453d58f0bc0\" 5000000)
+              (semantics \"f1220e1ce35bcbbc1ee9c2b40b5ef3bdac9f7ec5078c52bc9db504163b9de2ca32be9\" 5000000)
               (predicate pay ((payer symbol) (recipient symbol) (amount integer)))
               (given (may (pay @treasury @bob 50)))
               (given (forbidden (pay @treasury @bob 51)))))
@@ -115,15 +115,17 @@ fn payment(source: Option<cbcl_core::threads::ThreadRoot>) {
             (state",
         );
     let src = if source.is_some() {
-        src.replace(
+        let coin = src.replace(
             "(theory payment (lang spindle\n",
             "(threads (registry accreditation)) (theory payment (lang spindle\n",
-        )
+        );
+        let accreditation = include_str!("../examples/accreditation.cbcl");
+        format!("(dialects {accreditation} {coin})")
     } else {
         src
     };
     let registry = parse_and_install_dialect(&parse(&src).unwrap()).unwrap();
-    let d = registry.get(1).unwrap();
+    let d = registry.iter().last().unwrap();
     let root = signed(&format!(
         "(with-roles ((issuer @treasury) (holder @treasury @bob)) :dialect \"{}\"
         (signed @treasury (hello :thread coin :caused-by begin)))",
@@ -152,7 +154,6 @@ fn payment(source: Option<cbcl_core::threads::ThreadRoot>) {
     };
     if let Some(r) = &source {
         assert!(Context::from_instance(&instance, "coins", None, &host).is_err());
-        host.objects.trust_thread_dialect(r.dialect()).unwrap();
         host.objects.insert_thread(r.clone()).unwrap();
     }
     let context = Context::from_instance(&instance, "coins", None, &host).unwrap();

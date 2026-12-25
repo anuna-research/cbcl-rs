@@ -337,9 +337,12 @@ sig-algorithm-clause = list-open %s":protocol" ws ( string / symbol ) list-close
 
 ; -- Role layer (SPEC-014, R6) --------------------------------------
 
-threads-clause = list-open %s"threads" 1*( ws thread-type ) list-close
+threads-clause  = list-open %s"threads" 1*32( ws thread-type ) list-close
 thread-type     = list-open symbol ws ( symbol / string ) list-close
-; A type is an installed dialect name or a canonical dialect digest.
+; The first symbol is a unique local alias. A string or an f1220-prefixed
+; symbol must contain an exact pin (f1220 and 64 lowercase hex digits).
+; Other symbols resolve to one verified, previously installed dialect pin.
+; Canonical rows contain two symbols, alias then full signable dialect pin.
 
 roles-clause    = list-open ( %s"roles" / %s":roles" ) ws role-decl-list list-close
 

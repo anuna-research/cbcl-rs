@@ -7,7 +7,7 @@
 
 use alloc::string::String;
 use alloc::vec::Vec;
-use cbcl_core::dialect::{Dialect, PerformativeDef, ResourceBounds};
+use cbcl_core::dialect::{Dialect, DialectRegistry, PerformativeDef, ResourceBounds};
 use cbcl_core::protocol::CausalProtocol;
 use cbcl_core::role::{
     parse_from, parse_recipient_set, parse_roles, CausalLocality, EnvelopeRoutes, RoleAnnotation,
@@ -33,6 +33,22 @@ use cbcl_core::state::{StateBounds, StateClause, RESERVED_REPLACES};
 ///   (:protocol "ed25519"))
 /// ```
 pub fn parse_dialect(sexpr: &SExpr) -> Result<Dialect, String> {
+    parse_definition(sexpr, None)
+}
+
+/// Resolve named thread dialects against already installed definitions.
+/// The returned dialect contains only pins, ready for canonical signing.
+pub fn parse_dialect_with_registry(
+    sexpr: &SExpr,
+    registry: &DialectRegistry,
+) -> Result<Dialect, String> {
+    parse_definition(sexpr, Some(registry))
+}
+
+pub(crate) fn parse_definition(
+    sexpr: &SExpr,
+    registry: Option<&DialectRegistry>,
+) -> Result<Dialect, String> {
     let items = match sexpr {
         SExpr::List(items) => items,
         _ => return Err(String::from("dialect definition must be a list")),
@@ -97,7 +113,7 @@ pub fn parse_dialect(sexpr: &SExpr) -> Result<Dialect, String> {
                 if !threads.is_empty() {
                     return Err("duplicate threads clause".into());
                 }
-                threads = cbcl_core::threads::parse_declaration(&xs[1..])?;
+                threads = cbcl_core::threads::parse_declaration_in(&xs[1..], registry)?;
                 continue;
             }
             if xs.first().is_some_and(|x| {

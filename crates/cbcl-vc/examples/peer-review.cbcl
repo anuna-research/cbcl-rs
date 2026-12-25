@@ -10,7 +10,7 @@
   (set accreditation-authorities "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
   (predicate researcher (key organisation)
     (lang w3c-researcher-jwt-v1
-      (semantics "f122028b582f1b6ad00787d92382de31ce2fe7b662deebdf0647e93b2a829caa9bd8f" 20000000)
+      (semantics "f1220a1e6cd7e3c529d4b35d755ef723645c3e9696a1bcbc7d32830629b12d67bfc6c" 20000000)
       (from accreditation-authorities issuers)
       (at "2026-07-01T00:00:00Z")))
 

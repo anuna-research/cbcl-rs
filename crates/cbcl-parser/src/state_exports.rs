@@ -45,7 +45,8 @@ use cbcl_core::witness::{self, Evidence, NoProfiles, Profiles};
 /// Parse a dialect S-expression, or a `(dialects <ancestor>* <leaf>)` chain,
 /// and install each into a fresh registry through the full R1–R7 pipeline,
 /// checking a declared `:hash` against the canonical hash of the installed
-/// dialect. Ancestors precede the leaf so R5 resolves parent performatives.
+/// dialect. Ancestors and thread source dialects precede the leaf so
+/// parent performatives and thread pins resolve before signing.
 ///
 /// Shared by every binding's dialect-taking export so no caller can bypass
 /// install-time well-formedness.
@@ -64,8 +65,8 @@ pub fn parse_and_install_dialect(dialect_sexpr: &SExpr) -> Result<DialectRegistr
     };
     let mut registry = DialectRegistry::new();
     for form in &forms {
-        let dialect =
-            crate::parse_dialect(form).map_err(|e| format!("dialect parse error: {e}"))?;
+        let dialect = crate::parse_dialect_with_registry(form, &registry)
+            .map_err(|e| format!("dialect parse error: {e}"))?;
         registry
             .install(dialect)
             .map_err(|e| format!("dialect verification failed: {e}"))?;
@@ -430,9 +431,12 @@ pub fn admit_str(input: &str) -> Result<String, String> {
     })
 }
 
-/// A `(define …)` → its self-addressed name `f1220<hex>` (SPEC-019 R.6).
+/// A `(define …)` or the leaf of a `(dialects …)` bundle → its self-addressed name `f1220<hex>` (SPEC-019 R.6).
 pub fn dialect_hash_str(input: &str) -> Result<String, String> {
     let sexpr = crate::parser::parse(input).map_err(|e| format!("parse error: {e}"))?;
+    if matches!(&sexpr, SExpr::List(xs) if xs.first().is_some_and(|h| h.is_symbol("dialects"))) {
+        return Ok(dialect_name(&leaf(&parse_and_install_dialect(&sexpr)?)?));
+    }
     let d = crate::parse_dialect(&sexpr).map_err(|e| format!("dialect parse error: {e}"))?;
     Ok(dialect_name(&d))
 }

@@ -75,7 +75,12 @@ fn treasury_with<P: Profiles>(
     policy: &str,
     profiles: P,
 ) -> AdmissionMonitor<Gate, P> {
-    let t = install(policy);
+    let mut dialects = cbcl_core::dialect::DialectRegistry::new();
+    dialects.install(d.clone()).unwrap();
+    let draft =
+        cbcl_parser::parse_dialect_with_registry(&parse(policy).unwrap(), &dialects).unwrap();
+    dialects.install(draft).unwrap();
+    let t = dialects.get(2).unwrap().clone();
     let root = msg(&format!(
         r#"(with-threads ((registry "{}"))
       (with-roles ((issuer @alice) (holder @bob)) :dialect "{}"
@@ -85,7 +90,6 @@ fn treasury_with<P: Profiles>(
     ));
     let mut monitor =
         AdmissionMonitor::with_profiles(t, endpoint("issuer"), root, Gate, profiles).unwrap();
-    monitor.trust_thread_dialect(d).unwrap();
     monitor
         .provide_thread(source.thread_root().unwrap())
         .unwrap();
@@ -98,6 +102,21 @@ fn mint(root: &ContentHash, pin: &str) -> Message {
       :thread "coin" :caused-by {} :witness ())))"#,
         root.0
     ))
+}
+
+#[test]
+fn published_accreditation_pin_and_signing_bytes() {
+    let bundle = format!("(dialects {SOURCE} {CONSUMER})");
+    let registry = parse_and_install_dialect(&parse(&bundle).unwrap()).unwrap();
+    let pin = "f1220718ee0733f5a1760578d9b89ea129cf9484c7ab3ea7f0afb1e6ba2ce792032f4";
+    assert_eq!(dialect_hash(registry.get(1).unwrap()), pin);
+    let bytes = cbcl_core::canonical::dialect_canonical_bytes(registry.get(2).unwrap());
+    let segment = format!("(8:Sthreads(9:Sregistry70:S{pin}))");
+    assert!(bytes
+        .windows(segment.len())
+        .any(|w| w == segment.as_bytes()));
+    let published = cbcl_parser::define_text_str(&bundle).unwrap();
+    assert_eq!(install(&published), *registry.get(2).unwrap());
 }
 
 #[test]
@@ -174,8 +193,8 @@ fn signed_literal_cut_and_static_language_checks() {
         "(thread registry issuers (content :cut))",
         "(thread registry issuers (latest))",
     ] {
-        let invalid =
-            parse(&CONSUMER.replace("(thread registry issuers (at (content :cut)))", bad)).unwrap();
+        let consumer = CONSUMER.replace("(thread registry issuers (at (content :cut)))", bad);
+        let invalid = parse(&format!("(dialects {SOURCE} {consumer})")).unwrap();
         assert!(parse_and_install_dialect(&invalid).is_err(), "{bad}");
     }
 }
@@ -263,7 +282,7 @@ fn binding_cases(mut compare: impl FnMut(&str, char, usize)) {
                         let obligation = goal.replace("GOAL", "(verify eligible (allows ?sender))");
                         let policy = format!(
                             r#"{header}
-                            (theory eligible (lang difference (semantics "f122009a4e05635dc8b0558fa2777e58add328a5391127b9d24e1dd29adb37bd7951c" 5000000) {} (exclude right) {}))
+                            (theory eligible (lang difference (semantics "f122012c5a67468a10d023bc52d71990c196e004e5d43782baa592b54cb9bb24d5045" 5000000) {} (exclude right) {}))
                             (set people @alice) (set empty)
                             (set historical (snapshot "{pin}"))
                             (set unavailable (snapshot "{absent}"))

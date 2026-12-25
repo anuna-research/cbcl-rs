@@ -29,7 +29,7 @@ pub mod state_parser;
 pub use contract::compile_contract_str;
 #[cfg(feature = "std")]
 pub use describe::{define_text_str, describe_dialect_str, read_act_str};
-pub use dialect_parser::{parse_dialect, parse_meta_define};
+pub use dialect_parser::{parse_dialect, parse_dialect_with_registry, parse_meta_define};
 pub use message_parser::{parse_message, parse_message_lax};
 pub use parser::{parse, ParseError};
 pub use pipeline::{

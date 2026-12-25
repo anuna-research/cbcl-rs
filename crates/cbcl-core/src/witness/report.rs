@@ -4,15 +4,13 @@ use super::{Phase, Verdict, Verdict::*};
 use alloc::{collections::BTreeSet, string::String, vec::Vec};
 use core::fmt::{self, Display, Formatter};
 
-/// A missing input, identified by its expected pin. A named source dialect
-/// must come from the local trust policy, never from an untrusted peer.
+/// A missing input, identified by its expected content address.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Dependency {
     Evidence(String),
     Snapshot(String),
     Thread(String),
     Module(String),
-    TrustedDialect(String),
 }
 
 /// Path from the outer obligation to a particular failing check.
@@ -131,9 +129,6 @@ impl Display for VerificationReport {
                     Dependency::Snapshot(pin) => write!(f, "missing verified snapshot {pin}")?,
                     Dependency::Thread(pin) => write!(f, "missing thread root {pin}")?,
                     Dependency::Module(pin) => write!(f, "missing pinned module {pin}")?,
-                    Dependency::TrustedDialect(name) => {
-                        write!(f, "missing trusted dialect binding for {name}")?
-                    }
                 },
                 MissingAttachment => write!(f, "missing :witness attachment")?,
                 MissingProof => write!(f, "missing proof under the verifier's name")?,

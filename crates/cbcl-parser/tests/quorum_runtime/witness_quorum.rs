@@ -50,7 +50,7 @@ fn coin() -> Dialect {
         .replace("(to name allocations)","(to name allocations capacity)")
         .replace(":allocations allocations))",":allocations allocations :capacity capacity))")
         .replace("(require :allocations list)","(require :allocations list) (require :capacity list)")
-        .replace("  (state", "  (predicate permit (amount) (lang permit-v1 (semantics \"f122009a4e05635dc8b0558fa2777e58add328a5391127b9d24e1dd29adb37bd7951c\" 5000000)))
+        .replace("  (state", "  (predicate permit (amount) (lang permit-v1 (semantics \"f122012c5a67468a10d023bc52d71990c196e004e5d43782baa592b54cb9bb24d5045\" 5000000)))
           (witness cast (= (count (role holder)) 3))
           (witness (act open) (= (content :name) \"Example Coin\"))
           (witness (act pay) (verify permit (content :amount)))

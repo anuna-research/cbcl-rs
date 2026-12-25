@@ -227,9 +227,10 @@ cover witness syntax and local trace gates. Lean checks the Rust grammar
 table and proves its model agrees with the pushdown recogniser on every parsed forest.
 
 A [thread declaration](docs/reference/witnesses.md#typed-thread-bindings) such as
-`(threads (registry accreditation))` leaves the registry instance to the
-authenticated `with-threads` root. A witness can read a verified projection
-from that source at an explicit historical cut. Run `cargo test --locked -p cbcl-spindle --test threads`
+`(threads (registry accreditation))` resolves the earlier `accreditation`
+definition to its full dialect hash before signing. At replay, each participant
+checks that hash directly. The authenticated `with-threads` root selects the
+registry instance and `at` selects the historical state to read. Run `cargo test --locked -p cbcl-spindle --test threads`
 for the [treasury example](crates/cbcl-spindle/examples/thread-treasury.cbcl).
 
 ## Message store

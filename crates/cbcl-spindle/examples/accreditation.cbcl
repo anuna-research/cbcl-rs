@@ -1,4 +1,4 @@
-; A reader pins this dialect independently. The registrar must be @bank.
+; The treasury pins this definition. The registrar must be @bank.
 (define accreditation (cbcl) @bank
   (roles (registrar reader))
   (extend accredit (to who) :from registrar :to reader
