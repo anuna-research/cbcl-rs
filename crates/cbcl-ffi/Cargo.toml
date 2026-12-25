@@ -23,7 +23,7 @@ tracing = ["cbcl-core/tracing", "cbcl-parser/tracing"]
 
 [dependencies]
 cbcl-core = { workspace = true, default-features = false }
-cbcl-parser = { workspace = true, features = ["witness"] }
+cbcl-parser = { workspace = true, default-features = false }
 
 [build-dependencies]
 cbindgen = "0.27"

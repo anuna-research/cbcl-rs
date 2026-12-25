@@ -48,7 +48,7 @@ def command(args):
 def manifest():
     paths = {ROOT / name for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain",
              "rust-toolchain.toml", ".cargo/config", ".cargo/config.toml")}
-    for crate in ("cbcl-core", "cbcl-witness", "cbcl-parser", "cbcl-checkpoint"):
+    for crate in ("cbcl-core", "cbcl-parser", "cbcl-checkpoint"):
         base = ROOT / "crates" / crate
         paths.add(base / "Cargo.toml")
         paths.update((base / "src").rglob("*.rs"))

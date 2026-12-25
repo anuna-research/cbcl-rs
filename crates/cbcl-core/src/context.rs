@@ -223,7 +223,6 @@ impl Definition {
                     return Ok(Cast {
                         singleton: BTreeMap::new(),
                         indexed: BTreeMap::new(),
-                        threads: Default::default(),
                         dialect_pin: None,
                     })
                 }

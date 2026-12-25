@@ -62,12 +62,6 @@ struct Candidate {
     state: AdmissionState,
 }
 
-/// Optional append-only delivery interface. The monitor never lends out
-/// a mutable verifier or permits a host to replace its policy mid-thread.
-pub trait Supply<T> {
-    fn supply(&mut self, item: T) -> Result<(), String>;
-}
-
 /// One pinned thread and one concrete endpoint. All state is private; no API
 /// allows arbitrary insertion into, removal from, or mutation of accepted history.
 /// Pending candidates have no TTL/eviction. Hosts needing memory bounds should
@@ -164,7 +158,7 @@ impl<G: AdmissionGate, V: Verifier> AdmissionMonitor<G, V> {
         }) {
             return Err(context("every protocol step needs a base role annotation"));
         }
-        let cast = crate::threads::parse_root(&dialect, &root).map_err(AdmissionError::Context)?;
+        let cast = crate::role::parse_root(&dialect, &root).map_err(AdmissionError::Context)?;
         let pin = dialect_hash(&dialect);
         if dialect.hash.as_deref() != Some(pin.as_str())
             || cast.dialect_pin.as_deref() != Some(pin.as_str())
@@ -197,11 +191,6 @@ impl<G: AdmissionGate, V: Verifier> AdmissionMonitor<G, V> {
         let root_hash = gate
             .authenticate(&root)
             .map_err(AdmissionError::Authentication)?;
-        if !dialect.threads.is_empty() && root_hash.0 != crate::state::wire_address(&root) {
-            return Err(context(
-                "thread bindings require a canonical sealed root address",
-            ));
-        }
         let mut monitor = Self {
             verifier,
             dialect,
@@ -230,44 +219,8 @@ impl<G: AdmissionGate, V: Verifier> AdmissionMonitor<G, V> {
         Ok(monitor)
     }
 
-    /// Export the authenticated nomination, including when dependencies are
-    /// still pending. Consumers independently replay the complete root graph.
-    pub fn thread_root(&self) -> Result<crate::threads::ThreadRoot, String> {
-        let message = &self.received[&self.root].message;
-        if self.root.0 != crate::state::wire_address(message) {
-            return Err("source root must have its canonical address".into());
-        }
-        Ok(crate::threads::ThreadRoot {
-            message: message.clone(),
-            dialect: self.dialect.clone(),
-            cast: self.cast.clone(),
-        })
-    }
-
-    pub fn verifier(&self) -> &V {
-        &self.verifier
-    }
-
-    pub fn supply<T>(&mut self, item: T) -> Result<(), String>
-    where
-        V: Supply<T>,
-    {
-        self.verifier.supply(item)
-    }
-
-    pub fn dialect(&self) -> &Dialect {
-        &self.dialect
-    }
     pub fn cast(&self) -> &Cast {
         &self.cast
-    }
-
-    /// Iterate the accepted subset only, in content address order.
-    pub fn accepted_messages(&self) -> impl Iterator<Item = (&ContentHash, &Message)> {
-        self.received
-            .iter()
-            .filter(|(_, c)| c.state == AdmissionState::Accepted)
-            .map(|(h, c)| (h, &c.message))
     }
 
     pub fn root(&self) -> &ContentHash {
@@ -429,10 +382,8 @@ impl<G: AdmissionGate, V: Verifier> AdmissionMonitor<G, V> {
                     params,
                     content,
                 } => {
-                    if (*wrapper == WrapperType::WithThreads
-                        && !(is_root && core::ptr::eq(cur, message)))
-                        || (*wrapper == WrapperType::WithRoles
-                            && !(is_root && core::ptr::eq(cur, crate::threads::split(message).0)))
+                    if *wrapper == WrapperType::WithRoles
+                        && !(is_root && core::ptr::eq(cur, message))
                     {
                         return Err(error("only the pinned outer root may carry a cast"));
                     }
@@ -461,7 +412,7 @@ impl<G: AdmissionGate, V: Verifier> AdmissionMonitor<G, V> {
         }
         let signer = signer.ok_or_else(|| error("authenticated signed wrapper required"))?;
         if is_root {
-            if !crate::threads::is_root(message)
+            if !crate::role::is_root(message)
                 || !matches!(simple.caused_by(), Some(CausedBy::Begin))
             {
                 return Err(error("root must be predecessor-free with-roles nomination"));

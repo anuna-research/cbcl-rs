@@ -4,10 +4,6 @@ use sha2::{Digest, Sha256};
 /// Require exactly one signed identity, an unambiguous scope, and the
 /// correct dialect. The host remains responsible for authenticating it.
 pub fn signer<'a>(d: &Dialect, mut msg: &'a Message) -> Option<&'a str> {
-    if msg.wrapper_type() == Some(WrapperType::WithThreads) {
-        crate::threads::parse_root(d, msg).ok()?;
-        msg = crate::threads::split(msg).0;
-    }
     let mut found = None;
     let mut outer = true;
     loop {
@@ -17,9 +13,6 @@ pub fn signer<'a>(d: &Dialect, mut msg: &'a Message) -> Option<&'a str> {
                 params,
                 content,
             } => {
-                if *wrapper == WrapperType::WithThreads {
-                    return None;
-                }
                 if *wrapper == WrapperType::Signed {
                     if found.is_some() {
                         return None;
@@ -117,19 +110,12 @@ pub(super) fn challenge(
     if simple.thread().is_none() {
         return Err(Invalid);
     }
-    let (nomination, bindings) = crate::threads::split(msg);
-    let anchor = match nomination {
+    let anchor = match msg {
         Message::Wrapped {
             wrapper: WrapperType::WithRoles,
             params,
             ..
-        } => {
-            let mut anchor = vec![symbol("cast"), params.first().ok_or(Invalid)?.clone()];
-            if let Some([rows]) = bindings {
-                anchor.push(SExpr::List(vec![symbol("threads"), rows.clone()]));
-            }
-            SExpr::List(anchor)
-        }
+        } => SExpr::List(vec![symbol("cast"), params.first().ok_or(Invalid)?.clone()]),
         _ if scope == Scope::Cast => return Err(Invalid),
         _ if d.roles.is_empty()
             && matches!(simple.caused_by(), Some(crate::message::CausedBy::Begin)) =>

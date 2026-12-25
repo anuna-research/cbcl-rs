@@ -4,22 +4,19 @@
   (extend mint (to amount) (tell to :amount amount))
   (shape mint (require :amount integer))
   (protocol (then begin mint))
-  (set frozen @bob)
-  (theory mint-policy
+  (witness mint
     (lang spindle
-      :pin "f1220dea6a063d1863a337581a4c9e686c4ed85da37d4828810264d7aabe45797cf32"
-      :fuel 20000000
+      :pin "f1220749aa12477e24df4adc7d9565e78e3ee3888320e8a5009aa1b8f3be29730f1f0"
       (predicate accredited ((holder symbol)))
       (predicate mint ((holder symbol)))
       (given (trusted @bank))
       (given (attests @bank @alice))
       (given (attests @bank @bob))
-      (from frozen suspended)
+      (given (suspended @bob))
       (always recognise
         (and (trusted ?issuer) (attests ?issuer ?holder))
         (accredited ?holder))
       (normally permit (accredited ?holder) (may (mint ?holder)))
       (normally freeze (suspended ?holder) (forbidden (mint ?holder)))
-      (prefer freeze permit)))
-  (witness mint
-    (mint-policy (may (mint ?sender)))))
+      (prefer freeze permit)
+      (query (may (mint ?signer))))))

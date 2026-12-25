@@ -33,7 +33,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-rust-
 
-      - name: Check the standalone core, parser, policy and guest dependency boundaries
+      - name: Check the standalone core, parser and guest dependency boundaries
         run: sh scripts/check-witness-dependencies.sh
 
       - name: Reproduce the pinned witness modules

@@ -7,16 +7,13 @@ use cbcl_core::{
     multikey::{Multikey, PublicKeyCodec},
     sexpr::{Atom, SExpr},
 };
-use cbcl_witness_wasm::{
-    abi::{Input, Request, SignedRequest},
-    Scope, Verdict,
-};
+use cbcl_witness_wasm::{abi::Request, Scope, Verdict};
 use chrono::DateTime;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{de::DeserializeOwned, Deserialize};
 
 include!("../../src/schema.rs");
-cbcl_witness_wasm::witness_adapter!(v2, run, report);
+cbcl_witness_wasm::witness_adapter!(run, report);
 
 include!("../src/jose.rs");
 
@@ -30,55 +27,28 @@ struct Subject {
     accredited: bool,
 }
 
-pub fn run(input: SignedRequest) -> Verdict {
-    let request = input.request;
-    check(&request, input.signer.as_deref()).unwrap_or_else(|| {
-        report(if request.call.is_some() { 2 } else { 1 });
+pub fn run(request: Request) -> Verdict {
+    check(&request).unwrap_or_else(|| {
+        report(2);
         Verdict::Invalid
     })
 }
 
-fn check(request: &Request, signer: Option<&str>) -> Option<Verdict> {
-    let SExpr::List(parameters) = &request.goal else {
+fn check(c: &Request) -> Option<Verdict> {
+    let [issuer, at] = c.policy.as_slice() else {
         return None;
     };
-    let [key, org] = parameters.as_slice() else {
-        return None;
-    };
-    if request.name != SAME_KEY_PROFILE
-        || request.scope != Scope::Act
-        || request.input_names != ["issuers"]
-        || !key.is_symbol("key")
-        || !org.is_symbol("organisation")
-    {
-        return None;
-    }
-    let [SExpr::List(at)] = request.declarations.as_slice() else {
-        return None;
-    };
-    let [when, SExpr::Atom(Atom::Str(date))] = at.as_slice() else {
-        return None;
-    };
-    if !when.is_symbol("at") {
-        return None;
-    }
-    let instant = DateTime::parse_from_rfc3339(date).ok()?;
-    let Some(c) = &request.call else {
-        return Some(Verdict::Valid);
-    };
-    let SExpr::Atom(Atom::Symbol(key)) = c.bindings.get("key")? else {
-        return None;
-    };
-    let SExpr::Atom(Atom::Str(org)) = c.bindings.get("organisation")? else {
-        return None;
-    };
-    // The innermost participant and the dialect argument are not authority.
-    // Both must refer to the signer supplied independently by the host.
-    if key != &c.subject || key != signer? {
-        report(3);
+    let (trusted_issuer, instant) = policy(issuer, at)?;
+    if c.name != SAME_KEY_PROFILE || c.scope != Scope::Act {
+        report(1);
         return Some(Verdict::Invalid);
     }
-    let SExpr::Atom(Atom::Str(jwt)) = c.evidence.as_ref()? else {
+    let fields = cbcl_core::state::keyword_fields(&c.simple);
+    let SExpr::Atom(Atom::Str(org)) = fields.get("organisation")? else {
+        return None;
+    };
+    let key = &c.signer;
+    let SExpr::Atom(Atom::Str(jwt)) = &c.evidence else {
         return None;
     };
     let (vc, issuer) = signed::<Credential>(jwt, "vc+jwt")?;
@@ -107,13 +77,7 @@ fn check(request: &Request, signer: Option<&str>) -> Option<Verdict> {
         report(5);
         return Some(Verdict::Invalid);
     }
-    let trusted = match c.inputs.get("issuers")? {
-        Input::Literal(atoms) => atoms.contains(&Atom::Str(issuer)),
-        Input::Snapshot(cbcl_core::state::ScalarType::Str, values) => {
-            values.contains(&cbcl_core::state::Value::Str(issuer))
-        }
-        _ => false,
-    };
+    let trusted = issuer == trusted_issuer;
     if !trusted {
         report(6);
     }

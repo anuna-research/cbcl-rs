@@ -6,7 +6,7 @@ import LeanCbcl.ConsensusFree.MultiParent
 
 The finite catalogue binds each transaction to a complete authenticated act,
 its source epoch, resource effects and grounded rule. The context fixes the
-genesis, cast, profiles and snapshots. We reuse MultiParent's adversary:
+genesis, cast and verifier pins. We reuse MultiParent's adversary:
 only honest reservation votes check the gate. Byzantine votes remain arbitrary.
 -/
 set_option autoImplicit false
@@ -169,7 +169,7 @@ private theorem lift_run {c : Config V T R f} {a b : Fin T → Bool}
   | refl => exact .refl _
   | next _ st ih => exact .next ih (lift_step implies st)
 
-/-- The proof store can grow between arbitrary protocol steps. Late
+/-- The verifier registry can grow between arbitrary protocol steps. Late
 delivery neither grants a vote nor changes any journal by itself. -/
 inductive Execution (c : Config V T R f) (g : Gates α T) : Store α → State V T → Prop
   | init (db) : Execution c g db initial
@@ -178,7 +178,7 @@ inductive Execution (c : Config V T R f) (g : Gates α T) : Store α → State V
 
 variable {c : Config V T R f} {g : Gates α T} {db : Store α} {s : State V T}
 
-/-- Moving all consistent evidence deliveries to the front preserves the
+/-- Moving all consistent verifier installations to the front preserves the
 run. Every historical honest vote remains authorized under the final store. -/
 theorem replay_run (exec : Execution c g db s) : Run (gated c g db) initial s := by
   induction exec with
@@ -213,18 +213,14 @@ theorem final_admissible (exec : Execution c g db s) {tx : Fin T}
   operation_admissible exec (final_operation
     (run_invariant (initial_invariant c) (erase_run exec)) qc)
 
-/-- For a content-bound credential, extract the supplied evidence and the
-actual typed fields checked against the finalized proposal's challenge. -/
+/-- A final certificate requires an installed verifier accepting the request. -/
 theorem final_content (exec : Execution c g db s) {tx : Fin T}
-    (qc : finalCert c s tx = true) (p : Proposal) (digest : Proposal → String)
-    (keys : List (Option String)) (src : Source α)
-    (profile : String → List SExpr → α → VerificationResult)
-    (bound : g.operation tx = bindContent p digest keys src profile) :
-    ∃ args proof, keys.mapM (select (project p)) = some args ∧
-      Supplies db proof src ∧ profile (digest (project p)) args proof = valid := by
+    (qc : finalCert c s tx = true) (pin : String) (call : α → VerificationResult)
+    (bound : g.operation tx = .verify pin call) :
+    ∃ m, db pin = some m ∧ call m = valid := by
   have ok := (final_admissible exec qc).2.2.2
   rw [bound] at ok
-  exact (bindContent_iff _ _ _ _ _ _).mp ok
+  exact ok
 
 /-- Missing or refuted obligations cannot even obtain an operation QC. -/
 theorem blocked (exec : Execution c g db s) {tx : Fin T}

@@ -1,4 +1,4 @@
-import LeanCbcl.WitnessFrom
+import LeanCbcl.Witness
 
 /-!
 # Pinned, metered language execution
@@ -95,7 +95,7 @@ theorem agreement {a : Machine α} {b : Machine β} {rel : α → β → Prop}
     · simp [run,ha,hb,step]
     · simp [run,ha,hb,ih step]
 
-/-- The signed header contains the module/profile digest and per-call limit. -/
+/-- The pinned package fixes both its identity and its per-call limit. -/
 structure Header where
   /-- Canonical digest of the runtime profile and guest bytes. -/
   pin : String
@@ -123,80 +123,5 @@ theorem valid_iff (h : Header) (installed : Option String) (step : Machine α) (
   · rw [← run_iff]
     cases r : run step h.fuel s <;> simp [select,eq,r]
   · simp [select,eq]
-
-/-- Exact debiting of signed allowances. This includes skipped and missing
-inputs. A validation pass and each expanded witness scope start afresh. -/
-def reserve : Nat → List Nat → Option Nat
-  | budget, [] => some budget
-  | budget, n :: ns => if n ≤ budget then reserve (budget - n) ns else none
-
-theorem reserve_iff (budget left : Nat) (ns : List Nat) :
-    reserve budget ns = some left ↔ ns.sum + left = budget := by
-  induction ns generalizing budget with
-  | nil => simp [reserve,eq_comm]
-  | cons n ns ih =>
-    by_cases le : n ≤ budget
-    · simp only [reserve,if_pos le,ih,List.sum_cons]
-      omega
-    · simp [reserve,le]
-      omega
-
-/-- Successful admission of this language leaf requires complete typed
-inputs, the exact installed pin and a finite computation within the limit. -/
-theorem dispatch_iff (xs : From.Rows γ) (h : Header) (installed : Option String)
-    (step : Machine α) (start : From.Inputs γ → α) :
-    From.dispatch xs (fun vs => select h installed step (start vs)) = valid ↔
-    ∃ vs, xs.mapM From.value = some vs ∧ installed = some h.pin ∧
-      ∃ n ≤ h.fuel, Finishes step (start vs) n valid := by
-  simp only [From.valid_iff,valid_iff]
-
-/-- Installed validators must return valid. A missing validator holds the
-whole dialect pending, including a goal under an unselected alternative. -/
-def validate (h : Header) (installed : Option String) (step : Machine α)
-    (s : α) : VerificationResult :=
-  if installed = some h.pin then
-    if run step h.fuel s = some valid then valid else violation
-  else unknown
-
-theorem validate_iff (h : Header) (installed : Option String) (step : Machine α) (s : α) :
-    validate h installed step s = valid ↔
-    installed = some h.pin ∧ ∃ n ≤ h.fuel, Finishes step s n valid := by
-  rw [← run_iff]
-  unfold validate
-  split <;> simp_all
-
-/-- One language obligation, with fresh fuel for validation and execution.
-Both phases use the same installed module and signed allowance. -/
-theorem checked_iff (h : Header) (installed : Option String) (step : Machine α)
-    (initial : α) (xs : From.Rows γ) (start : From.Inputs γ → α) :
-    meet (validate h installed step initial)
-      (From.dispatch xs (fun vs => select h installed step (start vs))) = valid ↔
-    installed = some h.pin ∧ (∃ n ≤ h.fuel, Finishes step initial n valid) ∧
-      ∃ vs, xs.mapM From.value = some vs ∧
-        ∃ n ≤ h.fuel, Finishes step (start vs) n valid := by
-  rw [meet_valid,validate_iff,dispatch_iff]
-  by_cases pin : installed = some h.pin <;> simp [pin]
-
-theorem replay {s t : From.Cuts γ} (grows : From.Grows s t)
-    (bs : List (String × From.Selector γ)) (h : Header) (step : Machine α)
-    (start : From.Inputs γ → α)
-    (done : From.dispatch (From.rows s bs)
-      (fun vs => select h (some h.pin) step (start vs)) ≠ unknown) :
-    From.dispatch (From.rows t bs) (fun vs => select h (some h.pin) step (start vs)) =
-    From.dispatch (From.rows s bs) (fun vs => select h (some h.pin) step (start vs)) :=
-  From.replay grows bs _ done
-
-/-- Agreement lifts to every grounded admission decision, including all
-inputs of an expanding role check. -/
-theorem admission_agreement {a : Machine α} {b : Machine β} {rel : α → β → Prop}
-    (sim : Simulates a b rel) (h : Header) (left : From.Inputs γ → α)
-    (right : From.Inputs γ → β) (same : ∀ vs, rel (left vs) (right vs))
-    (xs : List (From.Rows γ)) :
-    xs.map (fun rows => From.dispatch rows (fun vs => select h (some h.pin) a (left vs))) =
-    xs.map (fun rows => From.dispatch rows (fun vs => select h (some h.pin) b (right vs))) := by
-  have eq : (fun vs => select h (some h.pin) a (left vs)) =
-      (fun vs => select h (some h.pin) b (right vs)) :=
-    funext fun vs => pinned_agreement h sim (same vs)
-  rw [eq]
 
 end CBCL.Witness.Budget

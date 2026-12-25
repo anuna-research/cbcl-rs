@@ -88,9 +88,6 @@ impl<'a> Instance<'a> {
 
 /// Read the cast from a root message's `with-roles` wrapper.
 pub fn cast_of(root: &Message, dialect: &Dialect) -> Result<Cast, String> {
-    if !dialect.threads.is_empty() || crate::threads::hidden(root) {
-        return crate::threads::parse_root(dialect, root);
-    }
     let mut cur = root;
     loop {
         match cur {
@@ -725,7 +722,7 @@ fn intend_impl(
 
     let verifier: &dyn crate::witness::Verifier = match &author {
         Some(a) => {
-            if (d.witnesses.is_empty() && d.threads.is_empty()) || inst.cast.is_none() {
+            if d.witnesses.is_empty() || inst.cast.is_none() {
                 return Err(Reject::Resource("no sealed witness policy".into()));
             }
             if crate::witness::obligations(d)

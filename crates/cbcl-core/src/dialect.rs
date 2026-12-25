@@ -236,13 +236,7 @@ pub struct Dialect {
     /// `(:state-bounds …)` (SPEC-019 REQ-1904); `None` = the defaults.
     #[cfg_attr(feature = "serde", serde(default))]
     pub state_bounds: Option<crate::state::StateBounds>,
-    /// Typed references required when sealing an instance.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, skip_serializing_if = "Vec::is_empty")
-    )]
-    pub threads: Vec<crate::threads::ThreadDecl>,
-    /// Signed set, predicate, theory and witness declarations, in source order.
+    /// Signed verifier declarations in source order. Policy bodies are opaque.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Vec::is_empty")
@@ -295,7 +289,6 @@ pub fn base_dialect() -> Dialect {
     Dialect {
         types: Default::default(),
         state: None,
-        threads: Default::default(),
         witnesses: Default::default(),
         state_bounds: None,
         causal_locality: CausalLocality::Reject,
@@ -791,7 +784,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -827,7 +819,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -890,7 +881,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -936,7 +926,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -973,7 +962,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -1024,7 +1012,6 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
-                threads: Default::default(),
                 witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
@@ -1084,7 +1071,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -1115,7 +1101,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -1146,7 +1131,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -1184,7 +1168,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -1267,7 +1250,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -1420,7 +1402,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -1450,7 +1431,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),

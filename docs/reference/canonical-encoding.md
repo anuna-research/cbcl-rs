@@ -53,18 +53,7 @@ Append optional segments after `examples` in the following order. Compare names 
 4. **Causal locality**, for derive mode. Emit `(causal-locality derive)`. Default reject mode contributes zero children.
 5. **State**, when present. Emit `(state entry ...)` in declaration order, using the projections below.
 6. **State bounds**, when present. Emit `(state-bounds max-string max-list max-number max-fields)` with all four resolved integer values.
-7. **Thread declarations**, when present. Append `(threads (alias pin) ...)` in declaration order. Both atoms in each row are symbols. The pin is `addr(SHA256(bytes))` of the source dialect's full signable projection, including its name and any upstream pins. [Resolve names](witnesses.md#typed-thread-bindings) before projecting. A quoted input digest emits the same symbol. Instance addresses appear only on the sealed root.
-8. **Witnesses**, when present. Append `(witness-v1 clause ...)` containing the `set`, `predicate`, `theory` and `witness` clauses as typed trees in relative source order. The local verifier name, nested `lang` block, source selectors (including `at`) and `verify` calls all contribute to the hash. Runtime bindings are supplied by the authenticated proposal. The role declaration spellings `roles` and `:roles` both produce the same roles segment above. Dialects without witness declarations retain their form 8 bytes.
-
-For the [treasury example](witnesses.md#typed-thread-bindings), the exact bytes of the thread segment are
-
-```text
-(8:Sthreads(9:Sregistry70:Sf1220718ee0733f5a1760578d9b89ea129cf9484c7ab3ea7f0afb1e6ba2ce792032f4))
-```
-
-Witness source expands before signing. `(witness pay (permit (context act signer) :amount))` contributes `(witness (act pay) (verify permit sender (content :amount)))` to the canonical declaration list. The parser expands predicate arguments while keeping theory propositions intact. See [the complete mapping](witnesses.md#migrating-draft-dialects).
-
-The language header `:pin "digest" :fuel units` becomes the signed `(semantics "digest" units)` form. The [semantics digest](witnesses.md#wasm-versioning) covers the execution profile and Wasm bytes. Fuel is a separate integer. Changing either value changes the dialect preimage. The compiler never supplies an implicit local default.
+7. **Witnesses**, when present. Append `(witness-v1 clause ...)` with each `(witness target (lang name :pin "digest" ...))` as a typed tree in source order. The complete verifier-specific body is signed without expansion. Changing a name, pin, argument type or declaration order changes the preimage. The [semantics pin](witnesses.md#wasm-versioning) includes the execution budget. Dialects without witnesses retain their form 8 bytes. The two role spellings `roles` and `:roles` produce the same segment.
 
 See [witness statements and evidence](witnesses.md) for the separate proposal challenge.
 
@@ -144,4 +133,4 @@ Verify using the declared discipline. The v1 full-bytes discipline takes the sup
 
 ### Address used by a state act
 
-For a state predecessor reference, first select the identity subtree, then compute its message address. Inspect the innermost simple message. An act with a predecessor address uses that simple message. For a root (absent causal reference, `begin`, or an internally constructed empty predecessor list), walk inward from the outer message through dialect and wrapper nodes. Use the first `with-threads` or `with-roles` subtree encountered, including any thread bindings, the cast and the inner message. If there is no such wrapper, use the simple message. Consequently, a cast-bearing root and its unwrapped simple message can have different addresses even when they carry the same content.
+For a state predecessor reference, first select the identity subtree, then compute its message address. Inspect the innermost simple message. An act with a predecessor address uses that simple message. For a root (absent causal reference, `begin`, or an internally constructed empty predecessor list), walk inward from the outer message through dialect and wrapper nodes. Use the first `with-roles` subtree encountered, including the cast and the inner message. If there is no such wrapper, use the simple message. Consequently, a cast-bearing root and its unwrapped simple message can have different addresses even when they carry the same content.

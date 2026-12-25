@@ -58,8 +58,7 @@ The inner message must be the last element. Put wrapper parameters before it. A 
 | `envelope` | Carry routing information around a message. An explicit outer `:to` gives the routing audience. |
 | `signed` | Carry signature material for an inner message. The host must check the signature with the applicable key and signature discipline. |
 | `with-limits` | Carry limits with an inner message. The dialect also has installation limits. |
-| `with-roles` | Bind roles to keys at the root. Include the `:dialect` pin when the dialect declares witnesses or source threads. |
-| `with-threads` | Wrap the pinned `with-roles` at the root. Bind each declared alias to one authenticated source root address. |
+| `with-roles` | Bind roles to keys at the root. Include the `:dialect` pin when the dialect declares witnesses. |
 
 Put cast evidence after `:dialect` on `with-roles`. Put act evidence on the inner act. Each scope with a [[witnesses|witness]] rule requires its own `:witness` field. Use `:witness ()` when the rule needs no extra data.
 

@@ -29,7 +29,6 @@ on:
     paths:
       - 'lean-cbcl/**'
       - 'crates/cbcl-core/**'
-      - 'crates/cbcl-witness/**'
       - 'crates/cbcl-witness-wasm/**'
       - 'crates/cbcl-parser/**'
       - 'crates/cbcl-spindle/**'
@@ -62,7 +61,6 @@ on:
     paths:
       - 'lean-cbcl/**'
       - 'crates/cbcl-core/**'
-      - 'crates/cbcl-witness/**'
       - 'crates/cbcl-witness-wasm/**'
       - 'crates/cbcl-parser/**'
       - 'crates/cbcl-spindle/**'
@@ -136,23 +134,14 @@ jobs:
       - name: Compare real Rust projection with kernel-reduced Lean
         run: cargo test -p cbcl-core --test projection_refinement -- --ignored
 
-      - name: Check the Rust witness grammar against the Lean transition matrix
+      - name: Compare witness headers and keyword positions with Lean
         run: |
-          cargo test -p cbcl-witness --lib --locked syntax::tests -- --include-ignored
           cargo test -p cbcl-parser --test witness --locked -- --include-ignored
 
       - name: Compare core dispatch and policy replay with the Lean witness gate
         run: |
           cargo test --locked -p cbcl-parser --test witness_boundary -- --include-ignored
           cargo test --locked -p cbcl-parser --no-default-features --test witness_boundary -- --include-ignored
-
-      - name: Compare installed coordination plans with Lean minima and counterexamples
-        run: cargo test --locked -p cbcl-parser --test coordination -- --include-ignored
-
-      - name: Compare cross-thread verification with Lean on every graph up to three vertices
-        run: |
-          cargo test --locked -p cbcl-witness --lib threads::graph -- --include-ignored
-          cargo test --locked -p cbcl-parser --test threads -- --include-ignored
 
       - name: Compare the pinned Spindle Lean closure with CBCL witness admission
         run: |

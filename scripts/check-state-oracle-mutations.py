@@ -45,13 +45,13 @@ frozen_render_test = "render::frozen_wrapper_bytes_match_lean"
 with tempfile.TemporaryDirectory(prefix="cbcl-live-oracle-") as directory:
     isolated = Path(directory)
     (isolated / "crates").mkdir()
-    for name in ["cbcl-core", "cbcl-witness-wasm", "cbcl-witness", "cbcl-parser"]:
+    for name in ["cbcl-core", "cbcl-witness-wasm", "cbcl-parser"]:
         shutil.copytree(root / "crates" / name, isolated / "crates" / name)
     shutil.copytree(root / "dialects", isolated / "dialects")
     shutil.copytree(root / "test-vectors", isolated / "test-vectors")
     for name in ["Cargo.lock", "rust-toolchain.toml"]:
         shutil.copy2(root / name, isolated / name)
-    manifest, count = re.subn(r"members = \[.*?\]", 'members = ["crates/cbcl-core", "crates/cbcl-witness-wasm", "crates/cbcl-witness", "crates/cbcl-parser"]',
+    manifest, count = re.subn(r"members = \[.*?\]", 'members = ["crates/cbcl-core", "crates/cbcl-witness-wasm", "crates/cbcl-parser"]',
                              (root / "Cargo.toml").read_text(), count=1, flags=re.S)
     if count != 1:
         raise SystemExit("workspace membership anchor missing")

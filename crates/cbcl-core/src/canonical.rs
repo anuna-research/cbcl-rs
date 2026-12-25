@@ -461,9 +461,6 @@ pub fn to_signable_sexpr(d: &Dialect) -> SExpr {
         ]));
     }
 
-    if !d.threads.is_empty() {
-        top.push(crate::threads::declaration(&d.threads));
-    }
     if !d.witnesses.is_empty() {
         let mut clauses = vec![SExpr::Atom(Atom::Symbol(String::from("witness-v1")))];
         clauses.extend_from_slice(&d.witnesses);
@@ -1147,7 +1144,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -1273,7 +1269,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -1305,7 +1300,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),
@@ -1520,7 +1514,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),

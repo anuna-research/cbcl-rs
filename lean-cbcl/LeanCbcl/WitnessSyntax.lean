@@ -1,57 +1,21 @@
 import LeanCbcl.InstalledLexer
 
-/-!
-# Structural witness grammar
+/-! # Witness headers with arbitrary balanced policy data
 
-The finite sibling state tracks the residual production of a list and its
-overlapping uses as a parameter list, profile form or evidence row. The stack
-alone retains enclosing lists. Names, arities of declared predicates, scope,
-binding, resource bounds, header keywords, context leaf names, pin contents
-and truth are checked after recognition. Both surface and canonical forms
-use this recogniser. A direct call has the same argument grammar as a named
-canonical call. An opaque theory proposition is a single headed list.
+This recognises just the framing. Target resolution, uniqueness, digest
+validation, resource limits and verifier semantics are separate checks.
 -/
 set_option autoImplicit false
 namespace CBCL.WitnessSyntax
 open FormalLanguage
 
-/-- Finite atom classes, with exact spellings only for witness heads and cast. -/
+/-- Only three spellings require special token classes. -/
 inductive Tag where
-  | scalar
-  | text
-  | keyword
-  | symbol
-  | allOf
-  | anyOf
-  | every
-  | distinct
-  | verify
-  | member
-  | equal
-  | key
-  | field
-  | content
-  | count
-  | role
-  | cast
-  | act
-  | witness
-  | set
-  | predicate
-  | snapshot
-  | inlineObj
-  | ref
-  | lang
-  | theory
-  | context
-  | literal
+  | scalar | text | keyword | symbol | witness | lang | pin
   deriving DecidableEq, Repr
 
-/-- All Tag constructors, in table order. -/
-def Tag.values : List Tag :=
-  [.scalar, .text, .keyword, .symbol, .allOf, .anyOf, .every, .distinct, .verify, .member,
-   .equal, .key, .field, .content, .count, .role, .cast, .act, .witness, .set, .predicate,
-   .snapshot, .inlineObj, .ref, .lang, .theory, .context, .literal]
+/-- The complete lexical alphabet. -/
+def Tag.values : List Tag := [.scalar, .text, .keyword, .symbol, .witness, .lang, .pin]
 
 /-- The decoder retracts the finite representation on every constructor. -/
 def Tag.codec : FiniteCodec Tag where
@@ -61,304 +25,76 @@ def Tag.codec : FiniteCodec Tag where
   decode i := values[i.val]
   decode_encode x := by cases x <;> rfl
 
-/-- Residual list productions. A complete production can also accept more siblings. -/
-inductive Phase where
-  | start
-  | bad
-  | combine
-  | oneArg
-  | many
-  | binderEvery
-  | binderDistinct
-  | everyDomain
-  | distinctDomain
-  | everyBody
-  | distinctBody
-  | verifier
-  | arguments
-  | memberTerm
-  | setName
-  | left
-  | right
-  | keyArg
-  | fieldArg
-  | fieldKey
-  | contentKey
-  | collection
-  | roleArg
-  | actArg
-  | setArg
-  | setItems
-  | literals
-  | snapArg
-  | predName
-  | params
-  | options
-  | target
-  | condition
-  | inlineArg
-  | refArg
-  | domain
-  | scope
-  | term
-  | rule
-  | decl
-  | snap
-  | object
-  | soleRule
-  | soleDecl
-  | soleData
-  | langName
-  | langBody
-  | language
-  | theoryName
-  | goalOrArgs
-  | contextArg
-  | actPath
-  | pinValue
-  | fuelKey
-  | fuelValue
-  deriving DecidableEq, Repr
+/-- Names recognised when reading a list head. -/
+def heads : List (String × Tag) := [("witness", .witness), ("lang", .lang)]
 
-/-- All Phase constructors, in table order. -/
-def Phase.values : List Phase :=
-  [.start, .bad, .combine, .oneArg, .many, .binderEvery, .binderDistinct, .everyDomain,
-   .distinctDomain, .everyBody, .distinctBody, .verifier, .arguments, .memberTerm, .setName,
-   .left, .right, .keyArg, .fieldArg, .fieldKey, .contentKey, .collection, .roleArg, .actArg,
-   .setArg, .setItems, .literals, .snapArg, .predName, .params, .options, .target, .condition,
-   .inlineArg, .refArg, .domain, .scope, .term, .rule, .decl, .snap, .object, .soleRule,
-   .soleDecl, .soleData, .langName, .langBody, .language, .theoryName, .goalOrArgs,
-   .contextArg, .actPath, .pinValue, .fuelKey, .fuelValue]
-
-/-- The decoder retracts the finite representation on every constructor. -/
-def Phase.codec : FiniteCodec Phase where
-  size := values.length
-  positive := by decide
-  encode x := ⟨values.idxOf x, List.idxOf_lt_length_iff.mpr (by cases x <;> decide)⟩
-  decode i := values[i.val]
-  decode_encode x := by cases x <;> rfl
-
-/-- Overlapping list properties for parameter lists, profiles and evidence rows. -/
-inductive Aux where
-  | empty
-  | one
-  | names
-  | rowKey
-  | rowValue
-  | profile
-  | rows
-  | other
-  deriving DecidableEq, Repr
-
-/-- All Aux constructors, in table order. -/
-def Aux.values : List Aux :=
-  [.empty, .one, .names, .rowKey, .rowValue, .profile, .rows, .other]
-
-/-- The decoder retracts the finite representation on every constructor. -/
-def Aux.codec : FiniteCodec Aux where
-  size := values.length
-  positive := by decide
-  encode x := ⟨values.idxOf x, List.idxOf_lt_length_iff.mpr (by cases x <;> decide)⟩
-  decode i := values[i.val]
-  decode_encode x := by cases x <;> rfl
-
-/-- Exact spellings read by both the scalar lexer and the AST classifier. -/
-def heads : List (String × Tag) :=
-  [("all", .allOf),
-   ("any", .anyOf),
-   ("every", .every),
-   ("distinct", .distinct),
-   ("verify", .verify),
-   ("member", .member),
-   ("=", .equal),
-   ("key", .key),
-   ("field", .field),
-   ("content", .content),
-   ("count", .count),
-   ("role", .role),
-   ("cast", .cast),
-   ("act", .act),
-   ("witness", .witness),
-   ("set", .set),
-   ("predicate", .predicate),
-   ("snapshot", .snapshot),
-   ("inline", .inlineObj),
-   ("ref", .ref),
-   ("lang", .lang), ("theory", .theory),
-   ("context", .context), ("literal", .literal)]
-
-/-- Every remaining symbol, including a variable, has the same syntactic class. -/
+/-- No inspection of verifier-specific names. -/
 def classify : Atom → Tag
   | .symbol s => (heads.lookup s).getD .symbol
   | .str _ => .text
-  | .keyword _ => .keyword
+  | .keyword k => if k == "pin" then .pin else .keyword
   | _ => .scalar
 
-/-- Summary of a sequence of siblings. -/
-abbrev Frame := Phase × Aux
+/-- Residual productions for a sequence of siblings. -/
+inductive Frame where
+  | start | target | body | name | pin | digest | policy | complete | single | other | bad
+  deriving DecidableEq, Repr
 
-/-- Syntax recognisers have no depth limit or unbounded counters. -/
-def frames := Phase.codec.product Aux.codec
+/-- Finite frame alphabet. -/
+def Frame.values : List Frame :=
+  [.start,.target,.body,.name,.pin,.digest,.policy,.complete,.single,.other,.bad]
 
-/-- Empty forest, used after each opening delimiter. -/
-def start : Frame := (.start, .empty)
+/-- Frames are sufficient for both stack symbols and control states. -/
+def frames : FiniteCodec Frame where
+  size := Frame.values.length
+  positive := by decide
+  encode x := ⟨Frame.values.idxOf x, List.idxOf_lt_length_iff.mpr (by cases x <;> decide)⟩
+  decode i := Frame.values[i.val]
+  decode_encode x := by cases x <;> rfl
 
-/-- One completed child, with atoms distinguished from every list. -/
+/-- Empty sibling summary. -/
+def start : Frame := .start
+
+/-- Nested lists are already summarised when the parent resumes. -/
 inductive Child where
   | atom (tag : Tag)
-  | node (frame : Frame)
+  | node (summary : Frame)
 
-private def Child.symbol : Child → Bool
-  | .atom .keyword | .atom .text | .atom .scalar | .node _ => false
-  | _ => true
+/-- The policy state accepts every remaining child, including nested lists. -/
+def advance : Frame → Child → Frame
+  | .start, .atom .witness => .target
+  | .start, .atom .lang => .name
+  | .start, .node .complete => .single
+  | .start, _ => .other
+  | .target, .atom .symbol => .body
+  | .target, .atom .lang => .body
+  | .target, .atom .witness => .body
+  | .body, .node .policy => .complete
+  | .name, .atom .symbol => .pin
+  | .name, .atom .lang => .pin
+  | .name, .atom .witness => .pin
+  | .pin, .atom .pin => .digest
+  | .digest, .atom .text => .policy
+  | .policy, _ => .policy
+  | _, _ => .bad
 
-private def Child.keyword : Child → Bool
-  | .atom .keyword => true
-  | _ => false
-
-private def Child.text : Child → Bool
-  | .atom .text => true
-  | _ => false
-
-private def Child.domain : Child → Bool
-  | .atom .cast | .node (.domain, _) => true
-  | _ => false
-
-private def Child.scope : Child → Bool
-  | .node (.scope, _) => true
-  | x => x.symbol
-
-private def Child.term : Child → Bool
-  | .atom _ | .node (.term, _) | .node (.contentKey, _) => true
-  | _ => false
-
-private def Child.rule : Child → Bool
-  | .node (.goalOrArgs, _) | .node (.rule, _) | .node (.many, _) | .node (.arguments, _) => true
-  | _ => false
-
-private def Child.params : Child → Bool
-  | .node (_, .empty) | .node (_, .one) | .node (_, .names) => true
-  | _ => false
-
-private def Child.profile : Child → Bool
-  | .node (_, .empty) | .node (_, .rows) | .node (_, .other) | .atom _ => false
-  | _ => true
-
-private def Child.row : Child → Bool
-  | .node (_, .one) | .node (_, .rowValue) => true
-  | _ => false
-
-private def auxStep (s : Aux) (x : Child) : Aux :=
-  match s with
-  | .empty => if x.symbol then .one else if x.row then .rows else .other
-  | .one => if x.symbol then .names else if x.keyword then .rowKey else .profile
-  | .names => if x.symbol then .names else .profile
-  | .rowKey => .rowValue
-  | .rowValue => if x.keyword then .rowKey else .profile
-  | .rows => if x.row then .rows else .other
-  | .profile => .profile
-  | .other => .other
-
-private def first : Child → Phase
-  | .atom .allOf | .atom .anyOf => .combine
-  | .atom .every => .binderEvery
-  | .atom .distinct => .binderDistinct
-  | .atom .verify => .verifier
-  | .atom .symbol => .goalOrArgs
-  | .atom .context => .contextArg
-  | .atom .literal => .fieldKey
-  | .atom .member => .memberTerm
-  | .atom .equal => .left
-  | .atom .key => .keyArg
-  | .atom .field => .fieldArg
-  | .atom .content => .contentKey
-  | .atom .count => .collection
-  | .atom .act => .actArg
-  | .atom .role => .roleArg
-  | .atom .set => .setArg
-  | .atom .snapshot => .snapArg
-  | .atom .predicate => .predName
-  | .atom .witness => .target
-  | .atom .inlineObj => .inlineArg
-  | .atom .ref => .refArg
-  | .atom .lang => .langName
-  | .atom .theory => .theoryName
-  | .node (.decl, _) | .node (.setItems, _) | .node (.literals, _) => .soleDecl
-  | .node (.object, _) | .node (_, .empty) | .node (_, .rows) => .soleData
-  | x => if x.rule then .soleRule else .bad
-
-private def next (s : Phase) (x : Child) : Phase :=
-  match s with
-  | .start => first x
-  | .combine => if x.rule then .oneArg else .bad
-  | .oneArg | .many => if x.rule then .many else .bad
-  | .binderEvery => if x.symbol then .everyDomain else .bad
-  | .binderDistinct => if x.symbol then .distinctDomain else .bad
-  | .everyDomain => if x.domain then .everyBody else .bad
-  | .distinctDomain => if x.domain then .distinctBody else .bad
-  | .everyBody => if x.rule then .rule else .bad
-  | .distinctBody | .right => if x.term then .rule else .bad
-  | .verifier => if x.symbol then .goalOrArgs else .bad
-  | .goalOrArgs => if x.term then .arguments else if x.profile then .rule else .bad
-  | .arguments => if x.term then .arguments else .bad
-  | .memberTerm => if x.term then .setName else .bad
-  | .setName => if x.symbol then .rule else .bad
-  | .left => if x.term then .right else .bad
-  | .keyArg => if x.symbol then .term else .bad
-  | .fieldArg => if x.symbol then .fieldKey else .bad
-  | .fieldKey | .contentKey => if x.keyword then .term else .bad
-  | .contextArg => match x with
-    | .atom .act => .actPath
-    | _ => .bad
-  | .actPath => if x.symbol then .term else .bad
-  | .collection => if x.domain then .term else .bad
-  | .roleArg => if x.symbol then .domain else .bad
-  | .actArg => if x.symbol then .scope else .bad
-  | .setArg => if x.symbol then .setItems else .bad
-  | .setItems => match x with
-    | .atom _ => .literals
-    | .node (.snap, _) => .decl
-    | _ => .bad
-  | .literals => match x with
-    | .atom _ => .literals
-    | _ => .bad
-  | .snapArg => if x.text then .snap else .bad
-  | .predName => if x.symbol then .params else .bad
-  | .params => if x.params then .options else .bad
-  | .theoryName => if x.symbol then .options else .bad
-  | .options => match x with
-    | .node (.language, _) => .decl
-    | _ => .bad
-  | .target => if x.scope then .condition else .bad
-  | .condition => if x.rule then .decl else .bad
-  | .inlineArg => .object
-  | .refArg => if x.text then .object else .bad
-  | .langName => if x.symbol then .langBody else .bad
-  | .langBody => if x.keyword then .pinValue else if x.profile then .language else .bad
-  | .pinValue => if x.text then .fuelKey else .bad
-  | .fuelKey => if x.keyword then .fuelValue else .bad
-  | .fuelValue => match x with
-    | .atom .scalar => .language
-    | _ => .bad
-  | .language => if x.profile then .language else .bad
-  | _ => .bad
-
-/-- Consume one child with constant finite control. -/
-def advance (s : Frame) (x : Child) : Frame := (next s.1 x, auxStep s.2 x)
-
-/-- Each entry accepts exactly one complete expression. -/
+/-- Entry points for one clause or one arbitrary attachment. -/
 inductive Entry where
   | declaration
-  | obligation
   | evidence
   deriving DecidableEq, Repr
 
-/-- End-of-input check. Multiple top-level expressions always fail. -/
+/-- Exactly one complete form. -/
 def accept (entry : Entry) (s : Frame) : Bool :=
   match entry with
-  | .declaration => s.1 == .soleDecl
-  | .obligation => s.1 == .soleRule
-  | .evidence => s.1 == .soleData
+  | .declaration => s == .single
+  | .evidence => s == .single || s == .target || s == .name || s == .other
+
+/-- Once the verifier header is recognised, no child can change its status. -/
+theorem policy_body (xs : List Child) : xs.foldl advance .policy = .policy := by
+  induction xs with
+  | nil => rfl
+  | cons _ _ ih => exact ih
 
 /-- Finite bottom-up witness grammar. -/
 def grammar (entry : Entry) : SummaryGrammar Tag Frame where

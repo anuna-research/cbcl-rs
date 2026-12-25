@@ -131,7 +131,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="cbcl-lvar-semantics-") as directory:
         isolated = Path(directory)
         (isolated / "crates").mkdir()
-        for name in ["cbcl-core", "cbcl-witness-wasm", "cbcl-witness", "cbcl-parser"]:
+        for name in ["cbcl-core", "cbcl-witness-wasm", "cbcl-parser"]:
             shutil.copytree(root / "crates" / name, isolated / "crates" / name)
         for name in ["dialects", "test-vectors"]:
             shutil.copytree(root / name, isolated / name)
@@ -139,7 +139,7 @@ def main():
             if (root / name).exists():
                 shutil.copy2(root / name, isolated / name)
         manifest, count = re.subn(
-            r"members = \[.*?\]", 'members = ["crates/cbcl-core", "crates/cbcl-witness-wasm", "crates/cbcl-witness", "crates/cbcl-parser"]',
+            r"members = \[.*?\]", 'members = ["crates/cbcl-core", "crates/cbcl-witness-wasm", "crates/cbcl-parser"]',
             (root / "Cargo.toml").read_text(), count=1, flags=re.S,
         )
         if count != 1:

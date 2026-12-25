@@ -676,8 +676,7 @@ impl Act {
     }
 }
 
-// SPEC-038 ADR-3807: identity commits the sealed cast including any
-// outer with-threads bindings. Root classification mirrors reconstructed predecessors,
+// SPEC-038 ADR-3807: identity commits the sealed cast. Root classification mirrors reconstructed predecessors,
 // including typed empty Multiple; never consult unverified cached Act metadata.
 fn state_identity_message<'a>(message: &'a Message, simple: &'a Message) -> &'a Message {
     let root = match simple.caused_by() {
@@ -692,8 +691,7 @@ fn state_identity_message<'a>(message: &'a Message, simple: &'a Message) -> &'a 
     loop {
         match current {
             Message::Wrapped {
-                wrapper:
-                    crate::message::WrapperType::WithRoles | crate::message::WrapperType::WithThreads,
+                wrapper: crate::message::WrapperType::WithRoles,
                 ..
             } => return current,
             Message::Wrapped { content, .. } => current = content,
@@ -776,8 +774,7 @@ pub(crate) fn is_role_root(act: &Act) -> bool {
         && matches!(
             state_identity_message(&act.message, act.simple()),
             Message::Wrapped {
-                wrapper: crate::message::WrapperType::WithRoles
-                    | crate::message::WrapperType::WithThreads,
+                wrapper: crate::message::WrapperType::WithRoles,
                 ..
             }
         )

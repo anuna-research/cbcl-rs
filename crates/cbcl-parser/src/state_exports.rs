@@ -41,14 +41,11 @@ use cbcl_core::sexpr::{Atom, SExpr};
 use cbcl_core::state::{frontier, render_json, render_schema, state_schema, Act, Value};
 use cbcl_core::store::{ContentHash, MessageStore, ThreadId};
 use cbcl_core::witness::{self, Verifier};
-#[cfg(feature = "witness")]
-use cbcl_witness::{Evidence, NoProfiles, Profiles};
 
 /// Parse a dialect S-expression, or a `(dialects <ancestor>* <leaf>)` chain,
 /// and install each into a fresh registry through the full R1–R7 pipeline,
 /// checking a declared `:hash` against the canonical hash of the installed
-/// dialect. Ancestors and thread source dialects precede the leaf so
-/// parent performatives and thread pins resolve before signing.
+/// dialect. Ancestors precede the leaf so R5 resolves parent performatives.
 ///
 /// Shared by every binding's dialect-taking export so no caller can bypass
 /// install-time well-formedness.
@@ -67,8 +64,8 @@ pub fn parse_and_install_dialect(dialect_sexpr: &SExpr) -> Result<DialectRegistr
     };
     let mut registry = DialectRegistry::new();
     for form in &forms {
-        let dialect = crate::parse_dialect_with_registry(form, &registry)
-            .map_err(|e| format!("dialect parse error: {e}"))?;
+        let dialect =
+            crate::parse_dialect(form).map_err(|e| format!("dialect parse error: {e}"))?;
         registry
             .install(dialect)
             .map_err(|e| format!("dialect verification failed: {e}"))?;
@@ -299,38 +296,10 @@ pub enum Admission {
 /// binding and for the corpus runner, so the accepted set a consumer folds is
 /// the one the corpus expects.
 pub fn admit(d: &Dialect, thread: &ThreadId, accepted: &[Act], act: &Act) -> Admission {
-    #[cfg(feature = "witness")]
-    {
-        admit_with_evidence(d, thread, accepted, act, &Evidence::default(), &NoProfiles)
-    }
-    #[cfg(not(feature = "witness"))]
-    {
-        admit_with_verifier(d, thread, accepted, act, &witness::Unavailable)
-    }
+    admit_with_verifier(d, thread, accepted, act, &witness::Unavailable)
 }
 
-/// Check a host-authenticated act with external evidence available for
-/// replay. The host supplies the authenticated signer in `act.signer`.
-#[cfg(feature = "witness")]
-pub fn admit_with_evidence(
-    d: &Dialect,
-    thread: &ThreadId,
-    accepted: &[Act],
-    act: &Act,
-    evidence: &Evidence,
-    profiles: &dyn Profiles,
-) -> Admission {
-    admit_with_verifier(
-        d,
-        thread,
-        accepted,
-        act,
-        &cbcl_witness::Policy { profiles, evidence },
-    )
-}
-
-/// Verify an already authenticated candidate with the host's fixed interpreter.
-/// This entry point also works without the reference policy feature.
+/// Check an authenticated act with the host’s fixed verifier.
 pub fn admit_with_verifier(
     d: &Dialect,
     thread: &ThreadId,

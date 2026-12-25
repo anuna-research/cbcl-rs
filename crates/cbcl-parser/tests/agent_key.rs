@@ -7,7 +7,6 @@ use cbcl_core::{
     state::{fold, render_json, render_schema, state_schema, Act, Value},
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
-use cbcl_witness::state_snapshot;
 
 const REGISTRY: &str = r#"(define registry (cbcl) @bank
     (:state-bounds (max-string 6))
@@ -49,7 +48,6 @@ fn key_identity_is_lexical_and_bounded() {
     for bad in ["@", "\"@alice\"", "alice", "@longer"] {
         let a = issue(bad);
         assert!(verify_state_shape(d, &a.message).is_err(), "{bad}");
-        assert!(state_snapshot(d, "season", &[a], "issuers").is_err());
     }
     assert!(
         parse_and_install_dialect(&parse(&REGISTRY.replace("agent-key", "symbol")).unwrap())

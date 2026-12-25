@@ -5,25 +5,10 @@ use cbcl_witness_wasm::{abi::Request, Verdict};
 
 cbcl_witness_wasm::witness_adapter!(run, report);
 pub fn run(request: Request) -> Verdict {
-    let SExpr::List(parameters) = &request.goal else {
-        return Verdict::Invalid;
-    };
-    let [program, input, output] = parameters.as_slice() else {
-        return Verdict::Invalid;
-    };
-    if request.name != "route-certificate-v1"
-        || !request.input_names.is_empty()
-        || !request.declarations.is_empty()
-        || !program.is_symbol("program")
-        || !input.is_symbol("input")
-        || !output.is_symbol("output")
-    {
-        return Verdict::Invalid;
-    }
-    let Some(call) = &request.call else {
-        return Verdict::Valid;
-    };
-    let valid = valid_route(call).is_some();
+    let valid = request.name == "route-certificate-v1"
+        && matches!(request.policy.as_slice(), [SExpr::List(xs)] if matches!(xs.as_slice(),[k,p] if k.is_symbol("program") && p.is_symbol("shortest-path")))
+        && request.scope == cbcl_witness_wasm::Scope::Act
+        && valid_route(&request).is_some();
     if !valid {
         report(1);
     }
@@ -38,12 +23,13 @@ fn index(x: &SExpr) -> Option<usize> {
     (i < 256).then_some(i)
 }
 
-fn valid_route(c: &cbcl_witness_wasm::abi::Call) -> Option<()> {
-    let program = c.bindings.get("program")?;
-    let SExpr::List(graph) = c.bindings.get("input")? else {
+fn valid_route(c: &Request) -> Option<()> {
+    let fields = cbcl_core::state::keyword_fields(&c.simple);
+    let program = fields.get("program")?;
+    let SExpr::List(graph) = fields.get("input")? else {
         return None;
     };
-    let SExpr::Atom(Atom::Num(output)) = c.bindings.get("output")? else {
+    let SExpr::Atom(Atom::Num(output)) = fields.get("output")? else {
         return None;
     };
     if !program.is_symbol("shortest-path") {
@@ -53,7 +39,7 @@ fn valid_route(c: &cbcl_witness_wasm::abi::Call) -> Option<()> {
         return None;
     };
     let n = index(n)?;
-    let SExpr::List(proof) = c.evidence.as_ref()? else {
+    let SExpr::List(proof) = &c.evidence else {
         return None;
     };
     let [tag, SExpr::Atom(Atom::Str(statement)), SExpr::List(path), SExpr::List(labels)] =

@@ -8,34 +8,15 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 
 ### Added
 
-- [Witnesses](docs/reference/witnesses.md) let a dialect require evidence
-  for a cast or an act. Hosts can replay the reference rules, verify pinned
-  Wasm adapters and read typed state from authenticated source threads.
-- A [credential-gated review](docs/reference/witnesses.md#require-a-credential-for-each-review)
-  uses the act signature as proof of possession of the credential subject
-  key. Four offline vectors cover reuse, tampering and subject mismatch.
-  The new Wasm v2 interface supplies the authenticated signer independently
-  of the current participant. Existing v1 modules retain their pins.
-- [Static coordination analysis](docs/reference/witnesses.md#static-coordination-analysis)
-  reports the predecessor, evidence and quorum requirements of a dialect.
-- [Lean proofs and Rust comparisons](docs/reference/witnesses.md#machine-checked-guarantees)
-  cover admission, replay and the separation of the verifier from core.
+- [Witnesses](docs/reference/witnesses.md) require one pinned verifier for a cast or named act. Evidence travels inline. The core and parser have no runtime dependency on Wasm.
+- Optional metered Wasm execution and examples for Spindle, credentialed review and shortest-path certificates.
+- The `agent-key` state type and `roles` alias for `:roles`.
 
 ### Changed
 
-- `:signer` is reserved in simple messages, their shapes and witness rows.
-  Use `(context act signer)` for authenticated identity. [Witness selectors](docs/reference/witnesses.md#selecting-act-data)
-  exclude routing, evidence and compiler bookkeeping. The bundled Spindle
-  and researcher Wasm modules have new pins.
-- [Witness syntax](docs/reference/witnesses.md#migrating-draft-dialects)
-  supports direct predicate and theory calls, flat verb targets,
-  `(context act signer)`, keyword field selectors and explicit `:pin` and
-  `:fuel` options. Equivalent declarations retain their signed encoding.
-- [Rust migration](docs/reference/witnesses.md#migrating-rust-callers).
-  Core checks the signed scope and proposal binding. Use `cbcl-witness`
-  for the reference policy and enable its `wasm` feature for metered
-  language adapters. Guarded requests stay pending without a verifier.
-  Preserve the original modules for replay of previously signed dialects.
+- Canonical form 9 signs the full witness declarations. Existing witness-free dialect bytes are unchanged. Rust `Dialect` literals need `witnesses: Default::default()`.
+- `:signer` is reserved on simple messages. The host supplies the authenticated signer separately.
+- Earlier unreleased witness syntax and Wasm profiles are incompatible. Rebuild, repin and sign new dialects for the simplified interface.
 
 ## [0.3.1] — 2026-12-01
 

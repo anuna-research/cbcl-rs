@@ -64,38 +64,13 @@ Physical durability is a host obligation, not a property of an in-memory test lo
 
 ## Witness admission
 
-For [thread-bound instances](witnesses.md#typed-thread-bindings), supply the
-authenticated source nominations and any required projections in the same
-`Evidence` store. Context creation and recovery recheck the entire reachable
-closure against the dialect hashes signed into the declarations. A missing source blocks recovery without changing the
-journal. Retry with the original source evidence.
+For [witness obligations](witnesses.md), pin the dialect on `with-roles`. Implement `Authentication::witness_verifier` on each replica and keep the pinned verifier available for recovery. The host authenticates the complete message before dispatch.
 
-For a dialect with [witness obligations](witnesses.md#witnesses-on-quorum-certified-bounded-counters),
-pin the dialect in the nomination and implement `Authentication::witness_verifier`.
-Return a reference to the agreed verifier, for example a `cbcl_witness::Policy`
-holding the locally available evidence and fixed profiles. With the default
-`Unavailable` verifier a guarded genesis cannot initialize a replica. Keep
-the same profile semantics and retain all referenced objects and snapshots for recovery.
-The runtime performs no network fetches. The host still authenticates the
-complete signed act and verifies ordinary protocol admission.
+`Context::from_instance` verifies the cast and opener. `Replica::recover` rechecks genesis and replays candidate registration. A missing verifier can prevent recovery. Restore it and retry with the original journal.
 
-`Context::from_instance` verifies the cast and opener. A missing referenced
-dependency blocks context creation until supplied. `Replica::recover` rechecks
-the genesis obligations and replays candidate registration. A failed recovery
-requires the original evidence and journal. Never initialize a replacement
-log for the same validator identity.
+Use `intend_with_witness` with a `WitnessAuthor`. The binder fixes the payment fields before calling `present(statement)`. Return a single S-expression containing the evidence. The binder checks the completed act locally. The host signs it, including the attachment.
 
-Use `intend_with_witness` to supply a `WitnessAuthor` with the same verifier and a presentation function. The binder fixes all
-payment fields before calling `present(statement)` for an operation with an
-obligation. Return the entire attachment value, such as an inline row list
-or a reference already available in the author's evidence store. The binder
-checks the completed act locally and returns a signed wrapper containing the
-signer key. The host still needs to sign it. In witness dialects the
-`:witness` keyword is reserved for this attachment.
-
-Only `Valid` permits registration. `Unknown` leaves a publication pending and
-can be retried after delivery. `Invalid` rejects the candidate. A successful
-registration grants no spending capacity by itself.
+Only `Valid` permits registration. `Unknown` leaves publication pending. `Invalid` rejects the candidate. A registered candidate still needs ordinary spending capacity and certification.
 
 ## Transaction and certificate operations
 

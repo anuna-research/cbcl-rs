@@ -232,7 +232,6 @@ fn encode_wrapper_type<'a>(env: Env<'a>, w: WrapperType) -> Term<'a> {
         WrapperType::Signed => "signed",
         WrapperType::WithLimits => "with_limits",
         WrapperType::WithRoles => "with_roles",
-        WrapperType::WithThreads => "with_threads",
     };
     ErlAtom::from_str(env, name)
         .expect("wrapper-type names are ASCII")

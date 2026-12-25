@@ -1,49 +1,7 @@
-# Spindle witness adapter
+# Spindle witnesses
 
-The host registers the bundled WebAssembly guest with `Spindle::new()`.
-Use `cbcl_spindle::module().semantics()` for the [versioned semantics pin](../../docs/reference/witnesses.md#wasm-versioning).
-It covers the execution profile and the exact guest bytes.
-The [treasury](examples/treasury.cbcl) is a complete example.
+Run `cargo run --locked -p cbcl-spindle --example mint` from the workspace root. The [treasury](examples/treasury.cbcl) defines a local theory and a final `(query ...)` inside one pinned language block. Only the query can bind the authenticated `?signer`. Send `:witness ()` with the act.
 
-```sh
-cargo run --locked -p cbcl-spindle --example mint
-cargo test --locked -p cbcl-spindle
-```
+The adapter grounds a bounded finite fragment and checks the modal conclusion with the pinned Spindle engine. The [verdict table](src/decision.table) distinguishes support, refutation, conflict and incomplete information. Run `scripts/check-spindle-bridge.sh` to compare the upstream Lean closure with the fixtures used by the Rust tests.
 
-## Rebuilding the guest
-
-Install the pinned Rust toolchain to reproduce Spindle, both researcher profiles,
-the route certificate and the test module.
-
-```sh
-rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknown
-scripts/build-witness-modules.sh --check
-```
-
-The checked-in module is the replay artifact. The [build script](../../scripts/build-witness-modules.sh)
-builds the [guest](guest/src/lib.rs) from source in a fresh directory,
-remaps source paths and compares all five packed modules byte for byte.
-
-Cargo can give a Wasm crate different `-C metadata` values when its build
-scripts or procedural macros target different hosts. That changes generated
-code even with the same toolchain and `Cargo.lock`. The [compiler wrapper](../../tools/witness-pack/guest-rustc.sh)
-applies the [pinned metadata values](../../tools/witness-pack/guest-metadata.txt)
-only to Wasm target crates. Host tools keep Cargo's defaults. The build
-fails if a guest crate and version have no unique entry.
-
-When updating dependencies, retain the entries for unchanged crates. For
-each new crate and package version, record the `-C metadata` value from
-the corresponding `--target wasm32-unknown-unknown` compiler command in
-a verbose build with the pinned toolchain. The values are compiler inputs.
-`Cargo.lock` still pins the sources and `--check` still compares every byte.
-Verify the result on both macOS arm64 and Linux x86-64 before publishing.
-
-The [packer](../../tools/witness-pack/src/main.rs) strips unused JavaScript
-exports, replaces the linked JavaScript throw hook with a trap, and traps
-floating-point arithmetic outside the supported witness profile.
-The runtime independently checks the resulting module.
-
-To publish a new guest, run the script without `--check`, update the example
-and test pins and reissue affected dialects. Retain the previous module for
-historical replay. See the [execution profile](../../docs/reference/witnesses.md#pinning-execution)
-for the signed format, resource limits and verification boundary.
+See [witnesses](../../docs/reference/witnesses.md#spindle) for the package and proof boundaries.

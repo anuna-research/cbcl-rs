@@ -1,8 +1,8 @@
 //! Executable correspondence with LeanCbcl.Witness.Quorum. Test profiles
 //! recognize the signed statement and typed amount, using fixture keys.
 use super::*;
+use cbcl_core::witness::{self, Verdict};
 use cbcl_core::{canonical::dialect_hash, message::Message};
-use cbcl_witness::{self as witness, Profiles, Verdict};
 
 #[path = "../witness_fixture/mod.rs"]
 mod witness_fixture;
@@ -11,18 +11,27 @@ use witness_fixture::FIXTURE_PIN;
 const OWNER: &str = "@treasury";
 const THREAD: &str = "coin-1";
 
+// Model a verifier that is initially unavailable for one signed proposal.
 #[derive(Default)]
-struct Permit;
-impl Profiles for Permit {
-    fn language(&self, name: &str, _: &str, _: witness::Phase) -> Option<&witness::LanguageModule> {
-        (name == "permit-v1").then(witness_fixture::module)
+struct Permit {
+    deferred: Option<SExpr>,
+}
+impl witness::Verifier for Permit {
+    fn verify(&self, request: &witness::Request<'_>) -> Verdict {
+        if self.deferred.as_ref()
+            == cbcl_core::state::keyword_fields(request.simple).get(cbcl_core::escrow::NONCE)
+            && self.deferred.is_some()
+        {
+            return Verdict::Unknown;
+        }
+        witness_fixture::module().verify(request)
     }
 }
 
 #[derive(Default)]
 struct Host {
     auth: Auth,
-    policy: witness::Policy<Permit>,
+    policy: Permit,
 }
 impl Authentication for Host {
     fn authenticate_act(&self, a: &Act) -> bool {
@@ -47,13 +56,12 @@ fn coin() -> Dialect {
         .replace("(to name allocations)","(to name allocations capacity)")
         .replace(":allocations allocations))",":allocations allocations :capacity capacity))")
         .replace("(require :allocations list)","(require :allocations list) (require :capacity list)")
-        .replace("  (state", &format!("  (predicate permit (amount) (lang permit-v1 :pin \"{FIXTURE_PIN}\" :fuel 5000000))
-          (witness cast (= (count (role holder)) 3))
-          (witness open (= :name \"Example Coin\"))
-          (witness pay (permit :amount))
-          (witness burn (permit :amount))
-          (witness mint (permit :amount))
-          (state")))
+        .replace("  (state", &format!(r#"  (witness cast (lang holders :pin "{FIXTURE_PIN}"))
+          (witness open (lang coin :pin "{FIXTURE_PIN}"))
+          (witness pay (lang permit-v1 :pin "{FIXTURE_PIN}"))
+          (witness burn (lang permit-v1 :pin "{FIXTURE_PIN}"))
+          (witness mint (lang permit-v1 :pin "{FIXTURE_PIN}"))
+          (state"#)))
 }
 
 fn genesis(d: &Dialect, cast: &str, open: &str, host: &mut Host) -> Vec<Act> {
@@ -121,7 +129,6 @@ struct Network {
     journal: Memory,
     replicas: Vec<Replica>,
     acts: [Act; 5],
-    object: SExpr,
 }
 impl Network {
     fn new() -> Self {
@@ -153,10 +160,7 @@ impl Network {
                     WitnessAuthor {
                         verifier: &host.policy,
                         present: &|challenge| {
-                            Ok(parse(&format!(
-                                r#"((@treasury :permit (inline ("{challenge}" {amount}))))"#
-                            ))
-                            .unwrap())
+                            Ok(parse(&format!(r#"("{challenge}" {amount})"#)).unwrap())
                         },
                     },
                 )
@@ -164,24 +168,19 @@ impl Network {
             Act::from_message(message, OWNER).unwrap()
         };
         let first = make("pay", 600, "first");
-        let object = first.fields["witness"].clone();
-        let reference = replace_field(
-            &first,
-            "witness",
-            parse(&format!(r#"(ref "{}")"#, witness::address(&object))).unwrap(),
-        );
         let replay = replace_field(
             &first,
             cbcl_core::escrow::NONCE,
             SExpr::Atom(Atom::Str("other".into())),
         );
         let acts = [
-            reference,
+            first,
             replay,
             make("pay", 600, "second"),
             make("burn", 50, "burn"),
             make("mint", 600, "mint"),
         ];
+        host.policy.deferred = Some(acts[0].fields[cbcl_core::escrow::NONCE].clone());
         for a in &acts {
             host.accept(a);
         }
@@ -191,16 +190,11 @@ impl Network {
             journal,
             replicas,
             acts,
-            object,
         }
     }
 
     fn deliver(&mut self) {
-        self.host
-            .policy
-            .evidence
-            .insert(&witness::address(&self.object), self.object.clone())
-            .unwrap();
+        self.host.policy.deferred = None;
     }
 }
 
@@ -368,7 +362,7 @@ impl Network {
 }
 
 #[test]
-fn late_evidence_competing_spends_and_replay() {
+fn late_verification_competing_spends_and_replay() {
     let mut n = Network::new();
     assert_eq!(
         n.step("sign", 0),
@@ -392,17 +386,13 @@ fn late_evidence_competing_spends_and_replay() {
 }
 
 // Compare the actual context, registration and voting path to every row of
-// the Lean gate matrix. Omitted genesis attachments are invalid. An unfilled
-// content reference at any scope stays unknown.
+// the Lean gate matrix. Omitted genesis attachments are invalid. An unavailable
+// verifier at any scope stays unknown.
 fn matrix_vote(n: &Network, authorized: bool, root: &str, open: &str, operation: &str) -> bool {
-    let missing = format!(
-        r#":witness (ref "{}")"#,
-        witness::address(&SExpr::List(vec![]))
-    );
     let attachment = |v: &str| match v {
         "valid" => ":witness ()",
         "invalid" => "",
-        "unknown" => missing.as_str(),
+        "unknown" => ":witness unknown",
         _ => panic!("unexpected verdict {v}"),
     };
     let d = coin();
@@ -433,6 +423,7 @@ fn matrix_vote(n: &Network, authorized: bool, root: &str, open: &str, operation:
         "unknown" => 0,
         _ => panic!("unexpected verdict {operation}"),
     }];
+    host.policy.deferred = n.host.policy.deferred.clone();
     if authorized {
         host.accept(a);
     }

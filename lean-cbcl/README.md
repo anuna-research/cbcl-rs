@@ -1,43 +1,11 @@
 # Lean proof status
 
-[WitnessBudget](LeanCbcl/WitnessBudget.lean) connects bounded execution to
-finite derivations, pinned interpreter agreement and typed input dispatch.
-[WitnessBudgetOracle](WitnessBudgetOracle.lean) supplies cases for the
-[real Wasm execution tests](../crates/cbcl-spindle/tests/metered.rs).
-
-[WitnessFrom](LeanCbcl/WitnessFrom.lean) proves how shared `from` bindings
-resolve, supply exactly the declared local names and preserve settled results
-under delivery. [WitnessState](LeanCbcl/WitnessState.lean) connects these
-bindings to typed adapter conversion. See the [Rust comparisons](../docs/reference/witnesses.md#checking-shared-bindings-against-lean)
-for the executable oracles and proof boundaries.
-
-[Threads](LeanCbcl/Threads.lean) proves that the Rust graph algorithm's
-three verdicts agree with the accessibility specification for every finite
-graph. It covers chains of local predecessors and cross-thread evidence.
-[ThreadsOracle](ThreadsOracle.lean) generates the comparison cases.
-See [well-founded verification](../docs/reference/witnesses.md#well-founded-verification)
-for the trust boundary and reproduction commands.
-
-[Witness rules and proof-carrying acts](../docs/reference/witnesses.md#machine-checked-guarantees)
-have machine-checked verdict, binding, admission and replay theorems in
-[`Witness`](LeanCbcl/Witness.lean) and [`WitnessAdmission`](LeanCbcl/WitnessAdmission.lean).
-[`RouteCertificate`](LeanCbcl/RouteCertificate.lean) proves shortest-path optimality.
-[Language-scoped witnesses](LeanCbcl/WitnessLanguage.lean) connect the Rust
-verdict table to replay and quorum finality. [SpindleBridge](SpindleBridge.lean)
-checks the upstream modal closure in a separate Lake environment.
-See [checking Spindle against Lean](../docs/reference/witnesses.md#checking-spindle-against-lean)
-for the commands and proof boundary.
-
-[Witness DCFL preservation and Rust equivalence](../docs/reference/witnesses.md#dcfl-preservation-and-rust-equivalence)
-covers the [installed grammar](LeanCbcl/WitnessInstalled.lean),
-[finite trace gates](LeanCbcl/WitnessTrace.lean) and [native table simulation](LeanCbcl/WitnessRefinement.lean).
-The native certificate uses the actual Rust table and a model of its traversal over parsed expressions.
-The correspondence of the raw lexers remains an explicit premise.
-
-[`WitnessQuorum`](LeanCbcl/WitnessQuorum.lean) proves authorization, replay,
-budget safety and equivalence of separate and combined admission guards.
-The [Rust comparison](../docs/reference/witnesses.md#checking-rust-against-lean)
-runs the quorum runtime against [executable Lean traces](WitnessQuorumOracle.lean).
+[Witnesses](../docs/reference/witnesses.md#machine-checked-guarantees) have separate proofs for
+[structural recognition](LeanCbcl/WitnessInstalled.lean), [admission](LeanCbcl/WitnessGate.lean),
+[replay](LeanCbcl/Witness.lean), [trace locality](LeanCbcl/WitnessTrace.lean) and
+[quorum counters](LeanCbcl/WitnessQuorum.lean). The [metering model](LeanCbcl/WitnessBudget.lean)
+assumes faithful instruction charging. The route certificate and Spindle verdict
+table have separate proofs. Rust tests compare concrete runs with Lean oracles.
 
 The recursive token and raw Unicode-scalar installation theorems for
 [[SPEC-018-dcfl-installation]] are implemented and independently reviewed.

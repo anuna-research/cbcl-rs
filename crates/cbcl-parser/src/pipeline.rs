@@ -410,7 +410,7 @@ fn validate_define_dialect(
     dialect_def: &SExpr,
     registry: Option<&DialectRegistry>,
 ) -> Result<(), ValidationError> {
-    let dialect = crate::dialect_parser::parse_definition(dialect_def, registry)
+    let dialect = crate::dialect_parser::parse_dialect(dialect_def)
         .map_err(|reason| ValidationError::MalformedDialect { reason })?;
 
     let recursive = r1::r1_violations(&dialect);
@@ -679,7 +679,6 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
-                threads: Default::default(),
                 witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
@@ -730,7 +729,6 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
-                threads: Default::default(),
                 witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
@@ -807,7 +805,6 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
-                threads: Default::default(),
                 witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
@@ -915,7 +912,6 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
-                threads: Default::default(),
                 witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
@@ -1021,7 +1017,6 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
-                threads: Default::default(),
                 witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
@@ -1099,7 +1094,6 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
-                threads: Default::default(),
                 witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
@@ -1147,7 +1141,6 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
-                threads: Default::default(),
                 witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),
@@ -1296,7 +1289,6 @@ mod tests {
                 types: Default::default(),
                 roles: Vec::new(),
                 state: None,
-                threads: Default::default(),
                 witnesses: Default::default(),
                 state_bounds: None,
                 causal_locality: Default::default(),

@@ -379,7 +379,6 @@ mod tests {
             types: Default::default(),
             roles: Vec::new(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),

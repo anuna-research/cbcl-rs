@@ -4,6 +4,7 @@
 mod oracle;
 mod profile;
 
+use cbcl_core::witness::{self, Scope};
 use cbcl_core::{
     canonical::canonical_encode,
     dialect::Dialect,
@@ -14,11 +15,9 @@ use cbcl_core::{
 };
 use cbcl_parser::{
     parse, parse_and_install_dialect, parse_message,
-    state_exports::{admit_with_evidence, Admission},
+    state_exports::{admit_with_verifier, Admission},
 };
-use cbcl_witness::{self as witness, Evidence, Scope};
 use ed25519_dalek::{Signer, SigningKey};
-use profile::Routes;
 
 const ACT: &str = r#"(signed @worker
     (lang routes (publish-result @dispatch
@@ -46,13 +45,10 @@ fn receipt(d: &Dialect, act: &str) -> SExpr {
 }
 
 fn attach(act: &str, proof: &str) -> Message {
-    message(&act.replace(
-        ":thread",
-        &format!(":witness ((@worker :computation {proof})) :thread"),
-    ))
+    message(&act.replace(":thread", &format!(":witness {proof} :thread")))
 }
 
-fn replay(d: &Dialect, msg: Message, objects: &Evidence) -> Admission {
+fn replay(d: &Dialect, msg: Message, module: &dyn witness::Verifier) -> Admission {
     let key = SigningKey::from_bytes(&[17; 32]);
     let bytes = canonical_encode(&SExpr::from(&msg));
     let signature = key.sign(&bytes);
@@ -63,46 +59,31 @@ fn replay(d: &Dialect, msg: Message, objects: &Evidence) -> Admission {
         .verify_strict(&bytes, &signature)
         .unwrap();
     let act = Act::from_message(msg, "@worker").unwrap();
-    admit_with_evidence(d, &ThreadId("route-42".into()), &[], &act, objects, &Routes)
+    admit_with_verifier(d, &ThreadId("route-42".into()), &[], &act, module)
 }
 
 fn main() {
     let d = dialect();
     let proof = receipt(&d, ACT);
-    let pin = witness::address(&proof);
-    let msg = attach(ACT, &format!("(ref \"{pin}\")"));
-    let mut objects = Evidence::default();
-    let before = replay(&d, msg.clone(), &objects);
-    assert_eq!(before, Admission::Pending);
-    let report = witness::explain(
-        &d,
-        &msg,
-        &Default::default(),
-        &ContentHash(String::new()),
-        &objects,
-        &Routes,
-    );
-    println!("{report}");
-    assert_eq!(
-        report.missing().cloned().collect::<Vec<_>>(),
-        [witness::Dependency::Evidence(pin.clone())]
-    );
-    objects.insert(&pin, proof).unwrap();
-    let after = replay(&d, msg, &objects);
+    let msg = attach(ACT, &proof.to_string());
+    let after = replay(&d, msg, profile::module());
     assert_eq!(after, Admission::Accepted);
-    println!("Before receipt delivery: {before:?}\nAfter receipt delivery: {after:?}");
+    println!("Route certificate {after:?}");
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
-    fn referenced_proof_resolves_and_inline_proof_agrees() {
+    fn missing_module_defers_but_missing_proof_rejects() {
         main();
         let d = dialect();
-        let msg = attach(ACT, &format!("(inline {})", receipt(&d, ACT)));
-        assert_eq!(replay(&d, msg, &Evidence::default()), Admission::Accepted);
+        let msg = attach(ACT, &receipt(&d, ACT).to_string());
+        assert_eq!(replay(&d, msg, &witness::Unavailable), Admission::Pending);
+        assert!(matches!(
+            replay(&d, message(ACT), profile::module()),
+            Admission::Rejected(_)
+        ));
     }
 
     #[test]
@@ -117,12 +98,9 @@ mod tests {
             ACT.replace("0 2 12", "0 2 -1"),
             ACT.replace("1 2 5", "1 2 9223372036854775807"),
         ] {
-            let msg = attach(&changed, &format!("(inline {})", receipt(&d, &changed)));
+            let msg = attach(&changed, &receipt(&d, &changed).to_string());
             assert!(
-                matches!(
-                    replay(&d, msg, &Evidence::default()),
-                    Admission::Rejected(_)
-                ),
+                matches!(replay(&d, msg, profile::module()), Admission::Rejected(_)),
                 "{changed}"
             );
         }
@@ -132,15 +110,12 @@ mod tests {
     fn a_proof_cannot_be_transplanted_to_another_graph_with_the_same_optimum() {
         let d = dialect();
         let changed = ACT.replace("0 2 12", "0 2 11");
-        let wrong = attach(&changed, &format!("(inline {})", receipt(&d, ACT)));
+        let wrong = attach(&changed, &receipt(&d, ACT).to_string());
         assert!(matches!(
-            replay(&d, wrong, &Evidence::default()),
+            replay(&d, wrong, profile::module()),
             Admission::Rejected(_)
         ));
-        let correct = attach(&changed, &format!("(inline {})", receipt(&d, &changed)));
-        assert_eq!(
-            replay(&d, correct, &Evidence::default()),
-            Admission::Accepted
-        );
+        let correct = attach(&changed, &receipt(&d, &changed).to_string());
+        assert_eq!(replay(&d, correct, profile::module()), Admission::Accepted);
     }
 }

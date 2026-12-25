@@ -250,7 +250,7 @@ def langScoped : Nat → Bool → SExpr → Bool
       | .atom (.symbol _) :: inner :: _ => langScoped fuel true inner
       | _ => false
     else if head == "envelope" || head == "signed" ||
-            head == "with-limits" || head == "with-roles" || head == "with-threads" then
+            head == "with-limits" || head == "with-roles" then
       match args.reverse.find? (fun e => match e with | .list _ => true | _ => false) with
       | some inner => langScoped fuel inScope inner
       | none => false

@@ -101,7 +101,6 @@ UTF8-tail  = %x80-BF
 ; "signed"      -> wrapped-message
 ; "with-limits" -> wrapped-message
 ; "with-roles"  -> wrapped-message
-; "with-threads" -> wrapped-message
 ; otherwise     -> simple-message
 
 ; The head MUST be a symbol; an empty list or a non-symbol head is
@@ -163,7 +162,7 @@ positional-param = content
 ; token. This uniqueness check is semantic and supplements the ABNF.
 keyword-param   = reserved-param / user-param
 
-; :signer is forbidden in key position on simple messages and in witness rows.
+; :signer is forbidden in key position on simple messages.
 ; A keyword used as a value is data, including :label :signer.
 user-param      = keyword ws expression
 
@@ -219,15 +218,9 @@ scoped-wrapped-message = list-open wrapper-type
                        ws scoped-message list-close
 
 wrapper-type    = %s"envelope" / %s"signed" / %s"with-limits" / %s"with-roles"
-                / %s"with-threads"
 
 wrapper-param   = expression
 
-; The outer with-threads wraps a pinned with-roles at nomination only.
-; Its sole parameter is a list with exactly one binding per declared alias.
-thread-bindings = list-open thread-binding *( ws thread-binding ) list-close
-thread-binding  = list-open symbol ws ( string / symbol ) list-close
-; The address is a canonical f1220 digest of an authenticated sealed root.
 ; with-roles carries the thread cast (SPEC-014 CON-601, REQ-628):
 ; (with-roles (<binding>+) [:dialect <pin> [:witness <evidence>]] <inner-message>)
 ; binding = "(" role-name key *key ")"
@@ -262,8 +255,8 @@ dialect-clause  = extend-clause
                 / signature-clause
                 / hash-clause
                 / sig-algorithm-clause
-                / roles-clause / threads-clause
-                / witness-set / witness-predicate / witness-theory / witness-clause
+                / roles-clause
+                / witness-clause
                 / causal-locality-clause
                 / state-clause / state-bounds-clause
 
@@ -339,13 +332,6 @@ sig-algorithm-clause = list-open %s":protocol" ws ( string / symbol ) list-close
 
 ; -- Role layer (SPEC-014, R6) --------------------------------------
 
-threads-clause  = list-open %s"threads" 1*32( ws thread-type ) list-close
-thread-type     = list-open symbol ws ( symbol / string ) list-close
-; The first symbol is a unique local alias. A string or an f1220-prefixed
-; symbol must contain an exact pin (f1220 and 64 lowercase hex digits).
-; Other symbols resolve to one verified, previously installed dialect pin.
-; Canonical rows contain two symbols, alias then full signable dialect pin.
-
 roles-clause    = list-open ( %s"roles" / %s":roles" ) ws role-decl-list list-close
 
 role-decl-list  = list-open role-decl *( ws role-decl ) list-close
@@ -353,55 +339,14 @@ role-decl-list  = list-open role-decl *( ws role-decl ) list-close
 role-decl       = role-name ; singleton role
                 / list-open %s"*" ws role-name list-close ; indexed role
 
-; Witness v1. See reference/witnesses.md for binding and replay.
-witness-set = list-open %s"set" ws symbol
-            ( *( ws atom ) / ( ws list-open %s"snapshot" ws string list-close ) )
-            list-close
-witness-theory = list-open %s"theory" ws input-name ws witness-lang list-close
-witness-lang = list-open %s"lang" ws input-name ws execution *( ws language-decl ) list-close
-execution = %s":pin" ws string ws %s":fuel" ws positive-number
-; Canonical SHA2-256 multihash of the runtime profile and guest. Fuel 1..20000000.
-language-decl = from-binding / language-form
-; The heads "semantics" and "from" are reserved at this level. Local names are unique per block.
-from-binding = list-open %s"from" ws input-source ws input-name list-close
-input-source = input-name / ( list-open %s"thread" ws input-name ws input-name ws cut-selector list-close )
-input-name = symbol ; 1 to 256 bytes, excluding names beginning with "?"
-cut-selector = list-open %s"at" ws ( string / keyword ) list-close
-; A string is a canonical snapshot digest. A field is act-only and excludes
-; routing keys and :witness. A bare source names a declared witness set.
-language-form = list-open symbol *( ws expression ) list-close
-witness-predicate = list-open %s"predicate" ws input-name ws
-                    list-open [ input-name *( ws input-name ) ] list-close ws
-                    witness-lang list-close
-witness-clause = list-open %s"witness" ws witness-scope ws obligation list-close
-witness-scope = %s"cast" / perf-name ; cast is reserved for the nomination
-obligation = list-open witness-test list-close
-witness-test = ( ( %s"all" / %s"any" ) ws obligation 1*( ws obligation ) )
-             / ( %s"every" ws symbol ws witness-domain ws obligation )
-             / ( %s"distinct" ws symbol ws witness-domain ws witness-term )
-             / ( verifier-name ( *( ws witness-term ) / ( ws language-form ) ) )
-             / ( %s"member" ws witness-term ws symbol )
-             / ( %s"=" ws witness-term ws witness-term )
-; The named declaration selects predicate terms or a single opaque theory proposition.
-verifier-name = input-name ; excludes reserved witness syntax heads
-witness-domain = %s"cast" / ( list-open %s"role" ws role-name list-close )
-; Act fields, participant fields, theory field slots and dynamic cuts exclude
-; :signer, :witness, :sender, :thread, :caused-by, :from, :to, :replaces,
-; :escrow-prev, :escrow-deps and :escrow-nonce. The theory context slot
-; ?sender reads the authenticated signer. :pin and :fuel are local options.
-; Use (literal :key) for a keyword value. Positional content is act-only.
-; Canonical dialect bytes retain (act verb), (verify name ...), sender,
-; (content [:key]) and (semantics digest units). See canonical-encoding.md.
-witness-term = atom / ( list-open %s"key" ws symbol list-close )
-             / ( list-open %s"context" ws %s"act" ws ( %s"signer" / %s"content" ) list-close )
-             / ( list-open %s"literal" ws keyword list-close )
-             / ( list-open %s"field" ws symbol ws keyword list-close )
-             / ( list-open %s"count" ws witness-domain list-close )
-; A simple message carries :witness as one ordinary keyword pair. A cast
-; uses the separate wrapper position above. The empty row list is legal.
-witness-data = witness-object / ( list-open [ witness-row *( ws witness-row ) ] list-close )
-witness-row = list-open symbol *( ws keyword ws expression ) list-close
-witness-object = list-open ( ( %s"inline" ws expression ) / ( %s"ref" ws string ) ) list-close
+; One witness per target. Only the chosen verifier interprets the policy.
+witness-clause = list-open %s"witness" ws witness-target ws witness-lang list-close
+witness-target = %s"cast" / perf-name
+witness-lang   = list-open %s"lang" ws symbol ws %s":pin" ws string
+                 *( ws expression ) list-close
+; The pin is f1220 followed by 64 lowercase hex digits, inside a string.
+; The attachment is a single opaque expression, including the empty list.
+witness-data   = expression
 
 causal-locality-clause = list-open %s":causal-locality" ws
                         ( %s"derive" / %s"reject" ) list-close ; default: reject

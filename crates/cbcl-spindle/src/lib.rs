@@ -1,6 +1,6 @@
 //! Content-addressed Spindle adapter. See guest/src for the metered code.
 #![forbid(unsafe_code)]
-use cbcl_witness::{LanguageModule, NoProfiles, Phase, Profiles};
+use cbcl_witness_wasm::LanguageModule;
 use std::sync::OnceLock;
 
 /// Compiles once. Every invocation gets a fresh store.
@@ -19,30 +19,6 @@ pub fn module() -> &'static LanguageModule {
                 "the theory neither proves nor refutes the requested conclusion",
             ])
     })
-}
-
-pub struct Spindle<P = NoProfiles>(pub P);
-
-impl Spindle {
-    pub fn new() -> Self {
-        Self(NoProfiles)
-    }
-}
-
-impl<P: Profiles> Profiles for Spindle<P> {
-    fn language(&self, name: &str, pin: &str, phase: Phase) -> Option<&LanguageModule> {
-        if name == "spindle" && module().semantics() == pin {
-            Some(module())
-        } else {
-            self.0.language(name, pin, phase)
-        }
-    }
-}
-
-impl Default for Spindle {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 #[test]

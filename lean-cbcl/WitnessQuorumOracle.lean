@@ -43,8 +43,8 @@ example {g : Gates Bool 5} {db : Store Bool} {s : State 0 5}
 def gates : Gates Bool 5 where
   root := .atom valid
   opener := .atom valid
-  operation tx := .verify (if tx.val = 0 then .ref "permit" else .inline (tx.val != 1))
-    (fun ok => if ok then valid else violation)
+  operation tx := if tx.val = 0 then .verify "permit" (fun ok => if ok then valid else violation)
+    else .atom (if tx.val = 1 then violation else valid)
 
 def store (known : Bool) : Store Bool := fun key =>
   if known && key == "permit" then some true else none

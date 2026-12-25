@@ -59,12 +59,6 @@ The native fold takes the accepted history supplied by its caller. The [[js-host
 
 ## Admit a message with a witness
 
-The poll above uses ordinary admission. For dialects with [[witnesses|witnesses]], use matching revisions of the core, parser and policy crates from the repository workspace.
+For a [[witnesses|witness]] dialect, use `cbcl_core::admission::AdmissionMonitor::with_verifier` or `cbcl_parser::state_exports::admit_with_verifier`. Authenticate the entire envelope first. The default monitor leaves a well-formed obligation pending when it has no verifier.
 
-The core monitor checks the signed scope and attachment. Without a verifier, a well-formed request that needs a witness stays pending. Choose the verifier when you construct the monitor.
-
-- Use `cbcl_witness::AdmissionMonitor::new` for the built-in rules.
-- For pinned language adapters, enable `cbcl-witness/wasm` and use `cbcl_witness::AdmissionMonitor::with_profiles`.
-- For an agreed custom interpreter, use `cbcl_core::admission::AdmissionMonitor::with_verifier`. The host must ensure the interpreter implements the agreed semantics.
-
-Keep the authenticated message and the dependencies it cites. When a referenced object arrives, call `provide_evidence` on the reference monitor, then `drain_ready`. See [[diagnostics|Diagnose a missing vote]] for other causes of a pending result.
+Run `cargo run --locked -p cbcl-vc --example credentialed_review` from the workspace root to see a signed review pass the credential check.

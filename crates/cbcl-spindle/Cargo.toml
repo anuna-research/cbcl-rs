@@ -9,9 +9,9 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-cbcl-witness = { workspace = true, features = ["wasm"] }
+cbcl-witness-wasm = { workspace = true, features = ["runtime"] }
 
 [dev-dependencies]
 cbcl-core.workspace = true
-cbcl-parser = { workspace = true, features = ["witness", "std"] }
+cbcl-parser = { workspace = true, features = ["std"] }
 wat = "1"

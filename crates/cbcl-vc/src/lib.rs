@@ -5,13 +5,14 @@
 #![forbid(unsafe_code)]
 
 include!("schema.rs");
-use cbcl_witness::{LanguageModule, Phase, Profiles};
+use cbcl_core::witness::{Request, Verdict, Verifier};
+use cbcl_witness_wasm::LanguageModule;
 use std::sync::OnceLock;
 
 pub struct Researcher;
 
-impl Profiles for Researcher {
-    fn language(&self, name: &str, _: &str, _: Phase) -> Option<&LanguageModule> {
+impl Researcher {
+    pub fn module(name: &str) -> Option<&LanguageModule> {
         static MODULE: OnceLock<LanguageModule> = OnceLock::new();
         static SAME_KEY: OnceLock<LanguageModule> = OnceLock::new();
         if name == SAME_KEY_PROFILE {
@@ -21,7 +22,7 @@ impl Profiles for Researcher {
                     .with_reasons(&[
                         "expected an act-scoped researcher declaration",
                         "invalid researcher credential or issuer signature",
-                        "credential must be checked for the authenticated act signer",
+                        "expected an authenticated act signer",
                         "credential subject or organisation does not match the act",
                         "credential is outside its eligibility interval",
                         "credential issuer is outside the accepted set",
@@ -42,5 +43,11 @@ impl Profiles for Researcher {
                     ])
             })
         })
+    }
+}
+
+impl Verifier for Researcher {
+    fn verify(&self, request: &Request<'_>) -> Verdict {
+        Self::module(request.obligation.language).map_or(Verdict::Unknown, |m| m.verify(request))
     }
 }

@@ -25,7 +25,7 @@ fmt:
 
 # The no_std crates must still compile without their std feature.
 nostd:
-	$(CARGO) check -p cbcl-core -p cbcl-parser -p cbcl-witness --no-default-features --locked
+	$(CARGO) check -p cbcl-core -p cbcl-parser --no-default-features --locked
 	$(CARGO) check -p cbcl-witness-wasm --no-default-features --locked
 
 fmt-fix:
@@ -58,7 +58,6 @@ dist: build
 
 proof:
 	cd lean-cbcl && lake build
-	cd lean-cbcl && lake env lean --run WitnessTables.lean --check
 	cd lean-cbcl && lake exe runLinter LeanCbcl
 	./scripts/check-axioms.sh
 

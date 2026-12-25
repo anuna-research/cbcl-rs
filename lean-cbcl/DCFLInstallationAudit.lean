@@ -1,4 +1,4 @@
-import LeanCbcl.WitnessSyntaxTests
+import LeanCbcl.WitnessInstalled
 import LeanCbcl.WitnessTrace
 import LeanCbcl.InstalledLexerTests
 
@@ -27,30 +27,13 @@ import LeanCbcl.InstalledLexerTests
 #print axioms CBCL.InstalledSyntax.Raw.dcfl_preserved_many
 #print axioms CBCL.InstalledSyntax.Raw.verified_fresh_installations_dcfl
 
--- Structural witness grammar, production table simulation and R6 trace gates.
+-- Structural witness grammar, opaque language bodies and R6 trace gates.
+#print axioms CBCL.WitnessSyntax.policy_body
 #print axioms CBCL.WitnessSyntax.witnessGrammarDCFL
 #print axioms CBCL.WitnessSyntax.Installed.tokenDCFL
 #print axioms CBCL.WitnessSyntax.Installed.environmentDCFL
 #print axioms CBCL.WitnessSyntax.Installed.acceptedInstallationDCFL
-#print axioms CBCL.WitnessSyntax.Installed.installation_equivalence
-#print axioms CBCL.WitnessSyntax.Installed.installation_projection
-#print axioms CBCL.WitnessSyntax.Installed.witnessInstallationDCFL
 #print axioms CBCL.WitnessSyntax.Installed.check_correct
-#print axioms CBCL.WitnessSyntax.Installed.erase_tree
-#print axioms CBCL.WitnessSyntax.Installed.erase_forest
-#print axioms CBCL.WitnessSyntax.Installed.raw_table_equivalence
-#print axioms CBCL.WitnessSyntax.Native.table_correct
-#print axioms CBCL.WitnessSyntax.Native.heads_file
-#print axioms CBCL.WitnessSyntax.Native.tag_correct
-#print axioms CBCL.WitnessSyntax.Native.row_correct
-#print axioms CBCL.WitnessSyntax.Native.accepts_correct
-#print axioms CBCL.WitnessSyntax.Native.atom_correct
-#print axioms CBCL.WitnessSyntax.Native.list_correct
-#print axioms CBCL.WitnessSyntax.Native.initial_correct
-#print axioms CBCL.WitnessSyntax.Native.tree_correct
-#print axioms CBCL.WitnessSyntax.Native.forest_correct
-#print axioms CBCL.WitnessSyntax.Native.rustGrammarEquivalence
-#print axioms CBCL.WitnessSyntax.Native.check_correct
 #print axioms CBCL.Witness.witnessLocality
 #print axioms CBCL.Witness.ready_iff
 #print axioms CBCL.Witness.witnessTraceLocality

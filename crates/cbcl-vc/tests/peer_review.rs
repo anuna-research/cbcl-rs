@@ -1,4 +1,6 @@
 mod common;
+use cbcl_core::admission::AdmissionMonitor;
+use cbcl_core::witness::{statement, Scope};
 use cbcl_core::{
     admission::{AdmissionGate, AdmissionState},
     canonical::{canonical_encode, dialect_hash},
@@ -10,8 +12,6 @@ use cbcl_core::{
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
 use cbcl_vc::Researcher;
-use cbcl_witness::AdmissionMonitor;
-use cbcl_witness::{statement, Scope};
 use common::{did, present, Case};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 
@@ -65,9 +65,7 @@ fn replay(case: Case) -> AdmissionState {
             &challenge,
             if id == 2 { case } else { Case::Good },
         );
-        rows.push_str(&format!(
-            r#"({name} :organisation "{org}" :researcher (inline "{vp}"))"#
-        ));
+        rows.push_str(&format!(r#"({name} "{org}" "{vp}")"#));
     }
     let msg = root(&format!(":witness ({rows})"));
     let alice = SigningKey::from_bytes(&[1; 32]);
@@ -76,17 +74,17 @@ fn replay(case: Case) -> AdmissionState {
         alice.sign(&canonical_encode(&SExpr::from(&msg))),
     );
     if case == Case::Good {
-        use cbcl_parser::state_exports::{admit, admit_with_evidence, Admission};
+        use cbcl_parser::state_exports::{admit, admit_with_verifier, Admission};
         gate.authenticate(&msg).unwrap();
         let act = cbcl_core::state::Act::from_message(msg.clone(), "@alice").unwrap();
         let thread = cbcl_core::store::ThreadId("review-42".into());
         assert_eq!(admit(&d, &thread, &[], &act), Admission::Pending);
         assert_eq!(
-            admit_with_evidence(&d, &thread, &[], &act, &Default::default(), &Researcher),
+            admit_with_verifier(&d, &thread, &[], &act, &Researcher),
             Admission::Accepted
         );
     }
-    let mut monitor = AdmissionMonitor::with_profiles(
+    let mut monitor = AdmissionMonitor::with_verifier(
         d,
         Endpoint {
             role: "author".into(),
@@ -97,18 +95,6 @@ fn replay(case: Case) -> AdmissionState {
         Researcher,
     )
     .unwrap();
-    if case == Case::WrongIssuer {
-        let report = monitor.explain_witness(monitor.root()).unwrap();
-        let text = report.to_string();
-        assert!(
-            text.contains("@bob")
-                && text.contains("researcher")
-                && text.contains("issuer is outside"),
-            "{text}"
-        );
-        assert!(!text.contains("eyJ") && !text.contains("Melbourne"));
-        assert_eq!(report.missing().count(), 0);
-    }
     monitor.step().unwrap().state
 }
 

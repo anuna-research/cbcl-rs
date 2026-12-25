@@ -26,7 +26,7 @@ tracing = ["dep:tracing", "cbcl-core/tracing", "cbcl-parser/tracing"]
 
 [dependencies]
 cbcl-core = { workspace = true, default-features = false }
-cbcl-parser = { workspace = true, features = ["witness"] }
+cbcl-parser = { workspace = true, default-features = false }
 tracing = { workspace = true, optional = true }
 # rustler 0.36 chosen over the spec-suggested 0.34: it is the current stable
 # series on crates.io that does not require a local Erlang/OTP install at

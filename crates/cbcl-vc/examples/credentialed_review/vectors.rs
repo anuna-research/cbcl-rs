@@ -38,22 +38,14 @@ fn generate(d: &Dialect, case: Case, nominated: u8) -> Value {
         statement(d, &message(&review(decision, "")), &anchor, Scope::Act).unwrap()
     };
     // This profile uses the raw issuer-signed credential as the evidence.
-    let mut credentials = json!({});
-    let mut proof = |subject: &SigningKey| {
-        let vc = issue(subject, "Sydney", None, case);
-        let pin = address(&SExpr::Atom(Atom::Str(vc.clone())));
-        credentials[&pin] = json!(vc);
-        pin
-    };
-    let matching = proof(&actor);
-    let other = proof(&editor_key);
+    let matching = issue(&actor, "Sydney", None, case);
+    let other = issue(&editor_key, "Sydney", None, case);
     let vector = |name: &str, decision: &str, evidence: &str, expected: &str| {
-        let attachment = format!(r#" :witness (({reviewer} :researcher (ref "{evidence}")))"#);
+        let attachment = format!(r#" :witness "{evidence}""#);
         let mut item = signed(&review(decision, &attachment), &actor);
         item["name"] = json!(name);
         item["challenge"] = json!(challenge(decision));
-        item["evidence"] = json!(evidence);
-        item["expected"] = json!(["Pending", expected]);
+        item["expected"] = json!(expected);
         item
     };
     let original = vector("original review", "accept", &matching, "Accepted");
@@ -66,11 +58,11 @@ fn generate(d: &Dialect, case: Case, nominated: u8) -> Value {
     let mut tampered = changed.clone();
     tampered["name"] = json!("changed decision with the old signature");
     tampered["signature"] = original["signature"].clone();
-    tampered["expected"] = json!(["AuthenticationFailed"]);
+    tampered["expected"] = json!("AuthenticationFailed");
     json!({
         "dialect": pin, "editor": editor, "reviewer": bound,
         "issuer": did(&SigningKey::from_bytes(&[11; 32])), "subject": did(&actor),
-        "root": root, "credentials": credentials,
+        "root": root,
         "reviews": [
             original, changed, tampered,
             vector("credential names another actor", "accept", &other, "Rejected")
@@ -98,20 +90,19 @@ fn golden_vectors() {
     let v: Value = serde_json::from_str(GOLDEN).unwrap();
     assert_eq!(generated, v);
     for case in v["reviews"].as_array().unwrap() {
-        let (before, after) = match replay(&d, &v, case) {
+        let after = match replay(&d, &v, case) {
             Err(AdmissionError::Authentication(_)) => {
-                assert_eq!(case["expected"], json!(["AuthenticationFailed"]));
+                assert_eq!(case["expected"], json!("AuthenticationFailed"));
                 continue;
             }
             result => result.unwrap(),
         };
-        assert_eq!(before, AdmissionState::Pending);
         let outcome = match after {
             AdmissionState::Accepted => "Accepted",
             AdmissionState::Rejected(CausalViolation::Witness { .. }) => "Rejected",
             other => panic!("unexpected review outcome {other:?}"),
         };
-        assert_eq!(case["expected"], json!(["Pending", outcome]));
+        assert_eq!(case["expected"], json!(outcome));
     }
 }
 
@@ -128,7 +119,7 @@ fn valid_envelope_does_not_repair_invalid_evidence() {
     ] {
         let v = generate(&d, case, 2);
         assert!(matches!(
-            replay(&d, &v, &v["reviews"][0]).unwrap().1,
+            replay(&d, &v, &v["reviews"][0]).unwrap(),
             AdmissionState::Rejected(CausalViolation::Witness { .. })
         ));
     }
@@ -139,7 +130,7 @@ fn even_a_fresh_proof_cannot_occupy_another_actors_role() {
     let d = install(SOURCE);
     let v = generate(&d, Case::Good, 4);
     assert!(matches!(
-        replay(&d, &v, &v["reviews"][0]).unwrap().1,
+        replay(&d, &v, &v["reviews"][0]).unwrap(),
         AdmissionState::Rejected(CausalViolation::RoleConformance { .. })
     ));
 }
@@ -165,30 +156,10 @@ fn transport_authenticates_the_cast_and_the_whole_review() {
     }
 }
 
-// Replace only the witness attachment. The proposal challenge stays constant,
-// but the actor must sign the new evidence address.
-fn attach(v: &mut Value, owner: &str, token: String) -> Value {
-    let pin = address(&SExpr::Atom(Atom::Str(token.clone())));
-    v["credentials"][&pin] = json!(token);
-    let original = &v["reviews"][0];
-    let wire = original["message"]
-        .as_str()
-        .unwrap()
-        .replace(original["evidence"].as_str().unwrap(), &pin)
-        .replace(
-            &format!("({} :researcher", v["reviewer"].as_str().unwrap()),
-            &format!("({owner} :researcher"),
-        );
-    let mut case = signed(&wire, &SigningKey::from_bytes(&[2; 32]));
-    case["challenge"] = original["challenge"].clone();
-    case["evidence"] = json!(pin);
-    case
-}
-
 #[test]
 fn legacy_claims_and_presentations_are_not_same_key_credentials() {
     let d = install(SOURCE);
-    let mut v = generate(&d, Case::Good, 2);
+    let v = generate(&d, Case::Good, 2);
     let actor = SigningKey::from_bytes(&[2; 32]);
     let key = format!("@{}", multikey(&actor));
     let (legacy, presentation) = present(
@@ -199,51 +170,15 @@ fn legacy_claims_and_presentations_are_not_same_key_credentials() {
         Case::Good,
     );
     for token in [legacy, presentation] {
-        let case = attach(&mut v, &key, token);
+        let original = &v["reviews"][0];
+        let text = original["message"].as_str().unwrap();
+        let (prefix, rest) = text.split_once(":witness \"").unwrap();
+        let (_, end) = rest.split_once('"').unwrap();
+        let mut case = signed(&format!("{prefix}:witness \"{token}\"{end}"), &actor);
+        case["challenge"] = original["challenge"].clone();
         assert!(matches!(
             replay(&d, &v, &case).unwrap(),
-            (
-                AdmissionState::Pending,
-                AdmissionState::Rejected(CausalViolation::Witness { .. })
-            )
+            AdmissionState::Rejected(CausalViolation::Witness { .. })
         ));
     }
-}
-
-#[test]
-fn a_quantified_participant_cannot_replace_the_act_signer() {
-    for (role, seed) in [("reviewer", 2), ("editor", 1)] {
-        let d = install(&SOURCE.replace(
-            "(researcher (context act signer) :organisation)",
-            &format!("(every p (role {role}) (researcher (key p) :organisation))"),
-        ));
-        let mut v = generate(&d, Case::Good, 2);
-        let key = SigningKey::from_bytes(&[seed; 32]);
-        let case = attach(
-            &mut v,
-            &format!("@{}", multikey(&key)),
-            issue(&key, "Sydney", None, Case::Good),
-        );
-        let (before, after) = replay(&d, &v, &case).unwrap();
-        assert_eq!(before, AdmissionState::Pending);
-        if role == "reviewer" {
-            assert_eq!(after, AdmissionState::Accepted);
-        } else {
-            // The argument, evidence row and VC all name the editor. Only the
-            // independently supplied act signer identifies the reviewer.
-            assert!(matches!(
-                after,
-                AdmissionState::Rejected(CausalViolation::Witness { .. })
-            ));
-        }
-    }
-}
-
-#[test]
-fn act_only_profile_rejects_cast_obligations() {
-    let d = install(&SOURCE.replace("witness review", "witness cast").replace(
-        "(context act signer) :organisation",
-        "(context act signer) \"Sydney\"",
-    ));
-    assert!(cbcl_witness::validate_with_profiles(&d, &Researcher).is_err());
 }

@@ -11,8 +11,7 @@ use crate::{
 };
 use alloc::{collections::BTreeMap, string::String, vec};
 
-/// Truth order. With fixed inputs conjunction takes the minimum and
-/// disjunction the maximum. Only Valid discharges an obligation.
+/// Conjunction takes the minimum. Only Valid discharges an obligation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Verdict {
     Invalid,
@@ -67,11 +66,17 @@ pub fn bounded_attachment(data: &SExpr) -> bool {
     bounded(core::slice::from_ref(data), 16_384, 1 << 20)
 }
 
-/// Read just the scoped obligations. Additional declarations and the
-/// expression within a scope belong to the selected policy interpreter.
-pub fn obligations(d: &Dialect) -> Result<BTreeMap<Option<&str>, &SExpr>, String> {
+/// One signed verifier invocation. Only the verifier understands the body.
+#[derive(Clone, Copy, Debug)]
+pub struct Obligation<'a> {
+    pub language: &'a str,
+    pub pin: &'a str,
+    pub policy: &'a [SExpr],
+}
+
+/// None denotes the sealed nomination, Some(verb) an act.
+pub fn obligations(d: &Dialect) -> Result<BTreeMap<Option<&str>, Obligation<'_>>, String> {
     use crate::shape::ShapeRule;
-    crate::threads::validate(d)?;
     if !bounded(&d.witnesses, 2048, 131072) {
         return Err("resource-limit: witness declaration size".into());
     }
@@ -92,30 +97,42 @@ pub fn obligations(d: &Dialect) -> Result<BTreeMap<Option<&str>, &SExpr>, String
         let SExpr::List(xs) = decl else {
             return Err("expected witness declaration".into());
         };
-        if !xs.first().is_some_and(|h| h.is_symbol("witness")) {
-            continue;
-        }
-        let [_, target, expression] = xs.as_slice() else {
-            return Err("malformed witness obligation".into());
+
+        let [head, SExpr::Atom(Atom::Symbol(target)), SExpr::List(body)] = xs.as_slice() else {
+            return Err("expected (witness target (lang name :pin digest ...))".into());
         };
-        let scope = match target {
-            x if x.is_symbol("cast") && !d.roles.is_empty() => None,
-            SExpr::List(xs) => match xs.as_slice() {
-                [head, SExpr::Atom(Atom::Symbol(name))]
-                    if head.is_symbol("act") && d.defines_performative(name) =>
-                {
-                    Some(name.as_str())
-                }
-                _ => return Err("witness requires a declared act".into()),
-            },
-            _ => return Err("witness requires a declared cast or (act name)".into()),
+        let [lang, SExpr::Atom(Atom::Symbol(language)), SExpr::Atom(Atom::Keyword(key)), SExpr::Atom(Atom::Str(pin)), policy @ ..] =
+            body.as_slice()
+        else {
+            return Err("expected (lang name :pin digest ...)".into());
         };
-        if scopes.insert(scope, expression).is_some() {
-            return Err("duplicate witness scope".into());
+        if !head.is_symbol("witness")
+            || !lang.is_symbol("lang")
+            || language.is_empty()
+            || key != "pin"
+            || crate::multihash::decode(pin).is_none()
+        {
+            return Err("expected witness with a named lang and canonical :pin".into());
         }
-    }
-    if !d.witnesses.is_empty() && scopes.is_empty() {
-        return Err("witness declarations require an obligation".into());
+        let scope = match target.as_str() {
+            "cast" if !d.roles.is_empty() => None,
+            "cast" => return Err("cast witness requires roles".into()),
+            name if d.defines_performative(name) => Some(name),
+            _ => return Err(alloc::format!("undeclared witness target {target}")),
+        };
+        if scopes
+            .insert(
+                scope,
+                Obligation {
+                    language,
+                    pin,
+                    policy,
+                },
+            )
+            .is_some()
+        {
+            return Err(alloc::format!("duplicate witness target {target}"));
+        }
     }
     Ok(scopes)
 }
@@ -125,16 +142,13 @@ pub(crate) fn validate(d: &Dialect) -> Result<(), String> {
 }
 
 pub fn required(d: &Dialect) -> bool {
-    !d.witnesses.is_empty() || !d.threads.is_empty()
+    !d.witnesses.is_empty()
 }
 
 /// Context-free pipelines cannot authenticate a cast or check profile
 /// proofs. Route applicable messages to admission, even under a permissive
 /// causal policy. A pinned, unrelated dialect can still use the same agent.
 pub fn requires_admission(d: &Dialect, msg: &Message) -> bool {
-    if crate::threads::hidden(msg) {
-        return true;
-    }
     if !required(d) {
         return false;
     }
@@ -195,119 +209,22 @@ impl Verifier for Unavailable {
     }
 }
 
-/// The authenticated context and the witness-free act used for its challenge.
-/// Constructed only after checking the signed envelope and scope bindings.
+/// Immutable input for a single call. The host authenticates the envelope
+/// before admission. No verifier receives another target's evidence.
 #[non_exhaustive]
 pub struct Request<'a> {
-    pub dialect: &'a Dialect,
-    pub message: &'a Message,
-    pub cast: &'a Cast,
-    pub root: &'a ContentHash,
+    pub obligation: Obligation<'a>,
+    pub scope: Scope,
     pub signer: &'a str,
-    pub simple: Message,
-    pub cast_evidence: Option<&'a SExpr>,
-    pub act_evidence: Option<&'a SExpr>,
-    obligations: BTreeMap<Option<&'a str>, &'a SExpr>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub enum EnvelopeError {
-    MissingAttachment(Scope),
-    Malformed(&'static str),
-}
-
-impl<'a> Request<'a> {
-    /// All checked scope declarations in the dialect, including those for
-    /// other verbs. The cast uses `None` and acts use `Some(verb)`.
-    pub fn obligations(&self) -> &BTreeMap<Option<&'a str>, &'a SExpr> {
-        &self.obligations
-    }
-
-    pub fn statement(&self, scope: Scope) -> Result<String, Verdict> {
-        statement::challenge(
-            self.dialect,
-            self.message,
-            &self.simple,
-            self.signer,
-            self.root,
-            scope,
-        )
-    }
-
-    /// None is the identity gate for an ordinary dialect. A guarded act
-    /// always goes through a verifier, even without an act-local attachment.
-    pub fn prepare(
-        d: &'a Dialect,
-        msg: &'a Message,
-        cast: &'a Cast,
-        root: &'a ContentHash,
-    ) -> Result<Option<Self>, EnvelopeError> {
-        use EnvelopeError::*;
-        let (inner, _) = crate::threads::split(msg);
-        let wrapper = match inner {
-            Message::Wrapped {
-                wrapper: WrapperType::WithRoles,
-                params,
-                ..
-            } => Some(params),
-            _ => None,
-        };
-        let outer = wrapper.and_then(|p| p.get(4));
-        if !required(d) {
-            return if outer.is_some() || crate::threads::hidden(msg) {
-                Err(Malformed("unexpected cast witness or thread binding"))
-            } else {
-                Ok(None)
-            };
-        }
-        if crate::threads::hidden(msg) && crate::state::wire_address(msg) != root.0 {
-            return Err(Malformed("thread root address does not match"));
-        }
-        if !d.roles.is_empty() && cast.dialect_pin.as_deref() != Some(dialect_hash(d).as_str()) {
-            return Err(Malformed("cast dialect pin does not match"));
-        }
-        if crate::threads::is_root(msg) && crate::threads::parse_root(d, msg).as_ref() != Ok(cast) {
-            return Err(Malformed("sealed cast does not match"));
-        }
-        // parse_root has already checked the outer thread bindings.
-        let signer = signer(d, inner).ok_or(Malformed("missing signer"))?;
-        let (simple, act) = statement::split_act(msg)
-            .map_err(|_| Malformed("malformed act or duplicate attachment"))?;
-        let verb = simple
-            .performative()
-            .ok_or(Malformed("missing performative"))?;
-        let rules = obligations(d).map_err(|_| Malformed("invalid dialect witness declaration"))?;
-        for (scope, key, attachment) in [
-            (Scope::Cast, None, outer),
-            (Scope::Act, Some(verb.name()), act),
-        ] {
-            if scope == Scope::Cast && wrapper.is_none() {
-                continue;
-            }
-            match (rules.contains_key(&key), attachment) {
-                (false, Some(_)) => return Err(Malformed("unexpected witness attachment")),
-                (true, None) => return Err(MissingAttachment(scope)),
-                (true, Some(value)) if !bounded_attachment(value) => {
-                    return Err(Malformed("oversized witness attachment"))
-                }
-                _ => (),
-            }
-        }
-        Ok(Some(Self {
-            dialect: d,
-            message: msg,
-            cast,
-            root,
-            signer,
-            simple,
-            cast_evidence: outer,
-            act_evidence: act,
-            obligations: rules,
-        }))
-    }
+    pub simple: &'a Message,
+    pub cast: &'a Cast,
+    pub statement: &'a str,
+    pub evidence: &'a SExpr,
 }
 
 /// The sole dispatch used by admission, projection and quorum replay.
+/// The root may need both a cast and an act witness. Check both here so
+/// an adapter never needs to understand CBCL's conjunction or routing.
 pub fn verify(
     d: &Dialect,
     msg: &Message,
@@ -315,9 +232,55 @@ pub fn verify(
     root: &ContentHash,
     verifier: &dyn Verifier,
 ) -> Verdict {
-    match Request::prepare(d, msg, cast, root) {
-        Ok(None) => Valid,
-        Ok(Some(request)) => verifier.verify(&request),
-        Err(_) => Invalid,
+    let nomination = crate::role::is_root(msg);
+    let outer = match msg {
+        Message::Wrapped { params, .. } if nomination => params.get(4),
+        _ => None,
+    };
+    if !required(d) {
+        return Verdict::check(outer.is_none());
     }
+    if (!d.roles.is_empty() && cast.dialect_pin.as_deref() != Some(dialect_hash(d).as_str()))
+        || (nomination && crate::role::parse_root(d, msg).as_ref() != Ok(cast))
+    {
+        return Invalid;
+    }
+    let (Some(signer), Ok((simple, act)), Ok(rules)) =
+        (signer(d, msg), statement::split_act(msg), obligations(d))
+    else {
+        return Invalid;
+    };
+    let Some(verb) = simple.performative() else {
+        return Invalid;
+    };
+    let mut result = Valid;
+    for (scope, key, attachment) in [
+        (Scope::Cast, None, outer),
+        (Scope::Act, Some(verb.name()), act),
+    ] {
+        if scope == Scope::Cast && !nomination {
+            continue;
+        }
+        let (obligation, evidence) = match (rules.get(&key), attachment) {
+            (None, None) => continue,
+            (Some(rule), Some(value)) if bounded_attachment(value) => (*rule, value),
+            _ => return Invalid,
+        };
+        let Ok(statement) = statement::challenge(d, msg, &simple, signer, root, scope) else {
+            return Invalid;
+        };
+        result = result.min(verifier.verify(&Request {
+            obligation,
+            scope,
+            signer,
+            simple: &simple,
+            cast,
+            statement: &statement,
+            evidence,
+        }));
+        if result == Invalid {
+            break;
+        }
+    }
+    result
 }

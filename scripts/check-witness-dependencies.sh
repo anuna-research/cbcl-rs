@@ -1,6 +1,6 @@
 #!/bin/sh
 # Check normal edges in isolation. Workspace dev dependencies intentionally
-# enable the full reference interpreter for differential tests.
+# enable the Wasm runtime for differential tests.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -15,7 +15,6 @@ check_tree() {
     fi
 }
 
-check_tree cbcl-core --all-features 'cbcl-witness|cbcl-witness-wasm|wasmi|wasmparser|postcard'
-check_tree cbcl-parser --no-default-features 'cbcl-witness|cbcl-witness-wasm|wasmi|wasmparser|postcard'
-check_tree cbcl-witness --no-default-features 'cbcl-witness-wasm|wasmi|wasmparser|postcard'
+check_tree cbcl-core --all-features 'cbcl-witness-wasm|wasmi|wasmparser|postcard'
+check_tree cbcl-parser --all-features 'cbcl-witness-wasm|wasmi|wasmparser|postcard'
 check_tree cbcl-witness-wasm --no-default-features 'wasmi|wasmparser'

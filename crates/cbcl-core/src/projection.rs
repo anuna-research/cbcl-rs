@@ -217,9 +217,9 @@ pub fn verify_role_with_verifier<S: MessageStore>(
     let mut result = structural.meet(check(msg));
     // The standalone verifier does not own an accepted-history monitor.
     // Require the original root and replay its obligations as well.
-    if crate::witness::required(d) && !crate::threads::is_root(msg) {
+    if crate::witness::required(d) && !crate::role::is_root(msg) {
         result = result.meet(match store.lookup_in_thread(root, thread) {
-            Some(m) if crate::threads::is_root(m) => {
+            Some(m) if crate::role::is_root(m) => {
                 verify_cast_wrapper(m, d, cast, store, thread, root).meet(check(m))
             }
             Some(_) => role_violation(String::from("missing sealed witness root")),
@@ -266,7 +266,7 @@ pub(crate) fn verify_structure<S: MessageStore>(
 
     // REQ-613: a with-roles wrapper is legal only as the thread's root,
     // carrying the thread's one cast.
-    if crate::threads::is_root(msg) {
+    if crate::role::is_root(msg) {
         return verify_cast_wrapper(msg, d, cast, store, thread, root);
     }
 
@@ -335,7 +335,7 @@ fn verify_cast_wrapper<S: MessageStore>(
         wrapper: WrapperType::WithRoles,
         content,
         ..
-    } = crate::threads::split(msg).0
+    } = msg
     else {
         return role_violation("missing sealed cast".into());
     };
@@ -343,7 +343,7 @@ fn verify_cast_wrapper<S: MessageStore>(
     // (<bindings>) [:dialect f1220<hex64> [:witness evidence]] <signed-form>)`.
     // A malformed pin
     // is a parse rejection, never repaired (LangSec principle 4).
-    let parsed = match crate::threads::parse_root(d, msg) {
+    let parsed = match crate::role::parse_root(d, msg) {
         Ok(c) => c,
         Err(v) => return role_violation(v),
     };
@@ -636,7 +636,6 @@ mod tests {
             types: Default::default(),
             roles: parse_roles(&roles_src.parse::<SExpr>().unwrap()).unwrap(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),

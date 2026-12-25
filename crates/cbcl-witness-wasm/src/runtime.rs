@@ -1,5 +1,4 @@
-//! Only preinstalled code is compiled. Messages supply a signed identifier,
-//! an instruction allowance and typed data, never executable bytes.
+//! Preinstalled code runs in a fresh, metered store per obligation.
 use alloc::string::String;
 use cbcl_core::multihash;
 use sha2::{Digest, Sha256};
@@ -13,18 +12,17 @@ pub enum Trap {
 use wasmi::{Config, Engine, Linker, Module, Store, StoreLimitsBuilder};
 
 // Cargo feature unification must never change the value-copy tariff,
-// stack capacity or accepted instructions of the v1 profile.
+// stack capacity or accepted instructions of the v3 profile.
 const _: () = assert!(core::mem::size_of::<wasmi::core::UntypedVal>() == 8);
 
-const PROFILE: &[u8] = b"cbcl-witness-wasm-v1\0wasmi-0.46.0\0postcard-1.1.3\0";
-const PROFILE_V2: &[u8] = b"cbcl-witness-wasm-v2\0wasmi-0.46.0\0postcard-1.1.3\0";
+const PROFILE: &[u8] = b"cbcl-witness-wasm-v3\0wasmi-0.46.0\0postcard-1.1.3\0";
+const FUEL: u64 = 100_000_000;
 pub const MAX_REQUEST: usize = 2 << 20;
 
 /// A prevalidated executable whose identity includes the cost model and ABI.
 pub struct LanguageModule {
     semantics: String,
     module: Module,
-    uses_signer: bool,
     reasons: &'static [&'static str],
 }
 
@@ -46,18 +44,17 @@ impl LanguageModule {
         if module.imports().next().is_some() {
             return Err("witness modules cannot import host functions".into());
         }
-        let uses_signer = module.get_export("cbcl_run_v2").is_some();
-        if uses_signer && module.get_export("cbcl_run").is_some() {
-            return Err("ambiguous witness ABI version".into());
+        if module.get_export("cbcl_run").is_none() {
+            return Err("missing cbcl_run export".into());
         }
         let digest = Sha256::new()
-            .chain_update(if uses_signer { PROFILE_V2 } else { PROFILE })
+            .chain_update(PROFILE)
+            .chain_update(FUEL.to_be_bytes())
             .chain_update(bytes)
             .finalize();
         Ok(Self {
             semantics: multihash::encode(&digest.into()),
             module,
-            uses_signer,
             reasons: &[],
         })
     }
@@ -69,18 +66,44 @@ impl LanguageModule {
         self
     }
 
-    /// Whether the pinned ABI includes the independently authenticated signer.
-    pub fn uses_signer(&self) -> bool {
-        self.uses_signer
-    }
-
     pub fn semantics(&self) -> &str {
         &self.semantics
     }
 
-    /// Run one encoded request. The policy layer checks the signed profile
-    /// identity and reserves fuel before making this call.
-    pub fn run(&self, bytes: &[u8], fuel: u64) -> Result<Output, Trap> {
+    /// Check the pin before executing. Only the verdict affects admission.
+    pub fn explain(&self, request: &Request<'_>) -> (Verdict, Option<&'static str>) {
+        let rule = request.obligation;
+        if rule.pin != self.semantics() {
+            return (Verdict::Unknown, Some("pinned verifier unavailable"));
+        }
+        // Encode directly into a bounded slice in abi::Request field order.
+        let mut buffer = alloc::vec![0u8; MAX_REQUEST];
+        let Ok(bytes) = postcard::to_slice(
+            &(
+                rule.language,
+                rule.policy,
+                request.scope,
+                request.signer,
+                request.simple,
+                request.cast,
+                request.statement,
+                request.evidence,
+            ),
+            &mut buffer,
+        ) else {
+            return (Verdict::Invalid, Some("witness request too large"));
+        };
+        match self.run(bytes) {
+            Ok((2, _)) => (Verdict::Valid, None),
+            Ok((1, reason)) => (Verdict::Unknown, reason.map(|(_, label)| label)),
+            Ok((_, reason)) => (Verdict::Invalid, reason.map(|(_, label)| label)),
+            Err(Trap::FuelExhausted(_)) => (Verdict::Invalid, Some("verifier exhausted fuel")),
+            Err(Trap::Execution) => (Verdict::Invalid, Some("verifier trapped")),
+        }
+    }
+
+    fn run(&self, bytes: &[u8]) -> Result<Output, Trap> {
+        let fuel = FUEL;
         if bytes.len() > MAX_REQUEST {
             return Err(Trap::Execution);
         }
@@ -114,14 +137,7 @@ impl LanguageModule {
             .get_typed_func::<u32, u32>(&store, "cbcl_buffer")
             .map_err(trap)?;
         let run = instance
-            .get_typed_func::<(), i32>(
-                &store,
-                if self.uses_signer {
-                    "cbcl_run_v2"
-                } else {
-                    "cbcl_run"
-                },
-            )
+            .get_typed_func::<(), i32>(&store, "cbcl_run")
             .map_err(trap)?;
         let offset = alloc.call(&mut store, bytes.len() as u32).map_err(trap)? as usize;
         if offset.checked_add(bytes.len()).ok_or(Trap::Execution)? > memory.data_size(&store) {
@@ -203,4 +219,17 @@ fn deterministic_ops(bytes: &[u8]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+use cbcl_core::witness::{Request, Verdict, Verifier};
+
+impl Verifier for LanguageModule {
+    fn verify(&self, request: &Request<'_>) -> Verdict {
+        self.explain(request).0
+    }
+}
+impl Verifier for &LanguageModule {
+    fn verify(&self, request: &Request<'_>) -> Verdict {
+        self.explain(request).0
+    }
 }

@@ -404,17 +404,10 @@ import LeanCbcl.StateExecutableCondition
 
 import LeanCbcl.BoundaryCanonicalOracle
 import LeanCbcl.WitnessAdmission
-import LeanCbcl.WitnessBoundary
+import LeanCbcl.WitnessGate
 import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessLanguage
-import LeanCbcl.Threads
-import LeanCbcl.ThreadPins
-import LeanCbcl.Coordination
-import LeanCbcl.WitnessState
-import LeanCbcl.WitnessFrom
 import LeanCbcl.WitnessBudget
 import LeanCbcl.WitnessScope
-import LeanCbcl.WitnessReport
 import LeanCbcl.WitnessTrace
-import LeanCbcl.WitnessSurface
-import LeanCbcl.WitnessSyntaxTests
+import LeanCbcl.WitnessInstalled

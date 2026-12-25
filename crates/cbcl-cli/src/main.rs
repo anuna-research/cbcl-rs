@@ -1,7 +1,5 @@
 //! cbcl-cli: Command-line interface for CBCL.
 
-mod coordination;
-
 use std::io::{self, BufRead, Read, Write};
 
 use cbcl_core::gossip::{GossipConfig, GossipNetwork, Topology};
@@ -28,14 +26,11 @@ enum Command {
         #[arg(long)]
         sexpr: bool,
     },
-    /// Check a dialect or ordered (dialects ...) bundle and print full dialect pins
+    /// Verify a dialect definition against R1/R2/R3/R5 safety constraints
     Verify {
-        /// Input definition or bundle (reads from stdin if omitted)
+        /// Input dialect definition (reads from stdin if omitted)
         input: Option<String>,
     },
-    /// Inspect a verified dialect without issuing acts
-    #[command(alias = "analyze", subcommand)]
-    Analyse(coordination::Analysis),
     /// Inspect a public Multikey payload (does not establish authorization)
     Multikey {
         /// Canonical base58btc public key, starting with z
@@ -75,7 +70,6 @@ fn main() {
     let exit_code = match cli.command {
         Command::Parse { input, sexpr } => cmd_parse(input, sexpr),
         Command::Verify { input } => cmd_verify(input),
-        Command::Analyse(analysis) => analysis.run(),
         Command::Agent { id } => cmd_agent(id),
         Command::Multikey { input } => cmd_multikey(&input),
         Command::Simulate {
@@ -188,20 +182,6 @@ fn cmd_verify(input: Option<String>) -> i32 {
         }
     };
 
-    if matches!(&expr, SExpr::List(xs) if xs.first().is_some_and(|h| h.is_symbol("dialects"))) {
-        match cbcl_parser::parse_and_install_dialect(&expr) {
-            Ok(registry) => {
-                for d in registry.iter().skip(1) {
-                    println!("{} {}", d.name, cbcl_core::canonical::dialect_hash(d));
-                }
-                return 0;
-            }
-            Err(e) => {
-                eprintln!("{e}");
-                return 1;
-            }
-        }
-    }
     let dialect = match parse_dialect(&expr) {
         Ok(d) => d,
         Err(e) => {
@@ -260,16 +240,6 @@ fn cmd_verify(input: Option<String>) -> i32 {
     }
 
     if violations.is_empty() {
-        // Derive the pin only after the same installation and declared-hash
-        // checks as the bundle path. Keep the detailed rule diagnostics above.
-        let installed = match cbcl_parser::parse_and_install_dialect(&expr) {
-            Ok(registry) => registry,
-            Err(e) => {
-                eprintln!("{e}");
-                return 1;
-            }
-        };
-        let dialect = installed.get(1).expect("installed standalone dialect");
         println!(
             "dialect '{}' passed all safety checks (R1, R2, R3, R5)",
             dialect.name
@@ -280,10 +250,6 @@ fn cmd_verify(input: Option<String>) -> i32 {
             dialect.resources.max_depth, dialect.resources.max_expansion_size,
         );
         println!("  R5: pass");
-        println!(
-            "  dialect pin: {}",
-            cbcl_core::canonical::dialect_hash(dialect)
-        );
         if let Some(state) = &dialect.state {
             println!(
                 "  R7: pass ({} state field(s), {} domain(s))",
@@ -292,7 +258,7 @@ fn cmd_verify(input: Option<String>) -> i32 {
             );
             println!(
                 "  self-address: {}",
-                cbcl_core::canonical::dialect_name(dialect)
+                cbcl_core::canonical::dialect_name(&dialect)
             );
         }
         0
@@ -376,10 +342,7 @@ fn cmd_agent(id: String) -> i32 {
             _ if line.starts_with(".install ") => {
                 let dialect_src = &line[".install ".len()..];
                 match parse(dialect_src) {
-                    Ok(expr) => match cbcl_parser::parse_dialect_with_registry(
-                        &expr,
-                        agent.dialect_registry(),
-                    ) {
+                    Ok(expr) => match parse_dialect(&expr) {
                         Ok(dialect) => match agent.install_dialect(dialect) {
                             Ok(()) => println!("  dialect installed"),
                             Err(e) => eprintln!("  install error: {e}"),

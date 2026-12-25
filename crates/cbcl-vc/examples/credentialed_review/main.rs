@@ -1,6 +1,7 @@
 //! Replay each decision independently against a fixed nomination. The JSON fixture
 //! supplies the trusted editor for this demo. A host pins it independently.
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
+use cbcl_core::admission::AdmissionMonitor;
 use cbcl_core::{
     admission::{AdmissionError, AdmissionGate, AdmissionState},
     canonical::{canonical_encode, dialect_hash},
@@ -8,14 +9,13 @@ use cbcl_core::{
     message::{Message, WrapperType},
     multikey::{Multikey, PublicKeyCodec},
     role::Endpoint,
-    sexpr::{Atom, SExpr},
+    sexpr::SExpr,
     state::wire_address,
     store::ContentHash,
-    witness::{address, signer, statement, Scope},
+    witness::{signer, statement, Scope},
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
 use cbcl_vc::Researcher;
-use cbcl_witness::AdmissionMonitor;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde_json::Value;
 
@@ -89,15 +89,11 @@ fn transport<'a>(d: &'a Dialect, v: &'a Value, case: &'a Value) -> Transport<'a>
     }
 }
 
-fn replay(
-    d: &Dialect,
-    v: &Value,
-    case: &Value,
-) -> Result<(AdmissionState, AdmissionState), AdmissionError> {
+fn replay(d: &Dialect, v: &Value, case: &Value) -> Result<AdmissionState, AdmissionError> {
     assert_eq!(v["dialect"], dialect_hash(d));
     let root = &v["root"];
     let gate = transport(d, v, case);
-    let mut monitor = AdmissionMonitor::with_profiles(
+    let mut monitor = AdmissionMonitor::with_verifier(
         d.clone(),
         Endpoint {
             role: "editor".into(),
@@ -120,16 +116,7 @@ fn replay(
         case["challenge"],
         statement(d, &act, monitor.root(), Scope::Act).unwrap()
     );
-    let before = monitor.step().unwrap().state;
-
-    let pin = case["evidence"].as_str().unwrap();
-    // Resolve the exact VC named in the signed review. No holder presentation.
-    let jwt = v["credentials"][pin].as_str().unwrap();
-    let proof = SExpr::Atom(Atom::Str(jwt.into()));
-    assert_eq!(pin, address(&proof));
-    monitor.provide_evidence(pin, proof).unwrap();
-    monitor.drain_ready();
-    Ok((before, monitor.state(&hash).unwrap().clone()))
+    Ok(monitor.step().unwrap().state)
 }
 
 fn main() {
@@ -138,7 +125,7 @@ fn main() {
     for case in v["reviews"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         match replay(&d, &v, case) {
-            Ok((before, after)) => println!("{name}   {before:?} → {after:?}"),
+            Ok(after) => println!("{name}   {after:?}"),
             Err(AdmissionError::Authentication(_)) => println!("{name}   Authentication failed"),
             Err(e) => panic!("unexpected review error {e:?}"),
         }

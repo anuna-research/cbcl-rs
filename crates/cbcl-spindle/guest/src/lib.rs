@@ -1,8 +1,5 @@
 //! Isolated Spindle adapter. Validation, grounding and reasoning all run under fuel.
-use cbcl_witness_wasm::{
-    abi::{Call, Request},
-    Verdict,
-};
+use cbcl_witness_wasm::{abi::Request, Verdict};
 use spindle_core::{conclusion::ConclusionType, literal::Literal, reason::reason};
 mod policy;
 use policy::Policy;
@@ -13,14 +10,13 @@ pub fn run(request: Request) -> Verdict {
         report(1);
         return Verdict::Invalid;
     };
-    let Some(call) = &request.call else {
-        return Verdict::Valid;
-    };
-    verify(policy, call).unwrap_or_else(|v| v)
+    verify(policy, &request).unwrap_or_else(|v| v)
 }
 
-fn verify(policy: Policy<'_>, request: &Call) -> Result<Verdict, Verdict> {
-    if request.evidence.is_some() {
+fn verify(policy: Policy<'_>, request: &Request) -> Result<Verdict, Verdict> {
+    if request.name != "spindle"
+        || !matches!(&request.evidence,cbcl_core::sexpr::SExpr::List(xs) if xs.is_empty())
+    {
         report(2);
         return Err(Verdict::Invalid);
     }

@@ -7,7 +7,7 @@
 
 use alloc::string::String;
 use alloc::vec::Vec;
-use cbcl_core::dialect::{Dialect, DialectRegistry, PerformativeDef, ResourceBounds};
+use cbcl_core::dialect::{Dialect, PerformativeDef, ResourceBounds};
 use cbcl_core::protocol::CausalProtocol;
 use cbcl_core::role::{
     parse_from, parse_recipient_set, parse_roles, CausalLocality, EnvelopeRoutes, RoleAnnotation,
@@ -33,22 +33,6 @@ use cbcl_core::state::{StateBounds, StateClause};
 ///   (:protocol "ed25519"))
 /// ```
 pub fn parse_dialect(sexpr: &SExpr) -> Result<Dialect, String> {
-    parse_definition(sexpr, None)
-}
-
-/// Resolve named thread dialects against already installed definitions.
-/// The returned dialect contains only pins, ready for canonical signing.
-pub fn parse_dialect_with_registry(
-    sexpr: &SExpr,
-    registry: &DialectRegistry,
-) -> Result<Dialect, String> {
-    parse_definition(sexpr, Some(registry))
-}
-
-pub(crate) fn parse_definition(
-    sexpr: &SExpr,
-    registry: Option<&DialectRegistry>,
-) -> Result<Dialect, String> {
     let items = match sexpr {
         SExpr::List(items) => items,
         _ => return Err(String::from("dialect definition must be a list")),
@@ -97,7 +81,6 @@ pub(crate) fn parse_definition(
 
     let mut types = alloc::collections::BTreeMap::new();
     let mut witnesses = Vec::new();
-    let mut threads = Vec::new();
     for clause in &items[4..] {
         if let SExpr::List(xs) = clause {
             if xs.first().is_some_and(|x| {
@@ -109,18 +92,7 @@ pub(crate) fn parse_definition(
                 roles = parse_roles(&xs[1]).map_err(|v| alloc::format!("{v}"))?;
                 continue;
             }
-            if xs.first().is_some_and(|x| x.is_symbol("threads")) {
-                if !threads.is_empty() {
-                    return Err("duplicate threads clause".into());
-                }
-                threads = cbcl_core::threads::parse_declaration_in(&xs[1..], registry)?;
-                continue;
-            }
-            if xs.first().is_some_and(|x| {
-                ["witness", "set", "predicate", "theory", "lang"]
-                    .iter()
-                    .any(|n| x.is_symbol(n))
-            }) {
+            if xs.first().is_some_and(|x| x.is_symbol("witness")) {
                 witnesses.push(clause.clone());
                 continue;
             }
@@ -167,14 +139,12 @@ pub(crate) fn parse_definition(
         }
     }
 
-    crate::witness_syntax::lower(&mut witnesses)?;
     let mut d = Dialect {
         types,
         roles,
         causal_locality,
         state,
         state_bounds,
-        threads,
         witnesses,
         name,
         extends,
@@ -188,9 +158,6 @@ pub(crate) fn parse_definition(
         causal_protocol,
         shapes,
     };
-    #[cfg(feature = "witness")]
-    cbcl_witness::validate(&d)?;
-    #[cfg(not(feature = "witness"))]
     cbcl_core::witness::obligations(&d)?;
     cbcl_core::contracts::install(&mut d)?;
     cbcl_core::r7::insert_replaces(&mut d);

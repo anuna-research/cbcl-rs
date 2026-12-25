@@ -3,9 +3,8 @@ import LeanCbcl.WitnessQuorum
 /-!
 # Language-scoped witness obligations
 
-The signed dialect selects the semantics, theory, typed goal template and
-exact input pins. The caller supplies a validated cast, authenticated fields
-and content-checked immutable objects. A changing theory is a new query.
+The signed declaration fixes the theory and query. The adapter grounds the
+query against the authenticated signer and interprets the conclusion stream.
 This file proves the CBCL boundary independently of SPL inference.
 -/
 set_option autoImplicit false
@@ -105,103 +104,5 @@ theorem order_independent {xs ys : List Observation}
     (same : ∀ o, o ∈ xs ↔ o ∈ ys) :
     native (xs.foldl scan 0) = native (ys.foldl scan 0) := by
   simp only [rust_verdict_eq, summary, same]
-
-/-- CBCL slots in the goal are distinct from theory-local variables. -/
-inductive Slot where
-  | sender
-  | subject
-  | field (key : String)
-
-/-- Bind the signer and innermost occupant directly. Named fields come
-only from the witness-free authenticated proposal. -/
-def bind (p : Proposal) (who : String) : Slot → Option SExpr
-  | .sender => some (.atom (.symbol p.header.signer))
-  | .subject => some (.atom (.symbol who))
-  | .field k => select (project p) (some k)
-
-theorem sender_bound (p : Proposal) (who : String) :
-    bind p who .sender = some (.atom (.symbol p.header.signer)) := rfl
-
-theorem no_witness_slot (p : Proposal) (who : String) :
-    bind p who (.field "witness") = none := evidence_hidden (project p)
-
-variable {α : Type}
-
-/-- The committed list of imports is known before any dependency arrives.
-It resolves atomically, including those inputs used only by a defeater. -/
-def assemble (pins : String → List String) (s : Store α) : Store (List α) :=
-  fun k => (pins k).mapM s
-
-private theorem mapM_extends {s t : Store α} (grows : Extends s t)
-    (ks : List String) (vs : List α) (ok : ks.mapM s = some vs) :
-    ks.mapM t = some vs := by
-  induction ks generalizing vs with
-  | nil => exact ok
-  | cons k ks ih =>
-    cases h : s k with
-    | none => simp [List.mapM_cons, h] at ok
-    | some a =>
-      cases tl : ks.mapM s with
-      | none => simp [List.mapM_cons, h,tl] at ok
-      | some rest =>
-        simpa [List.mapM_cons, grows k a h, ih rest tl] using
-          (show some (a :: rest) = some vs by simpa [List.mapM_cons,h,tl] using ok)
-
-/-- Delivering consistent objects preserves every complete pinned snapshot. -/
-theorem assemble_extends {s t : Store α} (pins : String → List String)
-    (grows : Extends s t) : Extends (assemble pins s) (assemble pins t) :=
-  fun k xs ok => mapM_extends grows (pins k) xs ok
-
-/-- A selected verifier closes over the signed theory and query. The result
-is relative to the normalized evidence returned by this implementation. -/
-abbrev Engine (α : Type) := List SExpr → List α → List Observation
-
-/-- Ground the language leaf into the existing three-valued witness calculus.
-The key identifies one signed list of import pins. -/
-def obligation (p : Proposal) (who : String) (inputs : List Slot) (key : String)
-    (engine : Option (Engine α)) : Rule (List α) :=
-  match inputs.mapM (bind p who), engine with
-  | none, _ => .atom violation
-  | some _, none => .atom unknown
-  | some args, some run => .verify (.ref key) fun imports =>
-      native ((run args imports).foldl scan 0)
-
-/-- Precise admission criterion for one language judgement. -/
-theorem obligation_iff (s : Store (List α)) (p : Proposal) (who : String)
-    (inputs : List Slot) (key : String) (engine : Option (Engine α)) :
-    Satisfied s (obligation p who inputs key engine) ↔
-    ∃ args run imports, inputs.mapM (bind p who) = some args ∧ engine = some run ∧
-      s key = some imports ∧ Permitted (run args imports) := by
-  unfold obligation
-  cases h : inputs.mapM (bind p who) <;> cases engine <;>
-    simp [Satisfied, rust_verdict_eq, verdict_iff]
-
-theorem missing_imports (s : Store α) (pins : String → List String)
-    (p : Proposal) (who : String) (inputs : List Slot) (key : String) (engine : Engine α)
-    (bound : (inputs.mapM (bind p who)).isSome) (missing : (pins key).mapM s = none) :
-    eval (assemble pins s) (obligation p who inputs key (some engine)) = unknown := by
-  cases h : inputs.mapM (bind p who) <;> simp [h] at bound
-  simp [obligation, h, eval, leaf, assemble, missing]
-
-/-- Applies also to nested all, any and every, with other language leaves. -/
-theorem replay {s t : Store α} (pins : String → List String) (grows : Extends s t)
-    (rule : Rule (List α)) (terminal : eval (assemble pins s) rule ≠ unknown) :
-    eval (assemble pins t) rule = eval (assemble pins s) rule :=
-  terminal_stable (assemble_extends pins grows) rule terminal
-
-/-- A finalized transaction guarded by such a judgement has a verifier,
-the actual signed inputs and a complete, unopposed positive result. -/
-theorem final_language {V T R f : Nat} {c : ConsensusFree.MultiParent.Config V T R f}
-    {g : Gates (List α) T} {s : Store (List α)} {state : ConsensusFree.MultiParent.State V T}
-    (exec : Execution c g s state) {tx : Fin T}
-    (qc : ConsensusFree.MultiParent.finalCert c state tx = true)
-    (p : Proposal) (who : String) (inputs : List Slot) (key : String)
-    (engine : Option (Engine α))
-    (bound : g.operation tx = obligation p who inputs key engine) :
-    ∃ args run imports, inputs.mapM (bind p who) = some args ∧ engine = some run ∧
-      s key = some imports ∧ Permitted (run args imports) := by
-  have ok := (final_admissible exec qc).2.2.2
-  rw [bound] at ok
-  exact (obligation_iff _ _ _ _ _ _).mp ok
 
 end CBCL.Witness.Language

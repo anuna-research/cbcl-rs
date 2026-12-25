@@ -11,47 +11,7 @@ set_option autoImplicit false
 namespace CBCL.Witness.Scoped
 open VerificationResult Budget
 
-/-- Local declaration compiled before any guest invocation. -/
-structure Binding (α : Type) where
-  /-- Interpreter name, independent of the declaration name. -/
-  adapter : String
-  /-- Pinned module and signed allowance. -/
-  header : Budget.Header
-  /-- Predicates require an evidence object. Theories may answer from facts alone. -/
-  predicate : Bool
-  /-- Initial state after binding the local declarations, typed inputs and goal. -/
-  initial : α
-
 variable {α : Type}
-
-/-- The host can supply a module with a particular pin or report absence.
-Both kinds of binding call the same charged machine. -/
-def verify (env : String → Option (Binding α)) (name : String)
-    (installed : String → Option String) (step : Machine α) (attached : Bool) :
-    VerificationResult :=
-  match env name with
-  | none => violation
-  | some b =>
-    if b.predicate && !attached then violation
-    else Budget.select b.header (installed b.adapter) step b.initial
-
-/-- Changing other declarations using the same interpreter cannot leak facts into
-this resolved call when its inputs, including the proposal challenge, agree. -/
-theorem local_agreement {left right : String → Option (Binding α)} {name : String}
-    (same : left name = right name) (installed : String → Option String)
-    (step : Machine α) (attached : Bool) :
-    verify left name installed step attached = verify right name installed step attached := by
-  simp only [verify, same]
-
-/-- A predicate needs evidence, and every successful call needs the selected
-module and a derivation inside its allowance. -/
-theorem verify_iff {env : String → Option (Binding α)} {name : String}
-    {b : Binding α} (found : env name = some b) (installed : String → Option String)
-    (step : Machine α) (attached : Bool) :
-    verify env name installed step attached = valid ↔
-      (b.predicate = true → attached = true) ∧ installed b.adapter = some b.header.pin ∧
-        ∃ n ≤ b.header.fuel, Finishes step b.initial n valid := by
-  cases h : b.predicate <;> cases attached <;> simp [verify, found, h, Budget.valid_iff]
 
 /-- A separate complexity argument can guarantee completion. A fuel limit alone
 does not supply the cost function or the proof of a finite derivation. -/
@@ -121,7 +81,7 @@ def plan : Nat → List (List Nat) → Option Nat
     plan (limit - size) rest
 
 /-- The plan succeeds exactly when the total number of generated entries fits.
-For Spindle the two runs use 256 minus imported facts and 2,048 priority pairs. -/
+For Spindle the two runs use 256 rules and 2,048 priority pairs. -/
 theorem plan_iff (groups : List (List Nat)) (limit left : Nat) :
     plan limit groups = some left ↔ (groups.map List.prod).sum + left = limit := by
   induction groups generalizing limit with

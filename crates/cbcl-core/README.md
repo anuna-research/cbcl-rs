@@ -14,7 +14,6 @@ Enable the `serde` feature when you need Serde support.
 
 The witness interface is independent of the policy language and Wasm.
 `admission::AdmissionMonitor::new` defers guarded acts without a verifier.
-Use `with_verifier` to bind a trusted interpreter for the entire monitor,
-or use `cbcl_witness::AdmissionMonitor` for the reference policy.
+Use `with_verifier` to bind a trusted verifier for the lifetime of the monitor.
 
 [API reference](https://docs.rs/cbcl-core) · [CBCL project](https://github.com/anuna-research/cbcl-rs)

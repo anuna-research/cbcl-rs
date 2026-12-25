@@ -1,6 +1,6 @@
 //! Shared classification of unprefixed CBCL keyword names. Only classify
 //! keys in their syntactic position. A keyword value or a nested list is data.
-//! Options such as :pin and :fuel belong to the form that introduces them.
+//! Options such as :pin belong to the form that introduces them.
 
 pub const THREAD: &str = "thread";
 pub const SENDER: &str = "sender";
@@ -47,7 +47,7 @@ pub fn is_lifted(name: &str) -> bool {
     matches!(name, THREAD | SENDER | CAUSED_BY)
 }
 
-/// Witnesses may only read application data, even in unselected branches.
+/// Identify application fields independently of their values.
 pub fn application_field(name: &str) -> bool {
     classify(name) == Class::Application
 }

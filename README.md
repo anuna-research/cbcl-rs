@@ -201,57 +201,28 @@ Field-openings preserve the need for causal evidence: a bare hash cannot establi
 
 ## Witnesses
 
-The v0.3.1 packages predate witnesses. Run the examples from the repository
-root using the workspace crates. See the [Rust migration guide](docs/reference/witnesses.md#migrating-rust-callers)
-for changes since the first witness implementation.
+A [witness](docs/reference/witnesses.md) requires evidence for the cast or for a named act.
+CBCL checks the envelope and calls the verifier identified by the signed pin.
+The verifier owns the policy syntax. For example, this clause in the
+[route dialect](crates/cbcl-parser/examples/proof_carrying_act/shortest-path.cbcl)
+requires a shortest-path certificate.
 
-A dialect can require evidence for a sealed cast or for individual acts.
-The [core witness interface](docs/reference/witnesses.md#choosing-a-verifier)
-binds evidence to the signed proposal and requires a valid verdict for admission.
-Plain protocols skip the interpreter. A guarded protocol with no verifier
-stays pending. Use `cbcl_witness::AdmissionMonitor` for the reference rules and
-enable `cbcl-witness/wasm` for metered language adapters.
+```cbcl
+  (witness publish-result
+    (lang route-certificate-v1
+      :pin "f12208c804b04b4adff1a123fc1a7d73912d8951943cd8b48ae64f8e3113bff35f151"
+      (program shortest-path)))
+```
 
-The [witness language](docs/reference/witnesses.md) supports three-valued
-verification, explicit sets and sets folded from an accepted source thread.
-Use `(content :input)` to bind a predicate to a signed application parameter.
-Run `cargo run -p cbcl-parser --example proof_carrying_act` to verify a
-shortest-path certificate against the submitted graph and cost.
-The [peer review dialect](crates/cbcl-vc/examples/peer-review.cbcl) checks
-three affiliations against separate sets of institutions and trusted issuers.
-Run `cargo test -p cbcl-vc --test peer_review` to replay signed presentations.
-The [journal dialect](crates/cbcl-vc/examples/credentialed-review.cbcl) uses
-the reviewer's act signature as proof of possession of the credential subject
-key. Run `cargo run -p cbcl-vc --example credentialed_review` to replay the
-[same-key vectors](crates/cbcl-vc/vectors/credentialed-review.json).
-A dialect can also carry [Spindle rules](docs/reference/witnesses.md#in-band-witness-languages)
-in a named theory. Use `(mint-policy (may (mint ?sender)))` to query it.
-Several theories can choose the same interpreter and keep their facts private.
-Both predicates and theories use `(lang …)` to select a pinned Wasm module.
-Each language declaration signs a [Wasm semantics pin and fuel allowance](docs/reference/witnesses.md#pinning-execution).
-CBCL meters validation and verification in separate fresh instances.
-Use [`cbcl_witness::explain`](docs/reference/witnesses.md#explaining-a-witness) for a local diagnosis.
-`report.missing()` lists outstanding dependencies for replay.
-Run `cargo run --locked -p cbcl-spindle --example mint` to compare an accredited
-signer with one whose permission is suspended.
-The [Lean proofs](docs/reference/witnesses.md#machine-checked-guarantees)
-cover all three verdicts, evidence replay, admission and route optimality.
-The [DCFL certificates](docs/reference/witnesses.md#dcfl-preservation-and-rust-equivalence)
-cover witness syntax and local trace gates. Lean checks the Rust grammar
-table and proves its model agrees with the pushdown recogniser on every parsed forest.
+The host authenticates the complete message including `:witness`.
+Missing required evidence is invalid. A missing verifier leaves admission pending.
+Use the workspace revision to run the examples.
 
-A [thread declaration](docs/reference/witnesses.md#typed-thread-bindings) such as
-`(threads (registry accreditation))` resolves the earlier `accreditation`
-definition to its full dialect hash before signing. At replay, each participant
-checks that hash directly. The authenticated `with-threads` root selects the
-registry instance and `at` selects the historical state to read. Run `cargo test --locked -p cbcl-spindle --test threads`
-for the [treasury example](crates/cbcl-spindle/examples/thread-treasury.cbcl).
-
-To [analyse coordination](docs/reference/witnesses.md#static-coordination-analysis)
-before starting a thread, run
-`cargo run --locked -q -p cbcl-cli -- analyse coordination < dialects/example-collective-tickets.cbcl`.
-The report separates direct predecessors, evidence alternatives and resource
-certificates. Add `--json` to inspect the minimal supports and missing assumptions.
+```sh
+cargo run --locked -p cbcl-parser --example proof_carrying_act
+cargo run --locked -p cbcl-vc --example credentialed_review
+cargo run --locked -p cbcl-spindle --example mint
+```
 
 ## Message store
 
@@ -413,7 +384,7 @@ Generate local Rust documentation with `cargo doc --workspace --no-deps`. Start 
 | Parse and validate | `cbcl_parser::run_pipeline` |
 | Store messages and traverse causality | `cbcl_core::store::{MessageStore, ThreadedMessageStore, CausalClosureBundle}` |
 | Admit messages into accepted history | `cbcl_core::admission::AdmissionMonitor` |
-| Replay witness policies and deliver dependencies | `cbcl_witness::AdmissionMonitor` |
+| Admit authenticated acts with a verifier | `cbcl_core::admission::AdmissionMonitor::with_verifier` |
 | Author an isolated verification guest | `cbcl_witness_wasm::abi::Request` |
 | Verify causal evidence | `cbcl_core::protocol::verify_causal` |
 | Compute state and bind intent | `cbcl_core::state::fold`, `cbcl_core::intend::intend` |

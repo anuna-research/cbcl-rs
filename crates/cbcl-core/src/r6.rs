@@ -639,7 +639,6 @@ mod tests {
                 })
                 .collect(),
             state: None,
-            threads: Default::default(),
             witnesses: Default::default(),
             state_bounds: None,
             causal_locality: Default::default(),

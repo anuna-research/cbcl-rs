@@ -256,7 +256,7 @@ Each specified bound must be positive and no greater than its default. If a boun
 
 ## Root addresses and migration
 
-For a root with a cast, the kernel hashes the canonical `with-threads` subtree if present and otherwise the `with-roles` subtree. This subtree includes the roster, inner wrappers, and inner message. Wrappers above this subtree do not contribute to the state identity.
+For a root with a cast, the kernel hashes the outermost canonical `with-roles` subtree. This subtree includes the roster, inner wrappers, and inner message. Wrappers above this subtree do not contribute to the state identity.
 
 For a root without a cast, the kernel uses the simple-message hash. It also uses this hash for an act with a predecessor address. In the reconstructed act, an absent cause, `begin`, or an empty predecessor vector identifies a root. The wire grammar rejects an empty predecessor list.
 

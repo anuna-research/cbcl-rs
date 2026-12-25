@@ -58,7 +58,6 @@ fn auction_dialect() -> Dialect {
     Dialect {
         types: Default::default(),
         state: None,
-        threads: Default::default(),
         witnesses: Default::default(),
         state_bounds: None,
         causal_locality: Default::default(),

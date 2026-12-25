@@ -1,18 +1,11 @@
-import LeanCbcl.WitnessSyntaxTests
-import LeanCbcl.WitnessSurface
+import LeanCbcl.WitnessInstalled
 import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessLanguage
-import LeanCbcl.Threads
-import LeanCbcl.ThreadPins
-import LeanCbcl.Coordination
-import LeanCbcl.WitnessState
-import LeanCbcl.WitnessFrom
 import LeanCbcl.WitnessBudget
 import LeanCbcl.WitnessScope
-import LeanCbcl.WitnessReport
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessAdmission
-import LeanCbcl.WitnessBoundary
+import LeanCbcl.WitnessGate
 import LeanCbcl.StateAuthoredConditionConvergence
 import LeanCbcl.StateAuthoredConditionPlain
 import LeanCbcl.StateAuthoredConditionTests
@@ -661,8 +654,6 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.ConsensusFree.sumOn_filter
 #print axioms CBCL.ConsensusFree.certified_bound
 #print axioms CBCL.ConsensusFree.epoch_final_consumption
-
-
 
 #print axioms CBCL.ConsensusFree.old_operation_held
 #print axioms CBCL.ConsensusFree.known_refund_cancel
@@ -2233,7 +2224,6 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.StateReaderIndices.compiled_dependency_ordering
 #print axioms CBCL.StateReaderIndices.compiled_native_cache
 
-
 #print axioms CBCL.StateScopePool.normalize_setEq
 #print axioms CBCL.StateScopePool.normalize_unique
 #print axioms CBCL.StateScopePool.normalize_ranked
@@ -2299,7 +2289,6 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.StateReaderValuesTests.outer_wrapper_witness
 #print axioms CBCL.StateReaderValuesTests.fault_union_witness
 
-
 #print axioms CBCL.StateReaderReachability.bind_dependency_known
 #print axioms CBCL.StateReaderReachability.declarations_known
 #print axioms CBCL.StateReaderReachability.static_known
@@ -2325,7 +2314,6 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.StateReaderReachability.reference_on_domain
 #print axioms CBCL.StateReaderReachabilityTests.review_request_keys
 #print axioms CBCL.StateReaderReachabilityTests.review_requests_admitted
-
 
 #print axioms CBCL.StateCompiledFieldEquations.compile_field_equation
 #print axioms CBCL.StateCompiledFieldEquations.compile_rule_congr
@@ -2906,9 +2894,6 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Keywords.signer_reserved
 #print axioms CBCL.StateKeywordExtraction.parseBoundary_sound
 #print axioms CBCL.StateKeywordExtraction.excluded_absent
-#print axioms CBCL.Witness.reserved_hidden
-#print axioms CBCL.Witness.bookkeeping_hidden
-#print axioms CBCL.Witness.From.no_reserved_cut
 #print axioms CBCL.StateKeywordExtraction.extract_sound
 #print axioms CBCL.StateKeywordExtraction.checked_amount
 #print axioms CBCL.StateKeywordExtraction.successive_compiled
@@ -3210,7 +3195,6 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.StateContextReplayTests.rootless_receiver_pending
 #print axioms CBCL.StateContextReplayTests.rootless_receiver_accepts_witness
 #print axioms CBCL.StateContextReplayTests.rootless_receiver_not_closed
-
 
 #print axioms CBCL.StateFiniteReplay.domain_source_replays
 #print axioms CBCL.StateFiniteReplay.domain_spec_replays
@@ -3608,68 +3592,22 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.RouteCertificate.example_valid
 #print axioms CBCL.RouteCertificate.cheaper_edge_rejected
 #print axioms CBCL.Witness.attachment_irrelevant
-#print axioms CBCL.Witness.payload_preserved
-#print axioms CBCL.Witness.evidence_hidden
-#print axioms CBCL.Witness.select_iff
 #print axioms CBCL.Witness.parameter_permutation
-#print axioms CBCL.Witness.changed_input_rejects
 #print axioms CBCL.Witness.meet_valid
-#print axioms CBCL.Witness.join_valid
-#print axioms CBCL.Witness.universal_valid
 #print axioms CBCL.Witness.valid_iff
-#print axioms CBCL.Witness.meet_invalid
-#print axioms CBCL.Witness.join_invalid
-#print axioms CBCL.Witness.universal_invalid
-#print axioms CBCL.Witness.invalid_iff
-#print axioms CBCL.Witness.unknown_iff
 #print axioms CBCL.Witness.admission_iff
-#print axioms CBCL.Witness.universal_mono
 #print axioms CBCL.Witness.replay_mono
 #print axioms CBCL.Witness.terminal_stable
-#print axioms CBCL.Witness.universal_congr
 #print axioms CBCL.Witness.local_agreement
-#print axioms CBCL.Witness.replay_agreement
-#print axioms CBCL.Witness.store_iff
-#print axioms CBCL.Witness.delivery_independent
-#print axioms CBCL.Witness.verify_iff
-#print axioms CBCL.Witness.awaiting_reference
-#print axioms CBCL.Witness.bindContent_iff
-#print axioms CBCL.Witness.admitted_claim
-#print axioms CBCL.Witness.review_iff
 #print axioms CBCL.Witness.Routes.admitted_optimal
 
--- Witness source arguments and their signed representations.
-#print axioms CBCL.Witness.Surface.sender_slot
-#print axioms CBCL.Witness.Surface.reserved_slot
-#print axioms CBCL.Witness.Surface.signer_from_header
-#print axioms CBCL.Witness.Surface.reserved_hidden
-#print axioms CBCL.Witness.Surface.lower_correct
-#print axioms CBCL.Witness.Surface.verdict_equivalence
-
--- Structural witness grammar, production table simulation and R6 trace gates.
+-- Structural witness grammar, opaque language bodies and R6 trace gates.
+#print axioms CBCL.WitnessSyntax.policy_body
 #print axioms CBCL.WitnessSyntax.witnessGrammarDCFL
 #print axioms CBCL.WitnessSyntax.Installed.tokenDCFL
 #print axioms CBCL.WitnessSyntax.Installed.environmentDCFL
 #print axioms CBCL.WitnessSyntax.Installed.acceptedInstallationDCFL
-#print axioms CBCL.WitnessSyntax.Installed.installation_equivalence
-#print axioms CBCL.WitnessSyntax.Installed.installation_projection
-#print axioms CBCL.WitnessSyntax.Installed.witnessInstallationDCFL
 #print axioms CBCL.WitnessSyntax.Installed.check_correct
-#print axioms CBCL.WitnessSyntax.Installed.erase_tree
-#print axioms CBCL.WitnessSyntax.Installed.erase_forest
-#print axioms CBCL.WitnessSyntax.Installed.raw_table_equivalence
-#print axioms CBCL.WitnessSyntax.Native.table_correct
-#print axioms CBCL.WitnessSyntax.Native.heads_file
-#print axioms CBCL.WitnessSyntax.Native.tag_correct
-#print axioms CBCL.WitnessSyntax.Native.row_correct
-#print axioms CBCL.WitnessSyntax.Native.accepts_correct
-#print axioms CBCL.WitnessSyntax.Native.atom_correct
-#print axioms CBCL.WitnessSyntax.Native.list_correct
-#print axioms CBCL.WitnessSyntax.Native.initial_correct
-#print axioms CBCL.WitnessSyntax.Native.tree_correct
-#print axioms CBCL.WitnessSyntax.Native.forest_correct
-#print axioms CBCL.WitnessSyntax.Native.rustGrammarEquivalence
-#print axioms CBCL.WitnessSyntax.Native.check_correct
 #print axioms CBCL.Witness.witnessLocality
 #print axioms CBCL.Witness.ready_iff
 #print axioms CBCL.Witness.witnessTraceLocality
@@ -3708,60 +3646,7 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.Language.table_eq
 #print axioms CBCL.Witness.Language.rust_verdict_eq
 #print axioms CBCL.Witness.Language.order_independent
-#print axioms CBCL.Witness.Language.sender_bound
-#print axioms CBCL.Witness.Language.no_witness_slot
-#print axioms CBCL.Witness.Language.assemble_extends
-#print axioms CBCL.Witness.Language.obligation_iff
-#print axioms CBCL.Witness.Language.missing_imports
-#print axioms CBCL.Witness.Language.replay
-#print axioms CBCL.Witness.Language.final_language
 
--- Well-founded cross-thread verification.
-#print axioms CBCL.Threads.sweep_iff
-#print axioms CBCL.Threads.no_return
-#print axioms CBCL.Threads.sound
-#print axioms CBCL.Threads.native_iff
-#print axioms CBCL.Threads.valid_iff
-#print axioms CBCL.Threads.invalid_iff
-#print axioms CBCL.Threads.unknown_iff
-#print axioms CBCL.Threads.cycle_rejected
-#print axioms CBCL.Threads.well_founded_acts
-#print axioms CBCL.Threads.child_valid
-#print axioms CBCL.Threads.missing_blocks
-#print axioms CBCL.Threads.rust_min_eq
-#print axioms CBCL.Threads.reachable_cycle
-#print axioms CBCL.Threads.read_iff
-#print axioms CBCL.Threads.read_stable
-#print axioms CBCL.Witness.StateInput.extract_key
-#print axioms CBCL.Witness.StateInput.text_ne_key
-#print axioms CBCL.Witness.StateInput.symbol_iff
-#print axioms CBCL.Witness.StateInput.integer_iff
-#print axioms CBCL.Witness.StateInput.incompatible
-#print axioms CBCL.Witness.StateInput.empty_iff
-#print axioms CBCL.Witness.StateInput.adapt_iff
-#print axioms CBCL.Witness.StateInput.key_column
-#print axioms CBCL.Witness.StateInput.enumerate
-#print axioms CBCL.Witness.StateInput.set_union_iff
-#print axioms CBCL.Witness.StateInput.text_rejected
-#print axioms CBCL.Witness.StateInput.valid_iff
-#print axioms CBCL.Witness.StateInput.missing
-#print axioms CBCL.Witness.StateInput.bound_eq_verify
-#print axioms CBCL.Witness.From.no_evidence_cut
-#print axioms CBCL.Witness.From.no_routing_cut
-#print axioms CBCL.Witness.From.thread_iff
-#print axioms CBCL.Witness.From.thread_read
-#print axioms CBCL.Witness.From.invalid_iff
-#print axioms CBCL.Witness.From.supplied_iff
-#print axioms CBCL.Witness.From.missing_iff
-#print axioms CBCL.Witness.From.names
-#print axioms CBCL.Witness.From.member_iff
-#print axioms CBCL.Witness.From.lookup_iff
-#print axioms CBCL.Witness.From.order_independent
-#print axioms CBCL.Witness.From.valid_iff
-#print axioms CBCL.Witness.From.engine_iff
-#print axioms CBCL.Witness.From.resolve_stable
-#print axioms CBCL.Witness.From.stable
-#print axioms CBCL.Witness.From.replay
 #print axioms CBCL.Witness.Budget.sound
 #print axioms CBCL.Witness.Budget.complete
 #print axioms CBCL.Witness.Budget.run_iff
@@ -3771,45 +3656,9 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.Budget.unavailable
 #print axioms CBCL.Witness.Budget.pinned_agreement
 #print axioms CBCL.Witness.Budget.valid_iff
-#print axioms CBCL.Witness.Budget.reserve_iff
-#print axioms CBCL.Witness.Budget.dispatch_iff
-#print axioms CBCL.Witness.Budget.replay
-#print axioms CBCL.Witness.Budget.admission_agreement
-#print axioms CBCL.Witness.Budget.validate_iff
-#print axioms CBCL.Witness.Budget.checked_iff
-#print axioms CBCL.Witness.Scoped.local_agreement
-#print axioms CBCL.Witness.Scoped.verify_iff
 #print axioms CBCL.Witness.Scoped.finishes_within
 #print axioms CBCL.Witness.Scoped.expansion_iff
 #print axioms CBCL.Witness.Scoped.plan_iff
-#print axioms CBCL.Witness.Diagnostics.explain_agrees_with_verify
-#print axioms CBCL.Witness.Diagnostics.missing_sound
-#print axioms CBCL.Witness.Diagnostics.observed_erases
-#print axioms CBCL.Threads.Pins.resolve_iff
-#print axioms CBCL.Threads.Pins.order_independent
-#print axioms CBCL.Threads.Pins.portable
-#print axioms CBCL.Threads.Pins.valid_iff
-#print axioms CBCL.Threads.Pins.replay
-#print axioms CBCL.Coordination.ground_valid
-#print axioms CBCL.Coordination.insert_iff
-#print axioms CBCL.Coordination.insert_thin
-#print axioms CBCL.Coordination.trim_spec
-#print axioms CBCL.Coordination.supports_thin
-#print axioms CBCL.Coordination.supports_iff
-#print axioms CBCL.Coordination.pivotal
-#print axioms CBCL.Coordination.decision_iff
-#print axioms CBCL.Coordination.ground_possible
-#print axioms CBCL.Coordination.verdict_iff
-#print axioms CBCL.Coordination.charge_mono
-#print axioms CBCL.Coordination.cheapest_iff
-#print axioms CBCL.Coordination.impossible_iff
-#print axioms CBCL.Coordination.directRows_iff
-#print axioms CBCL.Coordination.minimumTypes_iff
-#print axioms CBCL.Coordination.quorum_iff
-#print axioms CBCL.Coordination.unique_threshold
-#print axioms CBCL.Coordination.settled
-#print axioms CBCL.Coordination.split_iff
-#print axioms CBCL.Coordination.no_greatest_split
 
 -- Opaque witness admission and reference interpreter refinement.
 #print axioms CBCL.WitnessGate.plain
@@ -3818,8 +3667,7 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.WitnessGate.unavailable
 #print axioms CBCL.WitnessGate.replay
 #print axioms CBCL.WitnessGate.stable
-#print axioms CBCL.WitnessBoundary.equivalent
-#print axioms CBCL.WitnessBoundary.accepted_iff
-#print axioms CBCL.WitnessBoundary.reference_stable
-#print axioms CBCL.WitnessBoundary.interchangeable_iff
-#print axioms CBCL.WitnessBoundary.delivery_replay
+#print axioms CBCL.WitnessGate.dispatch_eq
+#print axioms CBCL.WitnessGate.prepare_iff
+#print axioms CBCL.WitnessGate.both_iff
+#print axioms CBCL.Witness.changed_input_rejects

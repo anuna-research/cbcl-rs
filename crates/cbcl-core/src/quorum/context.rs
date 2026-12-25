@@ -236,7 +236,7 @@ impl Context {
         let sealed = &self.genesis[0];
         if act.simple().thread() != Some(self.thread.0.as_str())
             || witness::signer(d, &act.message) != Some(act.signer.as_str())
-            || crate::threads::is_root(&act.message) != root
+            || crate::role::is_root(&act.message) != root
         {
             return Ok(Verdict::Invalid);
         }

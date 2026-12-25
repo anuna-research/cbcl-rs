@@ -11,10 +11,7 @@ use cbcl_core::{
     multikey::{Multikey, PublicKeyCodec},
     sexpr::{Atom, SExpr},
 };
-use cbcl_witness_wasm::{
-    abi::{Input, Request},
-    Verdict,
-};
+use cbcl_witness_wasm::{abi::Request, Verdict};
 use chrono::DateTime;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{de::DeserializeOwned, Deserialize};
@@ -60,50 +57,78 @@ struct Subject {
 
 pub fn run(request: Request) -> Verdict {
     check(&request).unwrap_or_else(|| {
-        report(if request.call.is_some() { 2 } else { 1 });
+        report(2);
         Verdict::Invalid
     })
 }
 
-fn check(request: &Request) -> Option<Verdict> {
-    let SExpr::List(parameters) = &request.goal else {
+fn check(c: &Request) -> Option<Verdict> {
+    let [issuer, at, SExpr::List(orgs)] = c.policy.as_slice() else {
         return None;
     };
-    let [key, org] = parameters.as_slice() else {
+    let (trusted_issuer, instant) = policy(issuer, at)?;
+    let [universities, allowed @ ..] = orgs.as_slice() else {
         return None;
     };
-    if request.name != PROFILE
-        || request.input_names != ["issuers"]
-        || !key.is_symbol("key")
-        || !org.is_symbol("organisation")
+    if c.name != PROFILE
+        || c.scope != cbcl_witness_wasm::Scope::Cast
+        || !universities.is_symbol("universities")
+        || !allowed
+            .iter()
+            .all(|s| matches!(s, SExpr::Atom(Atom::Str(_))))
+    {
+        report(1);
+        return Some(Verdict::Invalid);
+    }
+    // The policy is for one author and two independent reviewers.
+    let cast = &c.cast;
+    let reviewers = cast.indexed.get("reviewer")?;
+    let author = cast.singleton.get("author")?;
+    if cast.singleton.len() != 1
+        || cast.indexed.len() != 1
+        || reviewers.len() != 2
+        || reviewers.contains(author)
     {
         return None;
     }
-    let [SExpr::List(at)] = request.declarations.as_slice() else {
+    let SExpr::List(rows) = &c.evidence else {
         return None;
     };
-    let [when, SExpr::Atom(Atom::Str(date))] = at.as_slice() else {
-        return None;
-    };
-    if !when.is_symbol("at") {
+    if rows.len() != 3 {
         return None;
     }
-    let instant = DateTime::parse_from_rfc3339(date).ok()?;
-    let Some(c) = &request.call else {
-        return Some(Verdict::Valid);
-    };
-    let SExpr::Atom(Atom::Symbol(key)) = c.bindings.get("key")? else {
-        return None;
-    };
-    let SExpr::Atom(Atom::Str(org)) = c.bindings.get("organisation")? else {
-        return None;
-    };
-    if key != &c.subject {
-        return None;
+    let mut keys = std::collections::BTreeSet::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for row in rows {
+        let SExpr::List(xs) = row else { return None };
+        let [SExpr::Atom(Atom::Symbol(key)), org @ SExpr::Atom(Atom::Str(name)), SExpr::Atom(Atom::Str(jwt))] =
+            xs.as_slice()
+        else {
+            return None;
+        };
+        if !keys.insert(key)
+            || !seen.insert(name)
+            || !allowed.contains(org)
+            || (key != &author.0 && !reviewers.iter().any(|k| k.0 == *key))
+        {
+            return None;
+        }
+        let result = presentation(c, key, name, jwt, trusted_issuer, instant)?;
+        if result != Verdict::Valid {
+            return Some(result);
+        }
     }
-    let SExpr::Atom(Atom::Str(jwt)) = c.evidence.as_ref()? else {
-        return None;
-    };
+    Some(Verdict::Valid)
+}
+
+fn presentation(
+    c: &Request,
+    key: &str,
+    org: &str,
+    jwt: &str,
+    trusted_issuer: &str,
+    instant: DateTime<chrono::FixedOffset>,
+) -> Option<Verdict> {
     let (vp, holder) = signed::<Presentation>(jwt, "vp+jwt")?;
     let [envelope] = vp.credentials;
     if vp.context != [VC_CONTEXT]
@@ -140,13 +165,7 @@ fn check(request: &Request) -> Option<Verdict> {
         report(5);
         return Some(Verdict::Invalid);
     }
-    let trusted = match c.inputs.get("issuers")? {
-        Input::Literal(atoms) => atoms.contains(&Atom::Str(issuer)),
-        Input::Snapshot(cbcl_core::state::ScalarType::Str, values) => {
-            values.contains(&cbcl_core::state::Value::Str(issuer))
-        }
-        _ => false,
-    };
+    let trusted = issuer == trusted_issuer;
     if !trusted {
         report(6);
     }

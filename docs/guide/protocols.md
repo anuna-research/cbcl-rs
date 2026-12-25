@@ -124,13 +124,7 @@ The receiver checks the authenticated signer against the cast. For an indexed-ro
 
 ### Require evidence for a cast
 
-To require exactly two reviewers, add this clause to the review definition above.
-
-```cbcl
-(witness cast (= (count (role reviewer)) 2))
-```
-
-The opener pins the dialect and supplies `:witness ()` on `with-roles`. The reference verifier counts the reviewer keys in the cast. Bob and Carol meet the rule. Bob alone fails it. The receiver still checks who signs each review and which request it follows. See [[witnesses|Witnesses]] for rules on individual acts.
+A dialect can require evidence when the opener nominates the cast. The opener supplies the dialect pin and one `:witness` value on `with-roles`. In the [[witnesses|peer review example]], the verifier checks credentials for the author and both reviewers, including their institutional affiliations. Each subsequent review still needs a valid role and predecessor.
 
 ## Local evidence
 

@@ -1,14 +1,8 @@
 //! Ground a finite SPL fragment without serializing a user value as SPL.
 //! Predicate tuples are interned per evaluation. Only bounded local IDs
 //! reach Spindle's interner, so keys cannot inject terms, rules or modes.
-use cbcl_core::{
-    sexpr::{Atom, SExpr},
-    state::{ScalarType, Value},
-};
-use cbcl_witness_wasm::{
-    abi::{Call, Input, Request},
-    Verdict,
-};
+use cbcl_core::sexpr::{Atom, SExpr};
+use cbcl_witness_wasm::{abi::Request, Verdict};
 use spindle_core::{
     literal::Literal,
     mode::Mode,
@@ -239,7 +233,6 @@ pub(super) struct Policy<'a> {
     prefer: Vec<(&'a str, &'a str)>,
     goal: Pattern<'a>,
     slots: Vars<'a>,
-    sig: Signature<'a>,
 }
 
 // One substitution for a constant rule, none for an empty sort. Reserve
@@ -260,8 +253,10 @@ fn reserve(remaining: &mut usize, widths: &[usize]) -> std::result::Result<usize
 
 impl<'a> Policy<'a> {
     pub fn parse(lang: &'a Request) -> Result<Self> {
+        let (last, declarations) = lang.policy.split_last().ok_or("missing query")?;
+        let goal = unary(last, "query").ok_or("expected final (query literal)")?;
         let mut sig = Signature::new();
-        for x in &lang.declarations {
+        for x in declarations {
             if let ("predicate", args) = form(x)? {
                 signature(args, &mut sig)?;
             }
@@ -269,15 +264,7 @@ impl<'a> Policy<'a> {
         let mut rules = Vec::new();
         let mut labels = BTreeSet::new();
         let mut prefer = Vec::new();
-        // Every CBCL input becomes a unary Spindle predicate. No source
-        // names, selectors or evidence lookups are exposed to this adapter.
-        for local in &lang.input_names {
-            let pred = check_predicate(local)?;
-            if sig.entry(pred).or_insert_with(|| vec![Sort::Any]).len() != 1 {
-                return Err("from requires a unary predicate".into());
-            }
-        }
-        for x in &lang.declarations {
+        for x in declarations {
             let mut vars = Vars::new();
             let (label, kind, body, head) = match form(x)? {
                 ("predicate", _) => continue,
@@ -344,7 +331,7 @@ impl<'a> Policy<'a> {
         }
         let mut slots = Vars::new();
         let count = sig.len();
-        let goal = pattern(&lang.goal, &mut sig, &mut slots)?;
+        let goal = pattern(goal, &mut sig, &mut slots)?;
         if sig.len() != count {
             return Err("undeclared Spindle goal".into());
         }
@@ -353,65 +340,26 @@ impl<'a> Policy<'a> {
             prefer,
             goal,
             slots,
-            sig,
         })
     }
 
     pub fn instantiate(
         &self,
-        request: &'a Call,
+        request: &'a Request,
     ) -> std::result::Result<(Theory, Literal), Verdict> {
         use Verdict::Invalid;
         let mut bindings = BTreeMap::new();
         for (&slot, sort) in &self.slots {
-            let Some(SExpr::Atom(a)) = request.bindings.get(slot) else {
-                return Err(Invalid);
-            };
-            if !sort.accepts(a) {
+            let a = Atom::Symbol(request.signer.clone());
+            if slot != "?signer" || !sort.accepts(&a) {
                 return Err(Invalid);
             }
-            bindings.insert(slot, a.clone());
+            bindings.insert(slot, a);
         }
         let mut ground = Ground::default();
         let goal = ground.literal(&self.goal, &bindings);
         let mut domain: BTreeSet<Atom> = bindings.into_values().collect();
         let mut theory = Theory::new();
-        for (pred, rows) in &request.inputs {
-            let pred = pred.as_str();
-            let sort = self.sig[pred][0];
-            let mut add = |value: Atom| {
-                if theory.rule_count() >= MAX_RULES || !sort.accepts(&value) {
-                    return Err(Invalid);
-                }
-                domain.insert(value.clone());
-                let fact = ground.atom(pred, vec![value]);
-                theory.add_rule(Rule::fact(format!("f{}", theory.rule_count()), fact));
-                Ok(())
-            };
-            match rows {
-                Input::Literal(atoms) => {
-                    for atom in atoms {
-                        add(atom.clone())?;
-                    }
-                }
-                Input::Snapshot(ty, values) => {
-                    // Check the schema even when there are no facts. In
-                    // particular, a text column cannot supply key exceptions.
-                    match ty {
-                        ScalarType::AgentKey if sort != Sort::Integer => {}
-                        ScalarType::Int if sort != Sort::Symbol => {}
-                        _ => return Err(Invalid),
-                    }
-                    for value in values {
-                        add(match value {
-                            Value::AgentKey(key) => Atom::Symbol(key.0.clone()),
-                            Value::Int(n) => Atom::Num((*n).try_into().map_err(|_| Invalid)?),
-                            _ => return Err(Invalid),
-                        })?;
-                    }
-                }
-            }
-        }
         for c in &self.rules {
             for pat in c.body.iter().chain([&c.head]) {
                 for arg in &pat.args {

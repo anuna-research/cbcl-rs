@@ -5,9 +5,9 @@ import LeanCbcl.AdmissionStratification
 # Regularity of witness-gated traces
 
 This uses R6's abstract trace alphabet, with one State.Act per input letter.
-One policy fixes the authenticated context, cast, pinned snapshots and pure
+One policy fixes the authenticated context, cast, inline evidence and pure
 profiles. Grounding may inspect the current letter, never the trace prefix.
-The object store is fixed for one run. Giving a profile access to a changing
+The verifier registry is fixed for one run. Giving a profile access to a changing
 clock, a mutable registry or the running history violates this interface.
 -/
 set_option autoImplicit false
@@ -16,7 +16,7 @@ namespace CBCL.Witness
 open VerificationResult R6DCFLPreservation
 open State (Act)
 
-/-- All inputs other than the causal automaton and immutable proof store
+/-- All inputs other than the causal automaton and immutable verifier registry
 are fixed functions of a single authenticated act. -/
 structure Policy (α : Type) where
   /-- Local ordinary checks, including authentication and shape. -/
@@ -32,12 +32,12 @@ variable {α : Type}
 def verdict (p : Policy α) (s : Store α) (a : Act) : VerificationResult :=
   meet (p.ordinary a) (meet (eval s (p.cast a)) (eval s (p.act a)))
 
-/-- Relevant object pins are determined without scanning any other act. -/
+/-- Relevant verifier pins are determined without scanning any other act. -/
 def referenced (p : Policy α) (a : Act) (pin : String) : Prop :=
   Mentions pin (p.cast a) ∨ Mentions pin (p.act a)
 
-/-- Agreement on the referenced objects suffices for both scopes,
-even when every other object is different. -/
+/-- Agreement on the referenced verifiers suffices for both scopes,
+even when every other package is different. -/
 theorem witnessLocality (p : Policy α) (a : Act) {s t : Store α}
     (agree : ∀ pin, referenced p a pin → s pin = t pin) :
     verdict p s a = verdict p t a := by

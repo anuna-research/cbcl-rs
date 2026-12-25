@@ -153,7 +153,7 @@ def addressSymbol (s : String) : Bool :=
 def classify (ds : List Dialect) : Atom → AtomClass ds.length
   | .symbol s =>
     { tag := if s == "meta" then 2 else if s == "lang" then 3
-        else if ["envelope", "signed", "with-limits", "with-roles", "with-threads"].contains s then 4 else 1
+        else if ["envelope", "signed", "with-limits", "with-roles"].contains s then 4 else 1
       permits := fun i => corePerformativeNames.contains s ||
         (i.val != 0 && (ds[i.val-1]?).any (fun d => d.performativeNames.contains s))
       dialectScope := ((List.finRange (ds.length+1)).find? (fun i =>
@@ -168,7 +168,7 @@ def classify (ds : List Dialect) : Atom → AtomClass ds.length
 
 /-- All exact symbol comparisons made by the grammar occur in this finite table. -/
 def symbolTable (ds : List Dialect) : List String :=
-  ["meta", "lang", "envelope", "signed", "with-limits", "with-roles", "with-threads"] ++
+  ["meta", "lang", "envelope", "signed", "with-limits", "with-roles"] ++
     corePerformativeNames ++ ds.flatMap (fun d => d.name :: d.performativeNames)
 
 /-- Finite alphabet of ordinary atom categories and exact environment names. -/
@@ -202,7 +202,7 @@ private theorem classify_unknown (ds : List Dialect) (s : String)
     (hn : s ∉ symbolTable ds) :
     classify ds (.symbol s) = ⟨1, fun _ => false, 0, (classify ds (.symbol s)).address, true, 0⟩ := by
   have hc : s ∉ corePerformativeNames := fun h => hn (by simp [symbolTable, h])
-  have hr : s ∉ ["meta", "lang", "envelope", "signed", "with-limits", "with-roles", "with-threads"] :=
+  have hr : s ∉ ["meta", "lang", "envelope", "signed", "with-limits", "with-roles"] :=
     fun h => hn (by simp only [symbolTable, List.mem_append]; exact Or.inl (Or.inl h))
   have hd (d : Dialect) (h : d ∈ ds) : s ≠ d.name ∧ s ∉ d.performativeNames := by
     constructor
