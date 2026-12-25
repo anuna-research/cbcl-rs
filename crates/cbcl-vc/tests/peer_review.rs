@@ -1,105 +1,21 @@
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
+mod common;
 use cbcl_core::{
     admission::{AdmissionGate, AdmissionState},
     canonical::{canonical_encode, dialect_hash},
     message::Message,
-    multikey::{Multikey, PublicKeyCodec},
     role::Endpoint,
     sexpr::SExpr,
     state::wire_address,
     store::ContentHash,
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
-use cbcl_vc::{Researcher, RESEARCH_VOCAB, VC_CONTEXT};
+use cbcl_vc::Researcher;
 use cbcl_witness::AdmissionMonitor;
 use cbcl_witness::{statement, Scope};
+use common::{did, present, Case};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
-use serde_json::{json, Value};
 
 const SOURCE: &str = include_str!("../examples/peer-review.cbcl");
-
-fn multikey(key: &SigningKey) -> String {
-    Multikey::new(PublicKeyCodec::Ed25519, key.verifying_key().as_bytes())
-        .unwrap()
-        .to_multibase()
-}
-fn did(key: &SigningKey) -> String {
-    format!("did:key:{}", multikey(key))
-}
-fn token(key: &SigningKey, typ: &str, value: Value) -> String {
-    let header = json!({"alg":"EdDSA","typ":typ,"kid":format!("{}#{}",did(key),multikey(key))});
-    let input = format!(
-        "{}.{}",
-        B64.encode(header.to_string()),
-        B64.encode(value.to_string())
-    );
-    format!(
-        "{input}.{}",
-        B64.encode(key.sign(input.as_bytes()).to_bytes())
-    )
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Case {
-    Good,
-    WrongIssuer,
-    WrongHolder,
-    BadSignature,
-    WrongStatement,
-    WrongKey,
-    WrongOrg,
-    Expired,
-    Revocable,
-    Unaccredited,
-}
-
-fn present(who: &str, org: &str, holder: &SigningKey, challenge: &str, case: Case) -> String {
-    let issuer = SigningKey::from_bytes(&[if case == Case::WrongIssuer { 99 } else { 11 }; 32]);
-    let mut credential = json!({
-        "@context":[VC_CONTEXT,{"@vocab":RESEARCH_VOCAB}],
-        "type":["VerifiableCredential","ResearcherCredential"],"issuer":did(&issuer),
-        "validFrom":"2026-01-01T00:00:00Z",
-        "validUntil":if case==Case::Expired{"2026-07-01T00:00:00Z"}else{"2027-01-01T00:00:00Z"},
-        "credentialSubject":{
-            "id":did(holder),
-            "cbclKey":if case==Case::WrongKey{"@other"}else{who},
-            "organisation":if case==Case::WrongOrg{"Unlisted"}else{org},
-            "accredited":case!=Case::Unaccredited,
-        }
-    });
-    if case == Case::Revocable {
-        credential["credentialStatus"] = json!({"type":"UnknownStatus"});
-    }
-    let mut vc = token(&issuer, "vc+jwt", credential);
-    if case == Case::BadSignature {
-        let i = vc.rfind('.').unwrap() + 1;
-        let replace = if vc.as_bytes()[i] == b'a' { "b" } else { "a" };
-        vc.replace_range(i..i + 1, replace);
-    }
-    let other = SigningKey::from_bytes(&[88; 32]);
-    let signer = if case == Case::WrongHolder {
-        &other
-    } else {
-        holder
-    };
-    let challenge = if case == Case::WrongStatement {
-        "another-thread"
-    } else {
-        challenge
-    };
-    token(
-        signer,
-        "vp+jwt",
-        json!({
-            "@context":[VC_CONTEXT],"type":["VerifiablePresentation"],
-            "id":format!("urn:cbcl:witness:{challenge}"),"holder":did(signer),
-            "verifiableCredential":[{
-                "@context":[VC_CONTEXT],"type":"EnvelopedVerifiableCredential",
-                "id":format!("data:application/vc+jwt,{vc}")
-            }]
-        }),
-    )
-}
 
 // This fixture has one detached transport signature for @alice. The gate
 // checks it over the whole envelope, including the cast and all presentations.
@@ -142,7 +58,7 @@ fn replay(case: Case) -> AdmissionState {
         (3, "@carol", "ANU"),
     ] {
         let holder = SigningKey::from_bytes(&[id; 32]);
-        let vp = present(
+        let (_, vp) = present(
             name,
             org,
             &holder,

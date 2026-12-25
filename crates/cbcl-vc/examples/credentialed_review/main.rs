@@ -1,0 +1,138 @@
+//! Replay a fixed journal thread using only public data. The JSON fixture
+//! supplies the trusted editor for this demo. A host pins it independently.
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
+use cbcl_core::{
+    admission::{AdmissionGate, AdmissionState},
+    canonical::{canonical_encode, dialect_hash},
+    dialect::Dialect,
+    message::{Message, WrapperType},
+    multikey::{Multikey, PublicKeyCodec},
+    role::Endpoint,
+    sexpr::{Atom, SExpr},
+    state::wire_address,
+    store::ContentHash,
+    witness::{address, signer, statement, Scope},
+};
+use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
+use cbcl_vc::Researcher;
+use cbcl_witness::AdmissionMonitor;
+use ed25519_dalek::{Signature, VerifyingKey};
+use serde_json::Value;
+
+#[cfg(test)]
+#[path = "../../tests/common/mod.rs"]
+mod common;
+#[cfg(test)]
+mod vectors;
+
+const GOLDEN: &str = include_str!("../../vectors/credentialed-review.json");
+
+fn journal() -> Dialect {
+    let source = parse(include_str!("../credentialed-review.cbcl")).unwrap();
+    parse_and_install_dialect(&source)
+        .unwrap()
+        .get(1)
+        .unwrap()
+        .clone()
+}
+
+fn message(text: &str) -> Message {
+    parse_message(&parse(text).unwrap()).unwrap()
+}
+
+// A two-message transport with detached Ed25519 signatures. Each actor name
+// encodes its public key, so a signature for one name cannot authenticate another.
+struct Transport<'a> {
+    dialect: &'a Dialect,
+    editor: &'a str,
+    root_signature: &'a str,
+    review_signature: &'a str,
+}
+
+impl AdmissionGate for Transport<'_> {
+    fn authenticate(&self, msg: &Message) -> Result<ContentHash, String> {
+        let actor = signer(self.dialect, msg).ok_or("missing signed actor")?;
+        let signature = if msg.wrapper_type() == Some(WrapperType::WithRoles) {
+            if actor != self.editor {
+                return Err("untrusted nomination".into());
+            }
+            self.root_signature
+        } else {
+            self.review_signature
+        };
+        let key = Multikey::parse(actor.strip_prefix('@').ok_or("expected @key")?)
+            .map_err(|e| e.to_string())?;
+        if key.codec() != PublicKeyCodec::Ed25519 {
+            return Err("expected Ed25519".into());
+        }
+        let bytes = B64.decode(signature).map_err(|e| e.to_string())?;
+        let sig = Signature::from_slice(&bytes).map_err(|e| e.to_string())?;
+        VerifyingKey::from_bytes(
+            key.public_key_bytes()
+                .try_into()
+                .map_err(|_| "key length")?,
+        )
+        .and_then(|vk| vk.verify_strict(&canonical_encode(&SExpr::from(msg)), &sig))
+        .map_err(|e| e.to_string())?;
+        Ok(ContentHash(wire_address(msg)))
+    }
+}
+
+fn transport<'a>(d: &'a Dialect, v: &'a Value, case: &'a Value) -> Transport<'a> {
+    Transport {
+        dialect: d,
+        editor: v["editor"].as_str().unwrap(),
+        root_signature: v["root"]["signature"].as_str().unwrap(),
+        review_signature: case["signature"].as_str().unwrap(),
+    }
+}
+
+fn replay(v: &Value, case: &Value) -> (AdmissionState, AdmissionState) {
+    let d = journal();
+    assert_eq!(v["dialect"], dialect_hash(&d));
+    let root = &v["root"];
+    let gate = transport(&d, v, case);
+    let mut monitor = AdmissionMonitor::with_profiles(
+        d.clone(),
+        Endpoint {
+            role: "editor".into(),
+            occupant: None,
+        },
+        message(root["message"].as_str().unwrap()),
+        gate,
+        Researcher,
+    )
+    .unwrap();
+    assert_eq!(monitor.step().unwrap().state, AdmissionState::Accepted);
+    assert_eq!(root["address"], monitor.root().0);
+    assert_eq!(monitor.cast().singleton["editor"].0, v["editor"]);
+    assert_eq!(monitor.cast().singleton["reviewer"].0, v["reviewer"]);
+
+    let act = message(case["message"].as_str().unwrap());
+    let hash = monitor.receive(act.clone()).unwrap();
+    assert_eq!(case["address"], hash.0);
+    assert_eq!(
+        case["challenge"],
+        statement(&d, &act, monitor.root(), Scope::Act).unwrap()
+    );
+    let before = monitor.step().unwrap().state;
+
+    let pin = case["evidence"].as_str().unwrap();
+    let jwt = v["proofs"][pin]["vpJwt"].as_str().unwrap();
+    let proof = SExpr::Atom(Atom::Str(jwt.into()));
+    assert_eq!(pin, address(&proof));
+    monitor.provide_evidence(pin, proof).unwrap();
+    monitor.drain_ready();
+    (before, monitor.state(&hash).unwrap().clone())
+}
+
+fn main() {
+    let v: Value = serde_json::from_str(GOLDEN).unwrap();
+    for case in v["reviews"].as_array().unwrap() {
+        let (before, after) = replay(&v, case);
+        println!(
+            "{}   {before:?} → {after:?}",
+            case["name"].as_str().unwrap()
+        );
+    }
+}

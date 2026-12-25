@@ -11,6 +11,9 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 - [Witnesses](docs/reference/witnesses.md) let a dialect require evidence
   for a cast or an act. Hosts can replay the reference rules, verify pinned
   Wasm adapters and read typed state from authenticated source threads.
+- A [credential-gated review](docs/reference/witnesses.md#require-a-credential-for-each-review)
+  demonstrates issuer, holder and actor signatures with three offline
+  admission vectors.
 - [Static coordination analysis](docs/reference/witnesses.md#static-coordination-analysis)
   reports the predecessor, evidence and quorum requirements of a dialect.
 - [Lean proofs and Rust comparisons](docs/reference/witnesses.md#machine-checked-guarantees)

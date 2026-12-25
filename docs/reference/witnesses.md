@@ -412,14 +412,63 @@ Both `roles` and the legacy `:roles` are accepted. A dialect may declare roles o
   (signed @alice (hello :thread "review-42" :caused-by begin)))
 ```
 
-For an act, declare e.g. `(witness review (receipt (context act signer)))` alongside `(predicate receipt (key) (lang my-receipt-v1 :pin "f1220…" :fuel 5000000))`. Supply the attachment on the simple message inside its normal signed wrappers.
+The addresses and proofs above are abbreviated. Authenticate the whole message, including the role bindings and the attachment, before relying on a witness.
+
+### Require a credential for each review
+
+In the [journal dialect](../../crates/cbcl-vc/examples/credentialed-review.cbcl), the editor first names the reviewer with `with-roles`. The credential is checked when the reviewer sends a decision. The dialect reuses the researcher predicate above.
 
 ```lisp
-(review @alice "approve" :thread "review-42" :caused-by "f1220…"
-  :witness ((@bob :receipt (inline "…"))))
+(roles (editor reviewer))
+(extend review (decision) :from reviewer :to editor
+  (tell @editor decision))
+(shape review (require :organisation string))
+(protocol (then begin review))
+
+(witness review
+  (researcher (context act signer) :organisation))
 ```
 
-Addresses and proof bytes above are abbreviated. The host must authenticate the whole message, including wrapper parameters and both witness positions, before supplying the signed identity. An address commits to the bytes and does not retrieve them.
+The [runnable example](../../crates/cbcl-vc/examples/credentialed_review/main.rs) uses separate keys for the issuer, the credential holder and the CBCL actor. An issuer attests to the link between the last two keys in a single signed credential. The following excerpt shortens the identifiers.
+
+```json
+{
+  "credentialSubject": {
+    "id": "did:key:z6MkvRXN…",
+    "cbclKey": "@z6Mko9hT…",
+    "organisation": "Sydney",
+    "accredited": true
+  }
+}
+```
+
+1. **Editor.** The host trusts the editor key and verifies its signature on the nomination. That nomination pins the dialect and binds the reviewer role to the actor key.
+2. **Issuer.** The researcher adapter verifies the `vc+jwt` signature against an issuer accepted by the dialect. The signed subject names both the wallet DID and the actor key. The profile also checks accreditation, organisation and validity at the fixed instant in the dialect.
+3. **Holder.** The wallet signs a `vp+jwt` containing that credential. Its signing DID must match `credentialSubject.id`. Its presentation ID must equal `urn:cbcl:witness:<challenge>`. The act challenge commits to the dialect, scope, signer, thread root and proposed message, including the decision and causal references. CBCL omits the attachment when computing the challenge so the wallet can sign first.
+4. **Reviewer.** The actor signs the complete CBCL message, including the reference to the presentation. The host verifies this signature using the Ed25519 public key encoded in the actor name. Role conformance checks that the signer occupies `reviewer`. The predicate compares `credentialSubject.cbclKey` with that same authenticated signer and the disclosed organisation with the act field.
+
+The example uses a profile-specific `cbclKey` claim. An arbitrary credential that names only a subject DID cannot establish an independent CBCL key by itself. If the issuer cannot attest to that link, use a profile that derives the actor from the holder key or verifies a separately authorised binding. A caller-supplied `:sender` field provides no such proof.
+
+### Golden vectors for act admission
+
+Run the [fixed vectors](../../crates/cbcl-vc/vectors/credentialed-review.json) offline from the repository root.
+
+```sh
+cargo run --locked -p cbcl-vc --example credentialed_review
+cargo test --locked -p cbcl-vc
+```
+
+Each row starts from the same accepted nomination in a fresh monitor. The referenced presentation is initially missing, so the act stays pending. All signatures in these vectors verify.
+
+| Signed review | Challenge matches | Actor matches the credential | After evidence arrives |
+| --- | --- | --- | --- |
+| Original decision | Yes | Yes | Accepted |
+| Changed decision with the original presentation | No | Yes | Rejected |
+| Original decision with a credential naming the editor | Yes | No | Rejected |
+
+The file contains the root, three reviews and two proofs indexed by evidence address. Each `message` is the wire text. Decode `signingInput` and `signature` as unpadded base64url. The Ed25519 signing input is the canonical encoding of the parsed message converted to an S-expression. The address identifies the act. Each `challenge` is computed before attaching the proof. The evidence address commits to the compact `vpJwt` as a CBCL string atom. Each `vcJwt` is also included separately for inspection. Verification uses the original compact credential inside the presentation.
+
+The [test generator](../../crates/cbcl-vc/examples/credentialed_review/vectors.rs) compares its output with the committed vectors and exercises signature, issuer, holder and role failures. The fixture keys are public. This [closed profile](#w3c-researcher-profile) checks historical eligibility and does not check live revocation.
 
 ## Running the peer review example
 
