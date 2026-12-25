@@ -122,6 +122,14 @@ pub(super) struct Goal<'a> {
 }
 
 impl Goal<'_> {
+    pub fn frame(&self, lang: &Language<'_>, phase: Phase) -> Frame {
+        Frame::Verifier {
+            name: self.name.into(),
+            adapter: lang.name.into(),
+            phase,
+        }
+    }
+
     pub fn language<'a>(&'a self, program: &'a Program<'_>) -> Language<'a> {
         let block = &program.verifiers[self.name];
         Language {
@@ -160,11 +168,22 @@ impl<'a> Language<'a> {
     pub(super) fn resolve(
         &self,
         ctx: &'a eval::Context<'a>,
+        trace: &mut Trace,
     ) -> Result<BTreeMap<&'a str, SetInput<'a>>, Verdict> {
         let mut inputs = BTreeMap::new();
         let mut missing = false;
         for (&local, source) in self.sources {
-            match source.resolve(ctx) {
+            let mark = trace.mark();
+            let resolved = source.resolve(ctx, trace);
+            trace.wrap(mark, || match source {
+                Source::Thread { alias, field, .. } => Frame::Projection {
+                    alias: (*alias).into(),
+                    field: (*field).into(),
+                },
+                Source::Set(name) => Frame::Set((*name).into()),
+            });
+            trace.wrap(mark, || Frame::Input(local.into()));
+            match resolved {
                 Ok(value) => {
                     inputs.insert(local, value);
                 }
@@ -220,12 +239,19 @@ impl<'s> Source<'s> {
         })
     }
 
-    fn resolve<'a>(&self, ctx: &'a eval::Context<'a>) -> Result<SetInput<'a>, Verdict> {
+    fn resolve<'a>(
+        &self,
+        ctx: &'a eval::Context<'a>,
+        trace: &mut Trace,
+    ) -> Result<SetInput<'a>, Verdict> {
         match self {
             Self::Set(s) => match ctx.program.sets.get(*s).ok_or(Invalid)? {
                 Set::Literal(atoms) => Ok(SetInput::Literal(atoms)),
                 Set::Snapshot(pin) => Ok(SetInput::Snapshot(
-                    ctx.objects.snapshots.get(*pin).ok_or(Unknown)?,
+                    ctx.objects
+                        .snapshots
+                        .get(*pin)
+                        .ok_or_else(|| trace.missing(|| Dependency::Snapshot((*pin).into())))?,
                 )),
             },
             Self::Thread { alias, field, cut } => {
@@ -233,14 +259,40 @@ impl<'s> Source<'s> {
                     Cut::Pinned(pin) => *pin,
                     Cut::Content(k) => {
                         let Some(SExpr::Atom(Atom::Str(pin))) = ctx.content.select(Some(k)) else {
-                            return Err(Invalid);
+                            return Err(
+                                trace.note(Invalid, || Reason::BadContent(Some((*k).into())))
+                            );
                         };
                         pin.as_str()
                     }
                 };
-                BoundThreads::new(ctx.cast, ctx.objects)
+                let bound = BoundThreads::new(ctx.cast, ctx.objects);
+                bound
                     .snapshot(alias, field, pin)
                     .map(SetInput::Snapshot)
+                    .map_err(|v| {
+                        if v == Unknown {
+                            if let Ok(root) = bound.address(alias) {
+                                if bound.root(alias).is_err() {
+                                    trace.missing(|| Dependency::Thread(root.into()));
+                                }
+                            }
+                            if ctx
+                                .objects
+                                .snapshots
+                                .get(pin)
+                                .and_then(|s| s.source.as_ref())
+                                .is_none()
+                            {
+                                trace.missing(|| Dependency::Snapshot(pin.into()));
+                            }
+                        } else {
+                            trace.invalid(
+                                "invalid cut or mismatched source thread, field or dialect",
+                            );
+                        }
+                        v
+                    })
             }
         }
     }

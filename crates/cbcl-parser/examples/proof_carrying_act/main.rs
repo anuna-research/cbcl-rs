@@ -74,6 +74,19 @@ fn main() {
     let mut objects = Evidence::default();
     let before = replay(&d, msg.clone(), &objects);
     assert_eq!(before, Admission::Pending);
+    let report = witness::explain(
+        &d,
+        &msg,
+        &Default::default(),
+        &ContentHash(String::new()),
+        &objects,
+        &Routes,
+    );
+    println!("{report}");
+    assert_eq!(
+        report.missing().cloned().collect::<Vec<_>>(),
+        [witness::Dependency::Evidence(pin.clone())]
+    );
     objects.insert(&pin, proof).unwrap();
     let after = replay(&d, msg, &objects);
     assert_eq!(after, Admission::Accepted);

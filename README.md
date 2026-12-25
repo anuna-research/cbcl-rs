@@ -216,6 +216,8 @@ Several theories can choose the same interpreter and keep their facts private.
 Both predicates and theories use `(lang …)` to select a pinned Wasm module.
 Each language declaration signs a [Wasm semantics pin and fuel allowance](docs/reference/witnesses.md#pinning-execution).
 CBCL meters validation and verification in separate fresh instances.
+Use [`witness::explain`](docs/reference/witnesses.md#explaining-a-witness) for a local diagnosis.
+`report.missing()` lists outstanding dependencies for replay.
 Run `cargo run --locked -p cbcl-spindle --example mint` to compare an accredited
 signer with one whose permission is suspended.
 The [Lean proofs](docs/reference/witnesses.md#machine-checked-guarantees)

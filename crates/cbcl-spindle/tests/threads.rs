@@ -125,6 +125,17 @@ fn spindle_requires_the_bound_source_field_and_admission_provenance() {
     let pin = cut.pin().to_string();
     let id = t.receive(mint(t.root(), &pin)).unwrap();
     assert_eq!(t.step().unwrap().state, Pending);
+    let report = t.explain_witness(&id).unwrap();
+    assert_eq!(
+        report.missing().cloned().collect::<Vec<_>>(),
+        [witness::Dependency::Snapshot(pin.clone())]
+    );
+    assert!(
+        report
+            .to_string()
+            .contains("from accredited → registry.issuers"),
+        "{report}"
+    );
     // Even identical bytes folded outside admission cannot assert provenance.
     let root = r.received_message(r.root()).unwrap().clone();
     let a = msg(&format!(
@@ -252,7 +263,7 @@ fn binding_cases(mut compare: impl FnMut(&str, char, usize)) {
                         let obligation = goal.replace("GOAL", "(verify eligible (allows ?sender))");
                         let policy = format!(
                             r#"{header}
-                            (theory eligible (lang difference (semantics "f122086b5aec2f966fd0a3d233a46c69ef166e50b9f96bb901570bcbd7204af9b9e2f" 5000000) {} (exclude right) {}))
+                            (theory eligible (lang difference (semantics "f122009a4e05635dc8b0558fa2777e58add328a5391127b9d24e1dd29adb37bd7951c" 5000000) {} (exclude right) {}))
                             (set people @alice) (set empty)
                             (set historical (snapshot "{pin}"))
                             (set unavailable (snapshot "{absent}"))

@@ -2,7 +2,7 @@
 //! The keys here stand for authors already authenticated by the transport.
 use cbcl_core::{
     state::Act,
-    store::ThreadId,
+    store::{ContentHash, ThreadId},
     witness::{self, Evidence},
 };
 use cbcl_parser::{
@@ -32,5 +32,16 @@ fn main() {
             &profiles,
         );
         println!("{sender} {status:?}");
+        if !matches!(status, cbcl_parser::state_exports::Admission::Accepted) {
+            let report = witness::explain(
+                d,
+                &act.message,
+                &Default::default(),
+                &ContentHash(String::new()),
+                &Evidence::default(),
+                &profiles,
+            );
+            println!("{report}");
+        }
     }
 }

@@ -7,7 +7,17 @@ use std::sync::OnceLock;
 pub fn module() -> &'static LanguageModule {
     static MODULE: OnceLock<LanguageModule> = OnceLock::new();
     MODULE.get_or_init(|| {
-        LanguageModule::new(include_bytes!("spindle.wasm")).expect("bundled Spindle module")
+        LanguageModule::new(include_bytes!("spindle.wasm"))
+            .expect("bundled Spindle module")
+            .with_reasons(&[
+                "invalid Spindle theory or question",
+                "a Spindle question does not accept attached evidence",
+                "Spindle grounding failed, check input types and expansion limits",
+                "Spindle could not evaluate the theory",
+                "the theory proves an opposing conclusion",
+                "the theory refutes the requested conclusion",
+                "the theory neither proves nor refutes the requested conclusion",
+            ])
     })
 }
 

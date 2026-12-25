@@ -20,7 +20,7 @@ A predicate may check a computation, an attestation or another form of evidence.
 ```lisp
 (predicate computation (program input output)
   (lang route-certificate-v1
-    (semantics "f12205cf10b2d9010bdc75f1dc1ec92dcd1568dea75c32c8980f3f5edeadd3f30734d" 5000000)))
+    (semantics "f12205a8697272fc041a3e02149e14c69bb8d4029a7f93d799395d4cf764c1d21c0f8" 5000000)))
 
 (witness (act publish-result)
   (verify computation
@@ -69,7 +69,7 @@ The issuer can publish rules in the dialect and use them to decide who may perfo
 (set frozen @bob)
 (theory mint-policy
   (lang spindle
-    (semantics "f122046d2a46301036975a653950ff8357399def1e6eb7fdb43c9402f179550ade750" 20000000)
+    (semantics "f122073e7335f4fae528e3065d78db240c3ca6d647dc50047b8625e3b6453d58f0bc0" 20000000)
     (from accredited eligible)
     (from frozen suspended)
     (normally permit (eligible ?h) (may (mint ?h)))
@@ -272,7 +272,7 @@ The [complete dialect](../../crates/cbcl-vc/examples/peer-review.cbcl) separates
 (set accreditation-authorities "did:key:z6Mk…")
 (predicate researcher (key organisation)
   (lang w3c-researcher-jwt-v1
-    (semantics "f122098d0d64c154c1cb857dc977593c6d44145f1cbcfaab5622230ae056d007811aa" 20000000)
+    (semantics "f122028b582f1b6ad00787d92382de31ce2fe7b662deebdf0647e93b2a829caa9bd8f" 20000000)
     (from accreditation-authorities issuers)
     (at "2026-07-01T00:00:00Z")))
 (witness cast
@@ -334,6 +334,57 @@ Rust callers constructing a `Dialect` struct literal must add `threads: Vec::new
 3. Collect evidence bound to that proposal. Attach it and authenticate the completed representation. Only the completed message address can be cited by a successor.
 4. Use `AdmissionMonitor::with_profiles` with an authenticated transport gate and a fixed implementation of `Profiles`. Call `provide_evidence` or `provide_snapshot` as dependencies arrive and run `drain_ready`. Pending roots block descendants. `AdmissionMonitor::new` uses `NoProfiles`, which can check built-in rules and leaves external checks undecided. The parser's `state_exports::admit_with_evidence` supports authenticated acts and accepted histories, including role-free threads. Context-free execution cannot supply this authentication.
 5. Archive dependencies with the transcript, including the [pinned adapter and execution profile](#upgrades-and-historical-replay) for each witness language. Historical verification uses signed inputs. A requirement about the receipt of a completed signed act needs a later confirmation citing it. A check of eligibility at a fixed date cannot date the act itself.
+
+## Explaining a witness
+
+Any participant with the authenticated messages, agreed dialects, pinned modules and supporting evidence can compute the witness verdict locally. A participant can check another holder's presentation without possessing the holder's signing key. A transcript containing references alone can leave verification pending.
+
+Use `witness::explain` in place of `witness::verify` when the caller needs diagnostics. Both use the same evaluator. The report observes a single pass with the same validation, metering and source checks. It has no authority to admit an act.
+
+```rust
+let report = witness::explain(dialect, message, cast, root, evidence, profiles);
+println!("{report}");
+for dependency in report.missing() {
+    println!("{dependency:?}");
+}
+```
+
+For a message already authenticated by an admission monitor, use `monitor.explain_witness(&hash)`. This returns `None` for an unknown message. It reads the monitor's current evidence without changing its queue or admission state. The monitor still checks structure, roles, causality and root admission separately. A valid witness alone cannot admit a message.
+
+Run `cargo run --locked -p cbcl-spindle --example mint` to see Bob's blocked mint.
+
+```text
+Invalid
+  act mint → signer @bob → verify mint-policy (spindle) → the theory proves an opposing conclusion
+```
+
+Each diagnostic has a structured path and reason. A path can identify a source root, cast or act, signer, participant, zero-based `all` or `any` branch, named verifier, adapter, input and projected field. The report retains the blockers for the final verdict. A successful alternative suppresses failed branches. Validation of every referenced verifier still applies before evaluating alternatives.
+
+### Resolving missing inputs
+
+`report.missing()` yields unique, currently visible dependencies in a stable order for a pending witness. Recheck after supplying them. A referenced object can itself contain references.
+
+| Dependency | What the participant needs |
+|---|---|
+| `Evidence(pin)` | The typed object matching the signed reference. Use `provide_evidence`. |
+| `Snapshot(pin)` | The matching state projection. Thread reads require provenance from replaying admitted source messages. Use `provide_snapshot`. |
+| `Thread(pin)` | An authenticated source nomination. Use `provide_thread`. |
+| `TrustedDialect(name)` | The locally agreed source dialect pin. Apply `trust_thread_dialect` under the participant's trust policy. |
+| `Module(pin)` | An approved local module with the exact execution profile and pin. Replay with a registry that supplies it. |
+
+The report performs no network I/O. Never install code or trust a dialect just because a peer supplies it. Use `drain_ready` after delivering evidence to a monitor. The [route example](../../crates/cbcl-parser/examples/proof_carrying_act/main.rs) demonstrates delivery and replay.
+
+A missing signed proof field makes an obligation invalid. An unresolved reference can be supplied later. An adapter may return `Unknown` with no missing object, for example when a theory cannot settle a question. A terminal report requests no dependencies. The report retains at most 128 diagnostics. If `truncated` is true, some details may be absent. The verdict still covers the full verification pass.
+
+### Adapter diagnostics
+
+The guest may optionally export an i32 global named `cbcl_reason` containing the memory address of a little-endian u32 reason code. The Rust guest macro `witness_adapter!(run, report)` provides a function `report(code)` for this purpose. The guest executes that write under ordinary fuel. The host reads the word after the normal metered return. No extra guest function runs. Only the original return value determines the verdict.
+
+The local registry can supply fixed, one-based labels with `LanguageModule::with_reasons`. Missing, out-of-range or malformed codes fall back to a generic reason. The host never renders guest-provided free text. Paths can still identify participants, so keep reports local unless disclosure is intended. The Spindle label records the solver's outcome. It does not reconstruct a rule-by-rule proof.
+
+Existing modules work without the optional export. Adding the export to a guest changes its executable pin. Changing a host label alone preserves the pin. Use the updated pins for new dialects and retain previous modules for historical replay. Diagnostic data stays outside signed message and dialect encodings.
+
+[WitnessReport.lean](../../lean-cbcl/LeanCbcl/WitnessReport.lean) proves that discarding the report preserves the grounded verdict, that a reported proof reference is unresolved and occurs in a pending rule, and that observing a final code preserves the charged execution boundary. The [live Rust comparison](../../crates/cbcl-parser/examples/proof_carrying_act/oracle.rs) checks verdicts and missing counts across 540 proof deliveries. The [metered tests](../../crates/cbcl-spindle/tests/metered.rs) compare ordinary admission and reporting against the same Lean budget oracle.
 
 ## Witnesses on quorum-certified bounded counters
 
@@ -470,7 +521,7 @@ The [treasury example](../../crates/cbcl-spindle/examples/thread-treasury.cbcl) 
 (threads (registry accreditation))
 (theory mint-policy
   (lang spindle
-    (semantics "f122046d2a46301036975a653950ff8357399def1e6eb7fdb43c9402f179550ade750" 20000000)
+    (semantics "f122073e7335f4fae528e3065d78db240c3ca6d647dc50047b8625e3b6453d58f0bc0" 20000000)
     (from (thread registry issuers (at (content :cut))) accredited)
     (normally permit (accredited ?holder) (may (mint ?holder)))))
 
@@ -516,7 +567,7 @@ For example, suppose an independent registry records suspended keys in the set-v
 (set frozen (snapshot "f1220…"))
 (theory mint-policy
   (lang spindle
-    (semantics "f122046d2a46301036975a653950ff8357399def1e6eb7fdb43c9402f179550ade750" 20000000)
+    (semantics "f122073e7335f4fae528e3065d78db240c3ca6d647dc50047b8625e3b6453d58f0bc0" 20000000)
     (given (accredited @alice))
     (from frozen suspended)
     (normally permit (accredited ?h) (may (mint ?h)))

@@ -22,7 +22,7 @@ fn matches_lean_witness_admission() {
     assert_eq!(cases.lines().count(), 540);
     for line in cases.lines() {
         let fields: Vec<_> = line.split('\t').collect();
-        let &[expected, mode, graph, answer, path, labels] = fields.as_slice() else {
+        let &[expected, mode, missing, graph, answer, path, labels] = fields.as_slice() else {
             panic!("bad oracle row: {line}")
         };
         let act = format!(
@@ -50,11 +50,38 @@ fn matches_lean_witness_admission() {
             }
             _ => panic!("unknown delivery mode: {mode}"),
         };
+        let report = witness::explain(
+            &d,
+            &msg,
+            &Default::default(),
+            &ContentHash(String::new()),
+            &objects,
+            &Routes,
+        );
+        assert_eq!(
+            report.missing().count(),
+            missing.parse::<usize>().unwrap(),
+            "{line}"
+        );
+        assert_eq!(
+            report.explanation.is_empty(),
+            expected == "accepted",
+            "{report}"
+        );
         let verdict = match replay(&d, msg, &objects) {
             Admission::Accepted => "accepted",
             Admission::Pending => "pending",
             Admission::Rejected(_) => "rejected",
         };
         assert_eq!(verdict, expected, "{line}");
+        assert_eq!(
+            match report.verdict {
+                witness::Verdict::Valid => "accepted",
+                witness::Verdict::Unknown => "pending",
+                witness::Verdict::Invalid => "rejected",
+            },
+            expected,
+            "{line}"
+        );
     }
 }

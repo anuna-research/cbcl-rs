@@ -68,7 +68,12 @@ struct Run<'a> {
 }
 
 impl<'a> Context<'a> {
-    pub fn evaluate(&'a self, rule: &Rule<'_>, data: &'a SExpr) -> Result<Verdict, Verdict> {
+    pub fn evaluate(
+        &'a self,
+        rule: &Rule<'_>,
+        data: &'a SExpr,
+        trace: &mut Trace,
+    ) -> Result<Verdict, Verdict> {
         let mut occupants = Vec::new();
         for (role, key) in &self.cast.singleton {
             occupants.push((role.as_str(), key.0.as_str()));
@@ -84,35 +89,37 @@ impl<'a> Context<'a> {
                 .iter()
                 .any(|(_, key)| key.len() > MAX_SCALAR_BYTES)
         {
-            return Err(Invalid);
+            return Err(trace.note(Invalid, || Reason::ScopeBudget));
         }
-        let data =
-            if let Some(SExpr::Atom(Atom::Symbol(_))) = list(data).map_err(|_| Invalid)?.first() {
-                self.objects.resolve(data)?
-            } else {
-                data
-            };
+        let data = if let Some(SExpr::Atom(Atom::Symbol(_))) = list(data)
+            .map_err(|_| trace.invalid("malformed witness row"))?
+            .first()
+        {
+            self.objects.resolve(data, trace)?
+        } else {
+            data
+        };
         let mut rows = Rows::new();
-        for entry in list(data).map_err(|_| Invalid)? {
+        for entry in list(data).map_err(|_| trace.invalid("malformed witness row"))? {
             let (key, fields) = list(entry)
-                .map_err(|_| Invalid)?
+                .map_err(|_| trace.invalid("malformed witness row"))?
                 .split_first()
-                .ok_or(Invalid)?;
-            let key = sym(key).map_err(|_| Invalid)?;
+                .ok_or_else(|| trace.invalid("empty witness row"))?;
+            let key = sym(key).map_err(|_| trace.invalid("malformed witness row"))?;
             if key != self.signer && !occupants.iter().any(|(_, k)| *k == key) {
-                return Err(Invalid);
+                return Err(trace.invalid("witness row is outside the cast"));
             }
             let mut values = BTreeMap::new();
             for pair in fields.chunks(2) {
                 let [SExpr::Atom(Atom::Keyword(k)), value] = pair else {
-                    return Err(Invalid);
+                    return Err(trace.invalid("malformed witness field"));
                 };
                 if values.insert(k.as_str(), value).is_some() {
-                    return Err(Invalid);
+                    return Err(trace.invalid("duplicate witness field"));
                 }
             }
             if rows.insert(key, values).is_some() {
-                return Err(Invalid);
+                return Err(trace.invalid("duplicate witness row"));
             }
         }
         let mut run = Run {
@@ -123,26 +130,38 @@ impl<'a> Context<'a> {
             remaining: 65536,
             fuel: MAX_PASS_FUEL,
         };
-        run.rule(rule)
+        let start = trace.mark();
+        let result = run.rule(rule, trace);
+        trace.wrap(start, || Frame::Signer(self.signer.into()));
+        result
     }
 }
 
 impl Run<'_> {
-    fn spend(&mut self, n: usize) -> Result<(), Verdict> {
-        self.remaining = self.remaining.checked_sub(n).ok_or(Invalid)?;
+    fn spend(&mut self, n: usize, trace: &mut Trace) -> Result<(), Verdict> {
+        self.remaining = self
+            .remaining
+            .checked_sub(n)
+            .ok_or_else(|| trace.note(Invalid, || Reason::ScopeBudget))?;
         Ok(())
     }
 
-    fn term(&self, term: &Term<'_>) -> Option<SExpr> {
+    fn term(&self, term: &Term<'_>, trace: &mut Trace) -> Option<SExpr> {
         match term {
             Term::Literal(a) => Some(SExpr::Atom((*a).clone())),
-            Term::Content(key) => self.ctx.content.select(*key).cloned(),
+            Term::Content(key) => self.ctx.content.select(*key).cloned().or_else(|| {
+                trace.note(Invalid, || Reason::BadContent(key.map(String::from)));
+                None
+            }),
             Term::Key(i) => Some(symbol(self.vars[*i])),
-            Term::Field(i, k) => match self.rows.get(self.vars[*i])?.get(k)? {
-                value @ SExpr::Atom(_) if value.byte_size() <= MAX_SCALAR_BYTES => {
+            Term::Field(i, k) => match self.rows.get(self.vars[*i]).and_then(|row| row.get(k)) {
+                Some(value @ SExpr::Atom(_)) if value.byte_size() <= MAX_SCALAR_BYTES => {
                     Some((*value).clone())
                 }
-                _ => None,
+                _ => {
+                    trace.note(Invalid, || Reason::BadField((*k).into()));
+                    None
+                }
             },
             Term::Count(role) => Some(SExpr::Atom(Atom::Num(
                 self.occupants
@@ -153,19 +172,40 @@ impl Run<'_> {
         }
     }
 
-    fn rule(&mut self, rule: &Rule<'_>) -> Result<Verdict, Verdict> {
-        self.spend(1)?;
+    fn rule(&mut self, rule: &Rule<'_>, trace: &mut Trace) -> Result<Verdict, Verdict> {
+        let start = trace.mark();
+        let result = self.evaluate(rule, trace);
+        trace.keep(start, result.unwrap_or_else(|v| v));
+        if let Rule::Verify(goal, _) = rule {
+            trace.wrap(start, || {
+                goal.frame(&goal.language(self.ctx.program), Phase::Verify)
+            });
+        }
+        result
+    }
+
+    fn evaluate(&mut self, rule: &Rule<'_>, trace: &mut Trace) -> Result<Verdict, Verdict> {
+        self.spend(1, trace)?;
         Ok(match rule {
             Rule::Combine(all, children) => {
                 let mut result = if *all { Valid } else { Invalid };
-                for child in children {
-                    let v = self.rule(child)?;
+                for (index, child) in children.iter().enumerate() {
+                    let start = trace.mark();
+                    let child = self.rule(child, trace);
+                    trace.wrap(start, || {
+                        if *all {
+                            Frame::All(index)
+                        } else {
+                            Frame::Any(index)
+                        }
+                    });
+                    let v = child?;
                     result = if *all { result.min(v) } else { result.max(v) };
                 }
                 result
             }
             Rule::Every(role, _) | Rule::Distinct(role, _) => {
-                self.spend(self.occupants.len())?;
+                self.spend(self.occupants.len(), trace)?;
                 let mut result = Valid;
                 let mut seen = BTreeSet::new();
                 for i in 0..self.occupants.len() {
@@ -174,34 +214,60 @@ impl Run<'_> {
                         continue;
                     }
                     self.vars.push(key);
+                    let start = trace.mark();
                     let value = match rule {
-                        Rule::Every(_, body) => self.rule(body)?,
-                        Rule::Distinct(_, term) => {
-                            Verdict::check(self.term(term).is_some_and(|a| seen.insert(a)))
-                        }
+                        Rule::Every(_, body) => self.rule(body, trace),
+                        Rule::Distinct(_, term) => Ok(match self.term(term, trace) {
+                            None => Invalid,
+                            Some(a) => {
+                                if seen.insert(a) {
+                                    Valid
+                                } else {
+                                    trace.note(Invalid, || Reason::NotDistinct)
+                                }
+                            }
+                        }),
                         _ => unreachable!(),
                     };
+                    trace.wrap(start, || Frame::Subject {
+                        role: r.into(),
+                        key: key.into(),
+                    });
                     self.vars.pop();
-                    result = result.min(value);
+                    result = result.min(value?);
                 }
                 result
             }
-            Rule::Equal(a, b) => {
-                Verdict::check(self.term(a).zip(self.term(b)).is_some_and(|(l, r)| l == r))
-            }
-            Rule::Member(term, set) => match self.term(term) {
-                Some(SExpr::Atom(value)) => {
-                    snapshot::member(self.ctx.program.sets.get(set), &value, self.ctx.objects)
-                }
-                _ => Invalid,
+            Rule::Equal(a, b) => match self.term(a, trace).zip(self.term(b, trace)) {
+                None => Invalid,
+                Some((l, r)) if l == r => Valid,
+                Some(_) => trace.note(Invalid, || Reason::NotEqual),
             },
+            Rule::Member(term, set) => {
+                let mark = trace.mark();
+                let result = match self.term(term, trace) {
+                    Some(SExpr::Atom(value)) => snapshot::member(
+                        self.ctx.program.sets.get(set),
+                        &value,
+                        self.ctx.objects,
+                        trace,
+                    ),
+                    Some(_) => trace.invalid("membership requires a scalar"),
+                    None => Invalid,
+                };
+                trace.wrap(mark, || Frame::Set((*set).into()));
+                result
+            }
             Rule::Verify(goal, slots) => {
                 let language = goal.language(self.ctx.program);
-                self.fuel = self.fuel.checked_sub(language.fuel).ok_or(Invalid)?;
-                self.spend(256 + slots.len() + language.input_names().len())?;
+                self.fuel = self
+                    .fuel
+                    .checked_sub(language.fuel)
+                    .ok_or_else(|| trace.note(Invalid, || Reason::ScopeBudget))?;
+                self.spend(256 + slots.len() + language.input_names().len(), trace)?;
                 let Some(bindings) = slots
                     .iter()
-                    .map(|(name, t)| Some((*name, self.term(t)?)))
+                    .map(|(name, t)| Some((*name, self.term(t, trace)?)))
                     .collect::<Option<BTreeMap<_, _>>>()
                 else {
                     return Ok(Invalid);
@@ -214,9 +280,9 @@ impl Run<'_> {
                     .and_then(|row| row.get(goal.name))
                     .copied();
                 if language.needs_evidence && attachment.is_none() {
-                    return Ok(Invalid);
+                    return Ok(trace.note(Invalid, || Reason::MissingProof));
                 }
-                let inputs = match language.resolve(self.ctx) {
+                let inputs = match language.resolve(self.ctx, trace) {
                     Ok(inputs) => inputs,
                     Err(verdict) => return Ok(verdict),
                 };
@@ -230,6 +296,7 @@ impl Run<'_> {
                         attachment,
                         objects: self.ctx.objects,
                     }),
+                    trace,
                 )
             }
         })

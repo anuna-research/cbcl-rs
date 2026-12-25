@@ -41,6 +41,21 @@ impl Request {
 /// Guest exports for a fresh single-use wasm32 instance. No host imports.
 #[macro_export]
 macro_rules! witness_adapter {
+    // Optionally publish a one-based local catalogue index to the host.
+    ($run:path, $report:ident) => {
+        $crate::witness_adapter!($run);
+        fn $report(code: u32) {
+            #[cfg(target_arch = "wasm32")]
+            {
+                use core::sync::atomic::{AtomicU32, Ordering};
+                #[no_mangle]
+                static cbcl_reason: AtomicU32 = AtomicU32::new(0);
+                cbcl_reason.store(code, Ordering::Relaxed);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            let _ = code;
+        }
+    };
     ($run:path) => {
         #[cfg(target_arch = "wasm32")]
         mod exports {

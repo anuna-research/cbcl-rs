@@ -19,6 +19,14 @@ impl Profiles for Researcher {
             MODULE.get_or_init(|| {
                 LanguageModule::new(include_bytes!("researcher.wasm"))
                     .expect("bundled Researcher module")
+                    .with_reasons(&[
+                        "invalid researcher verifier declaration",
+                        "invalid credential, presentation or signature",
+                        "presentation is bound to a different proposal",
+                        "credential key or organisation does not match",
+                        "credential is outside its eligibility interval",
+                        "credential issuer is outside the accepted set",
+                    ])
             })
         })
     }

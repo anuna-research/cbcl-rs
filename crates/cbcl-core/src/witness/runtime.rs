@@ -15,7 +15,10 @@ const MAX_REQUEST: usize = 2 << 20;
 pub struct LanguageModule {
     semantics: String,
     module: Module,
+    reasons: &'static [&'static str],
 }
+
+type Output = (i32, Option<(u32, &'static str)>);
 
 impl LanguageModule {
     pub fn new(bytes: &[u8]) -> Result<Self, String> {
@@ -40,7 +43,15 @@ impl LanguageModule {
         Ok(Self {
             semantics: multihash::encode(&digest.into()),
             module,
+            reasons: &[],
         })
+    }
+
+    /// Local display labels for optional one-based guest reason codes.
+    /// Neither the labels nor the codes participate in the verdict.
+    pub fn with_reasons(mut self, reasons: &'static [&'static str]) -> Self {
+        self.reasons = reasons;
+        self
     }
 
     pub fn semantics(&self) -> &str {
@@ -51,9 +62,14 @@ impl LanguageModule {
         &self,
         lang: &Language<'_>,
         request: Option<&LanguageCheck<'_>>,
+        trace: &mut Trace,
     ) -> Verdict {
         let call = if let Some(r) = request {
-            let evidence = match r.attachment.map(|x| r.objects.resolve(x)).transpose() {
+            let evidence = match r
+                .attachment
+                .map(|x| r.objects.resolve(x, trace))
+                .transpose()
+            {
                 Ok(value) => value,
                 Err(v) => return v,
             };
@@ -73,17 +89,31 @@ impl LanguageModule {
         );
         let mut buffer = vec![0; MAX_REQUEST];
         let Ok(bytes) = postcard::to_slice(&data, &mut buffer) else {
-            return Invalid;
+            return trace.invalid("encoded adapter request exceeds the ABI limit");
         };
-        let verdict = self.run(bytes, lang.fuel);
-        if request.is_none() && verdict == Unknown {
-            Invalid
-        } else {
-            verdict
-        }
+        let (value, reason) = match self.run(bytes, lang.fuel) {
+            Ok(output) => output,
+            Err(reason) => return trace.note(Invalid, || reason),
+        };
+        let verdict = match value {
+            2 => return Valid,
+            1 if request.is_some() => Unknown,
+            0 => Invalid,
+            1 => return trace.invalid("adapter did not validate the declaration"),
+            _ => return trace.note(Invalid, || Reason::InvalidReturn),
+        };
+        trace.note(verdict, || {
+            if let Some((code, message)) = reason {
+                Reason::Adapter { code, message }
+            } else if verdict == Unknown {
+                Reason::Inconclusive
+            } else {
+                Reason::Rejected
+            }
+        })
     }
 
-    fn run(&self, bytes: &[u8], fuel: u64) -> Verdict {
+    fn run(&self, bytes: &[u8], fuel: u64) -> Result<Output, Reason> {
         // Each entry point, including the guest allocator, shares a single
         // store. There are no unmetered native calls and no retained globals.
         let limits = StoreLimitsBuilder::new()
@@ -97,33 +127,48 @@ impl LanguageModule {
         let engine = self.module.engine();
         let mut store = Store::new(engine, limits);
         store.limiter(|limits| limits);
-        let mut invoke = || -> Option<i32> {
-            store.set_fuel(fuel).ok()?;
-            let instance = Linker::new(engine)
-                .instantiate(&mut store, &self.module)
-                .ok()?
-                .ensure_no_start(&mut store)
-                .ok()?;
-            let memory = instance.get_memory(&store, "memory")?;
-            let alloc = instance
-                .get_typed_func::<u32, u32>(&store, "cbcl_buffer")
-                .ok()?;
-            let run = instance
-                .get_typed_func::<(), i32>(&store, "cbcl_run")
-                .ok()?;
-            let offset = alloc.call(&mut store, bytes.len() as u32).ok()?;
-            let offset = usize::try_from(offset).ok()?;
-            if offset.checked_add(bytes.len())? > memory.data_size(&store) {
+        let trap = |e: wasmi::Error| match e.as_trap_code() {
+            Some(wasmi::core::TrapCode::OutOfFuel) => Reason::FuelExhausted(fuel),
+            _ => Reason::Trap,
+        };
+        store.set_fuel(fuel).map_err(trap)?;
+        let instance = Linker::new(engine)
+            .instantiate(&mut store, &self.module)
+            .map_err(trap)?
+            .ensure_no_start(&mut store)
+            .map_err(|_| Reason::Trap)?;
+        let memory = instance.get_memory(&store, "memory").ok_or(Reason::Trap)?;
+        let alloc = instance
+            .get_typed_func::<u32, u32>(&store, "cbcl_buffer")
+            .map_err(trap)?;
+        let run = instance
+            .get_typed_func::<(), i32>(&store, "cbcl_run")
+            .map_err(trap)?;
+        let offset = alloc.call(&mut store, bytes.len() as u32).map_err(trap)? as usize;
+        if offset.checked_add(bytes.len()).ok_or(Reason::Trap)? > memory.data_size(&store) {
+            return Err(Reason::Trap);
+        }
+        memory
+            .write(&mut store, offset, bytes)
+            .map_err(|_| Reason::Trap)?;
+        let value = run.call(&mut store, ()).map_err(trap)?;
+        // Read only a fixed-size code after the metered call. A missing or
+        // malformed extension has no bearing on its return value.
+        let reason = || {
+            if value == 2 || self.reasons.is_empty() {
                 return None;
             }
-            memory.write(&mut store, offset, bytes).ok()?;
-            run.call(&mut store, ()).ok()
+            let offset = instance
+                .get_global(&store, "cbcl_reason")?
+                .get(&store)
+                .i32()? as u32;
+            let mut buf = [0; 4];
+            memory.read(&store, offset as usize, &mut buf).ok()?;
+            let code = u32::from_le_bytes(buf);
+            let message = self.reasons.get(code.checked_sub(1)? as usize)?;
+            Some((code, *message))
         };
-        match invoke() {
-            Some(2) => Valid,
-            Some(1) => Unknown,
-            _ => Invalid,
-        }
+        Ok((value, reason()))
     }
 }
 

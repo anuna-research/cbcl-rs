@@ -180,6 +180,18 @@ fn replay(case: Case) -> AdmissionState {
         Researcher,
     )
     .unwrap();
+    if case == Case::WrongIssuer {
+        let report = monitor.explain_witness(monitor.root()).unwrap();
+        let text = report.to_string();
+        assert!(
+            text.contains("@bob")
+                && text.contains("researcher")
+                && text.contains("issuer is outside"),
+            "{text}"
+        );
+        assert!(!text.contains("eyJ") && !text.contains("Melbourne"));
+        assert_eq!(report.missing().count(), 0);
+    }
     monitor.step().unwrap().state
 }
 

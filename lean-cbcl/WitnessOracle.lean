@@ -1,4 +1,5 @@
 import LeanCbcl.WitnessAdmission
+import LeanCbcl.WitnessReport
 import LeanCbcl.Serializer
 
 /-! Emit typed challenge, argument and availability cases for the native
@@ -38,6 +39,7 @@ def main : IO Unit := do
             let db : Store Receipt := fun pin =>
               if pin == "object" && mode == "ref" then some r else none
             let rule := bindContent (report g answer) (fun _ => "bound") keys src (verify 3 g answer)
-            let verdict := eval db rule
-            IO.println (String.intercalate "\t" [text verdict, mode, serialize (input 3 g),
+            let result := Diagnostics.explain db rule
+            IO.println (String.intercalate "\t" [text result.verdict, mode,
+              toString result.missing.length, serialize (input 3 g),
               toString answer, numbers path, numbers labels])

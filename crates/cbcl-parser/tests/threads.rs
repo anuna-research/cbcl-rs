@@ -188,8 +188,25 @@ fn trust_cannot_be_installed_by_source_delivery() {
     let d = install("top", "(threads (x registry))");
     let link = format!("(x {})", child.root().0);
     let mut t = monitor(&d, &link);
+    use cbcl_core::witness::Dependency;
+    assert_eq!(
+        t.explain_witness(t.root())
+            .unwrap()
+            .missing()
+            .cloned()
+            .collect::<Vec<_>>(),
+        [Dependency::Thread(child.root().0.clone())]
+    );
     t.provide_thread(child.thread_root().unwrap()).unwrap();
     assert_eq!(t.step().unwrap().state, Pending);
+    assert_eq!(
+        t.explain_witness(t.root())
+            .unwrap()
+            .missing()
+            .cloned()
+            .collect::<Vec<_>>(),
+        [Dependency::TrustedDialect("registry".into())]
+    );
     t.trust_thread_dialect(&good).unwrap();
     assert!(t.trust_thread_dialect(&bad).is_err());
     assert!(matches!(t.step().unwrap().state, Rejected(_)));

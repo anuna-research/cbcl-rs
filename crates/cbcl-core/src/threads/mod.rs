@@ -272,9 +272,11 @@ pub(crate) fn verify(
     root: &ContentHash,
     objects: &Evidence,
     profiles: &dyn Profiles,
+    trace: &mut witness::Trace,
 ) -> Verdict {
+    use witness::{Dependency, Frame};
     if !complete(d, cast) {
-        return Invalid;
+        return trace.invalid("incomplete thread bindings");
     }
     if d.threads.is_empty() {
         return local;
@@ -288,6 +290,7 @@ pub(crate) fn verify(
         let (decls, bindings, mut value) = if nodes.is_empty() {
             (d, cast, local)
         } else if let Some(child) = sources.roots.get(pin) {
+            let mark = trace.mark();
             let local = witness::verify_local(
                 &child.dialect,
                 &child.message,
@@ -295,11 +298,13 @@ pub(crate) fn verify(
                 &ContentHash(pin.into()),
                 objects,
                 profiles,
+                trace,
             );
+            trace.wrap(mark, || Frame::Thread(pin.into()));
             (&child.dialect, &child.cast, local)
         } else {
             nodes.push(Node {
-                local: Unknown,
+                local: trace.missing(|| Dependency::Thread(pin.into())),
                 deps: Vec::new(),
             });
             continue;
@@ -307,23 +312,39 @@ pub(crate) fn verify(
         let mut deps = Vec::new();
         for t in &decls.threads {
             let Some(address) = bindings.threads.get(&t.name) else {
-                return Invalid;
+                return trace.invalid("missing sealed thread binding");
             };
             if let Some(child) = sources.roots.get(address) {
-                value = value.min(matches_type(t, child, sources));
+                let mark = trace.mark();
+                let matches = matches_type(t, child, sources);
+                match matches {
+                    Unknown => {
+                        trace.missing(|| Dependency::TrustedDialect(t.dialect.clone()));
+                    }
+                    Invalid => {
+                        trace.invalid("source dialect does not match the declared thread type");
+                    }
+                    Valid => (),
+                }
+                trace.wrap(mark, || Frame::Thread(address.clone()));
+                value = value.min(matches);
             }
             let id = *ids.entry(address.as_str()).or_insert_with(|| {
                 order.push(address);
                 order.len() - 1
             });
             if order.len() > MAX_ROOTS {
-                return Invalid;
+                return trace.invalid("too many reachable thread roots");
             }
             deps.push(id);
         }
         nodes.push(Node { local: value, deps });
     }
-    graph::evaluate(&nodes)
+    let result = graph::evaluate(&nodes);
+    if result == Invalid && nodes.iter().all(|node| node.local != Invalid) {
+        trace.invalid("circular thread justification");
+    }
+    result
 }
 
 /// A verifier sees only names sealed in its own root. A supplied digest

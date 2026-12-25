@@ -119,13 +119,22 @@ pub fn state_snapshot(
     })
 }
 
-pub(super) fn member(set: Option<&Set<'_>>, value: &Atom, objects: &Evidence) -> Verdict {
-    match set {
+pub(super) fn member(
+    set: Option<&Set<'_>>,
+    value: &Atom,
+    objects: &Evidence,
+    trace: &mut Trace,
+) -> Verdict {
+    let v = match set {
         Some(Set::Literal(values)) => Verdict::check(values.contains(value)),
-        Some(Set::Snapshot(pin)) => objects
-            .snapshots
-            .get(*pin)
-            .map_or(Unknown, |s| Verdict::check(s.members.contains_key(value))),
+        Some(Set::Snapshot(pin)) => objects.snapshots.get(*pin).map_or_else(
+            || trace.missing(|| Dependency::Snapshot((*pin).into())),
+            |s| Verdict::check(s.members.contains_key(value)),
+        ),
         None => Invalid,
+    };
+    if v == Invalid {
+        trace.note(v, || Reason::NotMember);
     }
+    v
 }

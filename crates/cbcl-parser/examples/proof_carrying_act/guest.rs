@@ -5,7 +5,7 @@ use cbcl_core::{
     witness::{abi::Request, Verdict},
 };
 
-cbcl_core::witness_adapter!(run);
+cbcl_core::witness_adapter!(run, report);
 pub fn run(request: Request) -> Verdict {
     let SExpr::List(parameters) = &request.goal else {
         return Verdict::Invalid;
@@ -25,7 +25,11 @@ pub fn run(request: Request) -> Verdict {
     let Some(call) = &request.call else {
         return Verdict::Valid;
     };
-    Verdict::check(valid_route(call).is_some())
+    let valid = valid_route(call).is_some();
+    if !valid {
+        report(1);
+    }
+    Verdict::check(valid)
 }
 
 fn index(x: &SExpr) -> Option<usize> {

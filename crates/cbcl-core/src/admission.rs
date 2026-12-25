@@ -311,6 +311,19 @@ impl<G: AdmissionGate, P: Profiles> AdmissionMonitor<G, P> {
         self.received.get(hash).map(|c| &c.message)
     }
 
+    /// Inspect this candidate's witness obligations using current evidence.
+    /// This neither settles admission nor evaluates the causal gate.
+    pub fn explain_witness(&self, hash: &ContentHash) -> Option<witness::VerificationReport> {
+        Some(witness::explain(
+            &self.dialect,
+            self.received_message(hash)?,
+            &self.cast,
+            &self.root,
+            &self.evidence,
+            &self.profiles,
+        ))
+    }
+
     /// Authenticate and retain a candidate. Duplicates do not reset queue order,
     /// repeat acceptance events, or replace either pending or accepted messages.
     pub fn receive(&mut self, message: Message) -> Result<ContentHash, AdmissionError> {

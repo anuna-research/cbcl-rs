@@ -6,10 +6,11 @@ use cbcl_core::witness::{
 use spindle_core::{conclusion::ConclusionType, literal::Literal, reason::reason};
 mod policy;
 use policy::Policy;
-cbcl_core::witness_adapter!(run);
+cbcl_core::witness_adapter!(run, report);
 
 pub fn run(request: Request) -> Verdict {
     let Ok(policy) = Policy::parse(&request) else {
+        report(1);
         return Verdict::Invalid;
     };
     let Some(call) = &request.call else {
@@ -20,10 +21,14 @@ pub fn run(request: Request) -> Verdict {
 
 fn verify(policy: Policy<'_>, request: &Call) -> Result<Verdict, Verdict> {
     if request.evidence.is_some() {
+        report(2);
         return Err(Verdict::Invalid);
     }
-    let (theory, goal) = policy.instantiate(request)?;
-    let conclusions = reason(&theory).map_err(|_| Verdict::Invalid)?;
+    let (theory, goal) = policy.instantiate(request).inspect_err(|_| report(3))?;
+    let conclusions = reason(&theory).map_err(|_| {
+        report(4);
+        Verdict::Invalid
+    })?;
     Ok(decide(
         &goal,
         conclusions.iter().map(|c| (c.conclusion_type, &c.literal)),
@@ -51,7 +56,14 @@ fn decide<'a>(
             flags |= 8;
         }
     }
-    decision(flags)
+    let verdict = decision(flags);
+    match verdict {
+        Verdict::Invalid if flags & 8 != 0 => report(5),
+        Verdict::Invalid => report(6),
+        Verdict::Unknown => report(7),
+        Verdict::Valid => (),
+    }
+    verdict
 }
 
 // Index bits: +D, +d, -d, positive opposing conclusion. The Lean proof

@@ -254,11 +254,21 @@ impl<'a> Program<'a> {
 }
 
 impl Program<'_> {
-    pub(super) fn validate_languages(&self, profiles: &dyn Profiles) -> Result<Verdict> {
+    pub(super) fn validate_languages(
+        &self,
+        profiles: &dyn Profiles,
+        trace: &mut Trace,
+    ) -> Result<Verdict> {
         let mut fuel = MAX_PASS_FUEL;
         let mut result = Valid;
-        for rule in self.rules.values() {
-            rule.validate_languages(profiles, self, &mut fuel, &mut result)?;
+        for (key, rule) in &self.rules {
+            let mark = trace.mark();
+            let check = rule.validate_languages(profiles, self, &mut fuel, &mut result, trace);
+            trace.wrap(mark, || match key {
+                Some(name) => Frame::Act((*name).into()),
+                None => Frame::Cast,
+            });
+            check?;
         }
         Ok(result)
     }
@@ -271,18 +281,29 @@ impl Rule<'_> {
         program: &Program<'_>,
         fuel: &mut u64,
         result: &mut Verdict,
+        trace: &mut Trace,
     ) -> Result<()> {
         match self {
             Self::Combine(_, rules) => rules
                 .iter()
-                .try_for_each(|r| r.validate_languages(profiles, program, fuel, result)),
-            Self::Every(_, rule) => rule.validate_languages(profiles, program, fuel, result),
+                .try_for_each(|r| r.validate_languages(profiles, program, fuel, result, trace)),
+            Self::Every(_, rule) => rule.validate_languages(profiles, program, fuel, result, trace),
             Self::Verify(goal, _) => {
                 let language = goal.language(program);
-                *fuel = fuel
-                    .checked_sub(language.fuel)
-                    .ok_or("language validation budget exhausted")?;
-                match language.execute(profiles, None) {
+                let mark = trace.mark();
+                let outcome = match fuel.checked_sub(language.fuel) {
+                    Some(left) => {
+                        *fuel = left;
+                        language.execute(profiles, None, trace)
+                    }
+                    None => {
+                        trace.note(Invalid, || Reason::ScopeBudget);
+                        trace.wrap(mark, || goal.frame(&language, Phase::Validate));
+                        return Err("language validation budget exhausted".into());
+                    }
+                };
+                trace.wrap(mark, || goal.frame(&language, Phase::Validate));
+                match outcome {
                     Invalid => {
                         return Err(format!(
                             "invalid or over-budget {} language declaration",

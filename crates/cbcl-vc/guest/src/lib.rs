@@ -20,7 +20,7 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{de::DeserializeOwned, Deserialize};
 
 include!("../../src/schema.rs");
-cbcl_core::witness_adapter!(run);
+cbcl_core::witness_adapter!(run, report);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -119,7 +119,10 @@ fn signed<T: DeserializeOwned>(token: &str, typ: &str) -> Option<(T, String)> {
 }
 
 pub fn run(request: Request) -> Verdict {
-    check(&request).unwrap_or(Verdict::Invalid)
+    check(&request).unwrap_or_else(|| {
+        report(if request.call.is_some() { 2 } else { 1 });
+        Verdict::Invalid
+    })
 }
 
 fn check(request: &Request) -> Option<Verdict> {
@@ -166,11 +169,14 @@ fn check(request: &Request) -> Option<Verdict> {
     if vp.context != [VC_CONTEXT]
         || vp.types != ["VerifiablePresentation"]
         || vp.holder != holder
-        || vp.id != format!("urn:cbcl:witness:{}", c.statement)
         || envelope.context != [VC_CONTEXT]
         || envelope.kind != "EnvelopedVerifiableCredential"
     {
         return None;
+    }
+    if vp.id != format!("urn:cbcl:witness:{}", c.statement) {
+        report(3);
+        return Some(Verdict::Invalid);
     }
     let token = envelope.id.strip_prefix("data:application/vc+jwt,")?;
     let (vc, issuer) = signed::<Credential>(token, "vc+jwt")?;
@@ -181,15 +187,18 @@ fn check(request: &Request) -> Option<Verdict> {
         || vc.issuer != issuer
         || subject.id != holder
         || !subject.accredited
-        || subject.cbcl_key != *key
-        || subject.organisation != *org
     {
         return None;
+    }
+    if subject.cbcl_key != *key || subject.organisation != *org {
+        report(4);
+        return Some(Verdict::Invalid);
     }
     let from = DateTime::parse_from_rfc3339(&vc.valid_from).ok()?;
     let until = DateTime::parse_from_rfc3339(&vc.valid_until).ok()?;
     if instant < from || instant >= until {
-        return None;
+        report(5);
+        return Some(Verdict::Invalid);
     }
     let trusted = match c.inputs.get("issuers")? {
         Input::Literal(atoms) => atoms.contains(&Atom::Str(issuer)),
@@ -198,5 +207,8 @@ fn check(request: &Request) -> Option<Verdict> {
         }
         _ => false,
     };
+    if !trusted {
+        report(6);
+    }
     Some(Verdict::check(trusted))
 }

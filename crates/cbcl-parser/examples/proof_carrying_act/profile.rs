@@ -8,7 +8,9 @@ impl Profiles for Routes {
         static MODULE: OnceLock<LanguageModule> = OnceLock::new();
         (name == "route-certificate-v1").then(|| {
             MODULE.get_or_init(|| {
-                LanguageModule::new(include_bytes!("route.wasm")).expect("bundled Routes module")
+                LanguageModule::new(include_bytes!("route.wasm"))
+                    .expect("bundled Routes module")
+                    .with_reasons(&["certificate does not establish this route and cost"])
             })
         })
     }

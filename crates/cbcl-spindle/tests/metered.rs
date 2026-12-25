@@ -66,7 +66,8 @@ fn check(d: &Dialect, registry: &Registry) -> char {
 fn check_with(d: &Dialect, registry: &Registry, rows: &str) -> char {
     let src = format!("(signed @a (lang d (mint @b :thread t :caused-by begin :witness {rows})))");
     let act = Act::from_message(parse_message(&parse(&src).unwrap()).unwrap(), "@a").unwrap();
-    match admit_with_evidence(
+    let report = explain(d, registry, rows);
+    let actual = match admit_with_evidence(
         d,
         &ThreadId("t".into()),
         &[],
@@ -77,7 +78,32 @@ fn check_with(d: &Dialect, registry: &Registry, rows: &str) -> char {
         Admission::Accepted => 'V',
         Admission::Pending => 'U',
         Admission::Rejected(_) => 'I',
-    }
+    };
+    use witness::Verdict::*;
+    assert_eq!(
+        match report.verdict {
+            Valid => 'V',
+            Invalid => 'I',
+            Unknown => 'U',
+        },
+        actual,
+        "{report}"
+    );
+    assert_eq!(report.explanation.is_empty(), actual == 'V', "{report}");
+    actual
+}
+
+fn explain(d: &Dialect, registry: &Registry, rows: &str) -> witness::VerificationReport {
+    let src = format!("(signed @a (lang d (mint @b :thread t :caused-by begin :witness {rows})))");
+    let msg = parse_message(&parse(&src).unwrap()).unwrap();
+    witness::explain(
+        d,
+        &msg,
+        &Default::default(),
+        &cbcl_core::store::ContentHash(String::new()),
+        &Evidence::default(),
+        registry,
+    )
 }
 
 #[test]
@@ -92,6 +118,11 @@ fn canonical_pin_and_allowance_are_both_signed() {
         dialect_hash(&install(no.semantics(), 100, GOAL))
     );
     assert_eq!(check(&d, &Registry(None)), 'U');
+    let missing = explain(&d, &Registry(None), "()");
+    assert_eq!(
+        missing.missing().cloned().collect::<Vec<_>>(),
+        [witness::Dependency::Module(pin.into())]
+    );
     assert_eq!(check(&d, &Registry(Some(no))), 'U');
     let header = format!(r#"(semantics "{pin}" 100)"#);
     for bad in [
@@ -167,6 +198,15 @@ fn loops_traps_and_memory_limits_are_enforced() {
         let registry = Registry(Some(module));
         witness::validate_with_profiles(&d, &registry).unwrap();
         assert_eq!(check(&d, &registry), 'I', "{body}");
+        let report = explain(&d, &registry, "()");
+        let reason = if body == spin {
+            witness::Reason::FuelExhausted(500)
+        } else if body == "i32.const 999" {
+            witness::Reason::InvalidReturn
+        } else {
+            witness::Reason::Trap
+        };
+        assert_eq!(report.explanation[0].reason, reason, "{body}");
     }
     for text in [
         r#"(module (import "clock" "now" (func)))"#,
@@ -324,6 +364,12 @@ fn live_lean_agrees_on_pins_loops_traps_and_exact_fuel_boundaries() {
                     (&predicate, PROOF),
                 ] {
                     let actual = if witness::validate_with_profiles(dialect, &registry).is_err() {
+                        let report = explain(dialect, &registry, evidence);
+                        assert_eq!(report.verdict, witness::Verdict::Invalid);
+                        assert_eq!(
+                            report.explanation[0].reason,
+                            witness::Reason::FuelExhausted(fuel as u64)
+                        );
                         'X'
                     } else {
                         check_with(dialect, &registry, evidence)
@@ -338,4 +384,80 @@ fn live_lean_agrees_on_pins_loops_traps_and_exact_fuel_boundaries() {
         }
     }
     assert_eq!(expected.next(), None);
+}
+
+#[test]
+fn explanation_observes_one_pass_and_never_fetches_for_inconclusive_reasoning() {
+    use std::cell::Cell;
+    struct Counted {
+        module: LanguageModule,
+        calls: Cell<usize>,
+    }
+    impl Profiles for Counted {
+        fn language(&self, _: &str, _: &str, _: Phase) -> Option<&LanguageModule> {
+            self.calls.set(self.calls.get() + 1);
+            Some(&self.module)
+        }
+    }
+    let registry = Counted {
+        module: guest("i32.const 1"),
+        calls: Cell::new(0),
+    };
+    let d = install(registry.module.semantics(), 100, GOAL);
+    let src = "(signed @a (lang d (mint @b :thread t :caused-by begin :witness ())))";
+    let msg = parse_message(&parse(src).unwrap()).unwrap();
+    let report = witness::explain(
+        &d,
+        &msg,
+        &Default::default(),
+        &cbcl_core::store::ContentHash(String::new()),
+        &Evidence::default(),
+        &registry,
+    );
+    assert_eq!(registry.calls.get(), 2); // One validation, one evaluation.
+    assert_eq!(report.verdict, witness::Verdict::Unknown);
+    assert_eq!(report.missing().count(), 0);
+    assert_eq!(report.explanation[0].reason, witness::Reason::Inconclusive);
+}
+
+#[test]
+fn optional_guest_reason_is_bounded_and_cannot_change_the_verdict() {
+    use witness::Reason;
+    for (offset, code, expected) in [
+        (
+            4096,
+            1,
+            Reason::Adapter {
+                code: 1,
+                message: "fixed local label",
+            },
+        ),
+        (4096, 0, Reason::Rejected),
+        (4096, 99, Reason::Rejected),
+        (-1, 1, Reason::Rejected),
+    ] {
+        let wasm = wat::parse_str(format!(
+            r#"(module
+            (memory (export "memory") 1 256)
+            (global (export "cbcl_reason") i32 (i32.const {offset}))
+            (global $len (mut i32) (i32.const 0))
+            (func (export "cbcl_buffer") (param i32) (result i32)
+              local.get 0 global.set $len i32.const 0)
+            (func (export "cbcl_run") (result i32)
+              i32.const 4096 i32.const {code} i32.store
+              global.get $len i32.const 64 i32.lt_u
+              if (result i32) i32.const 2 else i32.const 0 end))"#
+        ))
+        .unwrap();
+        let raw = LanguageModule::new(&wasm).unwrap();
+        let d = install(raw.semantics(), 500, GOAL);
+        let labeled = LanguageModule::new(&wasm)
+            .unwrap()
+            .with_reasons(&["fixed local label"]);
+        assert_eq!(raw.semantics(), labeled.semantics());
+        assert_eq!(check(&d, &Registry(Some(raw))), 'I');
+        let report = explain(&d, &Registry(Some(labeled)), "()");
+        assert_eq!(report.verdict, witness::Verdict::Invalid);
+        assert_eq!(report.explanation[0].reason, expected);
+    }
 }

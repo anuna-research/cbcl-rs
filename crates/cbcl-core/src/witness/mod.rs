@@ -28,6 +28,9 @@ pub mod abi;
 mod eval;
 mod language;
 mod program;
+mod report;
+pub(crate) use report::Trace;
+pub use report::{Dependency, Diagnostic, Frame, Reason, VerificationReport};
 mod snapshot;
 mod syntax;
 use language::Language;
@@ -85,7 +88,9 @@ impl Verdict {
 /// and return Unknown when evaluated.
 pub fn validate_with_profiles(d: &Dialect, profiles: &dyn Profiles) -> Result<(), String> {
     let program = Program::parse(d)?;
-    program.validate_languages(profiles).map(|_| ())
+    program
+        .validate_languages(profiles, &mut Trace::default())
+        .map(|_| ())
 }
 
 pub(crate) fn requires_attachment(d: &Dialect, verb: &str) -> Result<bool, String> {
@@ -248,15 +253,17 @@ impl Evidence {
         Ok(())
     }
 
-    fn resolve<'a>(&'a self, x: &'a SExpr) -> Result<&'a SExpr, Verdict> {
-        match list(x).map_err(|_| Invalid)? {
+    fn resolve<'a>(&'a self, x: &'a SExpr, trace: &mut Trace) -> Result<&'a SExpr, Verdict> {
+        match list(x).map_err(|_| trace.invalid("malformed evidence object"))? {
             [op, data] if op.is_symbol("inline") => Ok(data),
             [op, SExpr::Atom(Atom::Str(pin))]
                 if op.is_symbol("ref") && multihash::decode(pin).is_some() =>
             {
-                self.objects.get(pin).ok_or(Unknown)
+                self.objects
+                    .get(pin)
+                    .ok_or_else(|| trace.missing(|| Dependency::Evidence(pin.clone())))
             }
-            _ => Err(Invalid),
+            _ => Err(trace.invalid("expected inline evidence or a canonical reference")),
         }
     }
 }
@@ -289,21 +296,26 @@ struct LanguageCheck<'a> {
 }
 
 impl Language<'_> {
-    fn execute(&self, profiles: &dyn Profiles, request: Option<&LanguageCheck<'_>>) -> Verdict {
+    fn execute(
+        &self,
+        profiles: &dyn Profiles,
+        request: Option<&LanguageCheck<'_>>,
+        trace: &mut Trace,
+    ) -> Verdict {
         let phase = if request.is_some() {
             Phase::Verify
         } else {
             Phase::Validate
         };
         let Some(module) = profiles.language(self.name, self.semantics, phase) else {
-            return Unknown;
+            return trace.missing(|| Dependency::Module(self.semantics.into()));
         };
         #[cfg(feature = "witness-runtime")]
         {
             if module.semantics() != self.semantics {
-                return Unknown;
+                return trace.missing(|| Dependency::Module(self.semantics.into()));
             }
-            module.execute(self, request)
+            module.execute(self, request, trace)
         }
         #[cfg(not(feature = "witness-runtime"))]
         match *module {}
@@ -420,11 +432,38 @@ pub fn verify(
     objects: &Evidence,
     profiles: &dyn Profiles,
 ) -> Verdict {
-    let local = verify_local(d, msg, cast, root, objects, profiles);
+    evaluate(d, msg, cast, root, objects, profiles, &mut Trace::default())
+}
+
+/// Explain exactly the witness checks performed by [`verify`]. The caller
+/// must authenticate the message and check causal admission separately.
+pub fn explain(
+    d: &Dialect,
+    msg: &Message,
+    cast: &Cast,
+    root: &ContentHash,
+    objects: &Evidence,
+    profiles: &dyn Profiles,
+) -> VerificationReport {
+    let mut trace = Trace::recording();
+    let verdict = evaluate(d, msg, cast, root, objects, profiles, &mut trace);
+    trace.finish(verdict)
+}
+
+fn evaluate(
+    d: &Dialect,
+    msg: &Message,
+    cast: &Cast,
+    root: &ContentHash,
+    objects: &Evidence,
+    profiles: &dyn Profiles,
+    trace: &mut Trace,
+) -> Verdict {
+    let local = verify_local(d, msg, cast, root, objects, profiles, trace);
     if local == Invalid {
         return Invalid;
     }
-    crate::threads::verify(local, d, cast, root, objects, profiles)
+    crate::threads::verify(local, d, cast, root, objects, profiles, trace)
 }
 
 pub(crate) fn verify_local(
@@ -434,12 +473,13 @@ pub(crate) fn verify_local(
     root: &ContentHash,
     objects: &Evidence,
     profiles: &dyn Profiles,
+    trace: &mut Trace,
 ) -> Verdict {
     if crate::threads::hidden(msg)
         && (crate::threads::parse_root(d, msg).as_ref() != Ok(cast)
             || crate::state::wire_address(msg) != root.0)
     {
-        return Invalid;
+        return trace.invalid("thread bindings or root address do not match");
     }
     let wrapper = match crate::threads::split(msg).0 {
         Message::Wrapped {
@@ -451,31 +491,37 @@ pub(crate) fn verify_local(
     };
     let outer = wrapper.and_then(|params| params.get(4));
     if d.witnesses.is_empty() && d.threads.is_empty() {
-        return Verdict::check(outer.is_none());
+        return if outer.is_none() {
+            Valid
+        } else {
+            trace.invalid("unexpected cast witness")
+        };
     }
     let Ok(program) = Program::parse(d) else {
-        return Invalid;
+        return trace.invalid("invalid dialect witness declaration");
     };
     // An unavailable validator cannot certify the dialect, even if the
     // goal is under an otherwise satisfied disjunction.
-    let validation = program.validate_languages(profiles).unwrap_or(Invalid);
+    let validation = program
+        .validate_languages(profiles, trace)
+        .unwrap_or(Invalid);
     if validation == Invalid {
         return Invalid;
     }
     if !d.roles.is_empty() && cast.dialect_pin.as_deref() != Some(dialect_hash(d).as_str()) {
-        return Invalid;
+        return trace.invalid("cast dialect pin does not match");
     }
     if wrapper.is_some() && crate::threads::parse_root(d, msg).as_ref() != Ok(cast) {
-        return Invalid;
+        return trace.invalid("sealed cast does not match");
     }
     let Ok((simple, inner)) = split_act(msg) else {
-        return Invalid;
+        return trace.invalid("malformed act or duplicate attachment");
     };
     let Some(verb) = simple.performative() else {
-        return Invalid;
+        return trace.invalid("missing performative");
     };
     let Some(signer) = signer(d, msg) else {
-        return Invalid;
+        return trace.invalid("missing signer");
     };
     let mut result = validation;
     for (scope, key, attachment) in [
@@ -485,19 +531,32 @@ pub(crate) fn verify_local(
         if scope == Scope::Cast && wrapper.is_none() {
             continue;
         }
+        let start = trace.mark();
+        let frame = || match key {
+            Some(name) => Frame::Act(name.into()),
+            None => Frame::Cast,
+        };
         let Some(rule) = program.rules.get(&key) else {
             if attachment.is_some() {
+                trace.invalid("unexpected witness attachment");
+                trace.wrap(start, frame);
                 return Invalid;
             }
             continue;
         };
         let Some(data) = attachment else {
+            trace.note(Invalid, || Reason::MissingAttachment);
+            trace.wrap(start, frame);
             return Invalid;
         };
         if !bounded_attachment(data) || !syntax::evidence(data) {
+            trace.invalid("malformed or oversized witness attachment");
+            trace.wrap(start, frame);
             return Invalid;
         }
         let Ok(challenge) = challenge(d, msg, &simple, signer, root, scope) else {
+            trace.invalid("invalid proposal challenge");
+            trace.wrap(start, frame);
             return Invalid;
         };
         let ctx = eval::Context {
@@ -509,7 +568,8 @@ pub(crate) fn verify_local(
             signer,
             challenge: &challenge,
         };
-        result = result.min(ctx.evaluate(rule, data).unwrap_or_else(|v| v));
+        result = result.min(ctx.evaluate(rule, data, trace).unwrap_or_else(|v| v));
+        trace.wrap(start, frame);
     }
     result
 }
