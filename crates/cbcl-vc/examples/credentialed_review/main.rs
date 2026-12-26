@@ -1,21 +1,24 @@
 //! Replay each decision independently against a fixed nomination. The JSON fixture
 //! supplies the trusted editor for this demo. A host pins it independently.
-mod transport;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use cbcl_core::admission::AdmissionMonitor;
 use cbcl_core::{
-    admission::{AdmissionError, AdmissionState},
-    canonical::dialect_hash,
+    admission::{AdmissionError, AdmissionGate, AdmissionState},
+    canonical::{canonical_encode, dialect_hash},
     dialect::Dialect,
-    message::Message,
+    message::{Message, WrapperType},
+    multikey::{Multikey, PublicKeyCodec},
     role::Endpoint,
     sexpr::SExpr,
-    witness::{statement, Scope},
+    state::wire_address,
+    store::ContentHash,
+    witness::{signer, statement, Scope},
 };
 use cbcl_parser::{parse, parse_and_install_dialect, parse_message};
 use cbcl_vc::{Researcher, SAME_KEY_PROFILE};
 use cbcl_witness_wasm::{InspectionError, LanguageModule};
+use ed25519_dalek::{Signature, VerifyingKey};
 use serde_json::Value;
-use transport::Transport;
 
 #[cfg(test)]
 #[path = "../../tests/common/mod.rs"]
@@ -38,6 +41,44 @@ fn install(text: &str) -> Dialect {
 
 fn message(text: &str) -> Message {
     parse_message(&parse(text).unwrap()).unwrap()
+}
+
+// A two-message transport with detached Ed25519 signatures. Each actor name
+// encodes its public key, so a signature for one name cannot authenticate another.
+struct Transport<'a> {
+    dialect: &'a Dialect,
+    editor: &'a str,
+    root_signature: &'a str,
+    review_signature: &'a str,
+}
+
+impl AdmissionGate for Transport<'_> {
+    fn authenticate(&self, msg: &Message) -> Result<ContentHash, String> {
+        let actor = signer(self.dialect, msg).ok_or("missing signed actor")?;
+        let signature = if msg.wrapper_type() == Some(WrapperType::WithRoles) {
+            if actor != self.editor {
+                return Err("untrusted nomination".into());
+            }
+            self.root_signature
+        } else {
+            self.review_signature
+        };
+        let key = Multikey::parse(actor.strip_prefix('@').ok_or("expected @key")?)
+            .map_err(|e| e.to_string())?;
+        if key.codec() != PublicKeyCodec::Ed25519 {
+            return Err("expected Ed25519".into());
+        }
+        let bytes = B64.decode(signature).map_err(|e| e.to_string())?;
+        let sig = Signature::from_slice(&bytes).map_err(|e| e.to_string())?;
+        VerifyingKey::from_bytes(
+            key.public_key_bytes()
+                .try_into()
+                .map_err(|_| "key length")?,
+        )
+        .and_then(|vk| vk.verify_strict(&canonical_encode(&SExpr::from(msg)), &sig))
+        .map_err(|e| e.to_string())?;
+        Ok(ContentHash(wire_address(msg)))
+    }
 }
 
 fn transport<'a>(d: &'a Dialect, v: &'a Value, case: &'a Value) -> Transport<'a> {

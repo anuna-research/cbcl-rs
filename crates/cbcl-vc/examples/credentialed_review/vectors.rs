@@ -1,10 +1,5 @@
 use super::*;
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
-use cbcl_core::store::ContentHash;
-use cbcl_core::{
-    admission::AdmissionGate, canonical::canonical_encode, protocol::CausalViolation,
-    state::wire_address,
-};
+use cbcl_core::protocol::CausalViolation;
 use common::{did, issue, multikey, present, Case};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::json;

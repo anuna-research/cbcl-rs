@@ -4,8 +4,6 @@ A signature identifies the author. `:caused-by` identifies the predecessors. `:w
 
 The dialect defines the witness policy. Its `protocol` clause specifies causal order. A `witness` clause names the target and combines checks. Each `lang` call pins the implementation and supplies its policy. The act supplies the evidence. A participant with the pinned packages can replay those checks locally.
 
-Try [Witness Lab](../../crates/cbcl-vc/README.md#try-witness-lab-in-a-browser) to change the journal policy and replay a signed review with different verifier packages available.
-
 ## Require a credential for each review
 
 This journal requires a reviewer to present an issuer-signed credential. The reviewer signs the review using the key named by that credential.
