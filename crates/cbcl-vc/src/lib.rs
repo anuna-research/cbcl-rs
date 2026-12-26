@@ -34,7 +34,7 @@ impl Researcher {
                 LanguageModule::new(include_bytes!("researcher.wasm"))
                     .expect("bundled Researcher module")
                     .with_reasons(&[
-                        "invalid researcher verifier declaration",
+                        "expected a cast-scoped verify call with an Ed25519 issuer, RFC 3339 instant and three or more distinct universities",
                         "invalid credential, presentation or signature",
                         "presentation is bound to a different proposal",
                         "credential key or organisation does not match",

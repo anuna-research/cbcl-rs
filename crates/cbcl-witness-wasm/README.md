@@ -4,6 +4,22 @@ Any language that can target the v3 Wasm interface can implement a verifier.
 The host authenticates the message and selects the exact package. Enable the
 `runtime` feature to use `LanguageModule`. Core and parser do not load Wasm.
 
+## Verifier function parameters
+
+The [cast verifier](../cbcl-vc/guest/src/lib.rs) implements these Rust callbacks.
+
+| Rust guest function | Parameters |
+| --- | --- |
+| `describe(ctx: &DescribeContext, topic: Option<&str>) -> Result<Description, String>` | The host sets `ctx.name` and `ctx.pin`. A caller can request one topic, for example `Some("verify")`. `None` requests the catalogue of topic and text pairs. |
+| `check(ctx: &CheckContext, forms: &[SExpr]) -> Result<(), String>` | The host supplies `ctx.language` (name and pin), `ctx.dialect` (name), `ctx.target` (`None` for cast, `Some(verb)` for acts) and `ctx.fields` (known top-level field constraints). `forms` contains the signed expressions after the pin. |
+| `verify(request: Request) -> Verdict` | The host supplies the policy and live inputs together. For these credential packages, `request.policy` contains exactly one `verify` call, the same expression that `check` inspects. |
+
+Use `cbcl_witness_wasm::inspection::{DescribeContext, CheckContext, Description}`,
+`cbcl_core::sexpr::SExpr`, `cbcl_witness_wasm::abi::Request` and
+`cbcl_witness_wasm::Verdict`. The host checks the pin before creating the
+verification request. See the [request fields](../../docs/reference/witnesses.md#verifier-function-parameters)
+for the source of each input.
+
 ## Verification
 
 The default build provides the [guest ABI](src/abi.rs). In a Rust guest,

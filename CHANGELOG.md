@@ -11,15 +11,14 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 - [Witnesses](docs/reference/witnesses.md) require one pinned verifier for a cast or named act. Evidence travels inline. The core and parser have no runtime dependency on Wasm.
 - Optional metered Wasm execution and examples for Spindle, credentialed review and shortest-path certificates.
 - Optional Wasm `describe` and `check` entry points expose operator help and static diagnostics. Spindle supports both and the explicit `(verify …)` form. The v3 verification ABI is unchanged.
-- The same-key W3C researcher verifier now supports `describe`, `check` and an explicit `(verify (issuer …) (at …))` call. The [journal example](crates/cbcl-vc/examples/credentialed-review.cbcl) and signed vectors use the new pin. Retain the original package for old histories.
-- Spindle act queries can bind typed application fields, the single recipient and the thread ID. The updated [treasury](crates/cbcl-spindle/examples/treasury.cbcl) pins the new module. Keep the previous module for replay.
+- The [journal](crates/cbcl-vc/examples/credentialed-review.cbcl) and [peer review](crates/cbcl-vc/examples/peer-review.cbcl) credential verifiers support `describe`, `check` and an explicit `verify` call. The cast verifier takes an approved set of universities in addition to the issuer and eligibility instant.
+- Spindle act queries can bind typed application fields, the single recipient and the thread ID. The updated [treasury](crates/cbcl-spindle/examples/treasury.cbcl) pins the new module.
 - The `agent-key` state type and `roles` alias for `:roles`.
 
 ### Changed
 
 - Canonical form 9 signs the full witness declarations. Existing witness-free dialect bytes are unchanged. Rust `Dialect` literals need `witnesses: Default::default()`.
 - `:signer` is reserved on simple messages. The host supplies the authenticated signer separately.
-- Earlier unreleased witness syntax and Wasm profiles are incompatible. Rebuild, repin and sign new dialects for the simplified interface.
 
 ## [0.3.1] — 2026-12-01
 

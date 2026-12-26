@@ -29,9 +29,21 @@ closed schema, accreditation and `validFrom ≤ at < validUntil`. The authentica
 All reviewers who can read the act can read the credential. This profile
 performs no online revocation check.
 
-The [cast example](examples/peer-review.cbcl) uses a separate, verification-only
-package, `w3c-researcher-jwt-v1`, with a presentation signed by a wallet key.
-Its syntax and pin are unchanged.
+## Inspect the opening cast
+
+The [peer review dialect](examples/peer-review.cbcl) calls
+`w3c-researcher-jwt-v1` with `(verify (issuer …) (at …) (universities …))`.
+The host supplies the [context parameters](../../docs/reference/witnesses.md#verifier-function-parameters).
+The [guest](guest/src/lib.rs) checks the wallet presentations for the
+author and two reviewers against the nomination challenge and requires
+three distinct keys and three distinct eligible institutions.
+
+```sh
+cargo run --locked -p cbcl-vc --example peer_review -- '(lang w3c-researcher-jwt-v1 (describe context))'
+cargo run --locked -p cbcl-vc --example peer_review -- '(lang w3c-researcher-jwt-v1 (describe verify))'
+cargo run --locked -p cbcl-vc --example peer_review -- '(lang w3c-researcher-jwt-v1 (check))'
+cargo test --locked -p cbcl-vc --test peer_review
+```
 
 ## Reproduce the fixtures
 
@@ -43,14 +55,14 @@ test fixtures. Never use them as application identities.
 
 ```sh
 scripts/build-witness-modules.sh --check
-(cd lean-cbcl && lake build LeanCbcl.SameKey)
-cargo test --locked -p cbcl-vc --example credentialed_review -- --include-ignored
+(cd lean-cbcl && lake build LeanCbcl.CastCredential)
+cargo test --locked -p cbcl-vc --example credentialed_review --test peer_review -- --include-ignored
 ```
 
 After deliberately changing the fixture or pin, regenerate it with
 `CBCL_WRITE_REVIEW_VECTOR=1 cargo test --locked -p cbcl-vc --example credentialed_review golden_vectors`.
 Run the tests again without that environment variable to compare and replay
-the checked-in data. Keep old packages for old signed histories.
+the checked-in data.
 
 The [Lean model](../../lean-cbcl/LeanCbcl/SameKey.lean) starts from authenticated
 and decoded inputs. The [Rust comparison](examples/credentialed_review/entries.rs)

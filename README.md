@@ -216,8 +216,8 @@ requires a shortest-path certificate.
 
 The host authenticates the complete message including `:witness`.
 Missing required evidence is invalid. A missing verifier leaves admission pending.
-A dialect's `lang` clauses identify its verifier dependencies. The same-key
-credential and Spindle packages also support [read-only inspection](docs/reference/witnesses.md#language-entry-points).
+A dialect's `lang` clauses identify its verifier dependencies. Both researcher
+credential packages and Spindle also support [read-only inspection](docs/reference/witnesses.md#language-entry-points).
 Inspect a journal’s credential policy or a treasury’s permission rules before replaying signed acts.
 Only verification can affect admission.
 
@@ -226,6 +226,7 @@ cargo run --locked -p cbcl-parser --example proof_carrying_act
 cargo run --locked -p cbcl-vc --example credentialed_review -- '(lang w3c-researcher-same-key-v1 (describe verify))'
 cargo run --locked -p cbcl-vc --example credentialed_review -- '(lang w3c-researcher-same-key-v1 (check))'
 cargo run --locked -p cbcl-vc --example credentialed_review
+cargo run --locked -p cbcl-vc --example peer_review -- '(lang w3c-researcher-jwt-v1 (describe context))'
 cargo run --locked -p cbcl-spindle --example inspect -- '(lang spindle (describe may))'
 cargo run --locked -p cbcl-spindle --example inspect -- '(lang spindle (check))'
 cargo run --locked -p cbcl-spindle --example mint

@@ -151,8 +151,8 @@ jobs:
           cargo test -p cbcl-spindle --locked -- --include-ignored
           cargo test -p cbcl-spindle-guest --locked --lib expansion_plan_matches_lean -- --ignored
 
-      - name: Compare signed same-key credential replay with Lean
-        run: cargo test -p cbcl-vc --locked --example credentialed_review -- --include-ignored
+      - name: Compare signed credential replays with Lean
+        run: cargo test -p cbcl-vc --locked --example credentialed_review --test peer_review -- --include-ignored
 
       - name: Compare quorum votes, certificates and balances with the Lean composition
         run: cargo test -p cbcl-parser --test quorum_runtime --locked witness_quorum -- --include-ignored

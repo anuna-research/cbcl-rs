@@ -2,6 +2,7 @@ import LeanCbcl.WitnessInstalled
 import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessEntries
 import LeanCbcl.SameKey
+import LeanCbcl.CastCredential
 import LeanCbcl.WitnessBudget
 import LeanCbcl.WitnessScope
 import LeanCbcl.WitnessTrace
@@ -3674,6 +3675,8 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.SameKey.no_evidence
 #print axioms CBCL.Witness.SameKey.outside_interval
 #print axioms CBCL.Witness.SameKey.admission_iff
+#print axioms CBCL.Witness.CastCredential.coverage
+#print axioms CBCL.Witness.CastCredential.admission
 
 #print axioms CBCL.Witness.Budget.sound
 #print axioms CBCL.Witness.Budget.complete

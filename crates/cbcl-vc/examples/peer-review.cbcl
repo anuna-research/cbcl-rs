@@ -8,7 +8,8 @@
 
   (witness cast
     (lang w3c-researcher-jwt-v1
-      :pin "f122040697551ac56f3f3e22cedbe7a5847055a09c4d147d6e412bdc588688231cdba"
-      (issuer "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
-      (at "2026-07-01T00:00:00Z")
-      (universities "Sydney" "Melbourne" "ANU"))))
+      :pin "f12208bb0d1422196a9437289f6734f2cb53976d01bbd31cb3261fdae5fb0f49df24d"
+      (verify
+        (issuer "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
+        (at "2026-07-01T00:00:00Z")
+        (universities "Sydney" "Melbourne" "ANU")))))
