@@ -219,12 +219,15 @@ Each group takes one evidence value per child. Missing required evidence is inva
 A missing package leaves that call unknown. A valid alternative can still satisfy `or`.
 The [composed journal](docs/reference/witnesses.md#combining-verifiers) requires
 a Spindle panel check and a credential from either of two issuers.
+The [CBCL thread verifier](docs/reference/witnesses.md#cbcl-threads) lets a
+treasury require accreditation in an independently authenticated registry.
 A dialect's `lang` clauses identify its verifier dependencies. Both researcher
 credential packages and Spindle also support [read-only inspection](docs/reference/witnesses.md#language-entry-points).
 Inspect a journal’s credential policy or a treasury’s permission rules before replaying signed acts.
 Only verification can affect admission.
 
 ```sh
+cargo run --locked -p cbcl-thread --example registry
 cargo run --locked -p cbcl-parser --example proof_carrying_act
 cargo run --locked -p cbcl-vc --example credentialed_review -- '(lang w3c-researcher-same-key-v1 (describe verify))'
 cargo run --locked -p cbcl-vc --example credentialed_review -- '(lang w3c-researcher-same-key-v1 (check))'

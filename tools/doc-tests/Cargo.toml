@@ -9,6 +9,7 @@ publish = false
 cbcl-core = { workspace = true, features = ["std"] }
 cbcl-parser = { workspace = true, features = ["std"] }
 cbcl-spindle = { path = "../../crates/cbcl-spindle" }
+cbcl-thread = { path = "../../crates/cbcl-thread" }
 cbcl-vc = { path = "../../crates/cbcl-vc" }
 cbcl-witness-wasm = { workspace = true, features = ["runtime"] }
 serde_json = "1"

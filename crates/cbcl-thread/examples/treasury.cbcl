@@ -1,0 +1,10 @@
+(define treasury (cbcl) @council
+  (extend mint (to amount) (tell to :amount amount))
+  (shape mint (require :amount integer) (require :registry string))
+  (protocol (then begin mint))
+  (witness mint
+    (lang cbcl :pin "f1220b87489c045aedc4c1fa23c655193dc7ac1ce23b0bb671b66a6c8727ab769088e"
+      (verify
+        (dialect "f1220c5d2a6adfac9d6e08ffc69ea0d4ba72b2f4746b1de189178bfd06d8c776b6430")
+        (root :registry (signed-by @z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z))
+        (member issuers ?signer)))))

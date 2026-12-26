@@ -238,6 +238,7 @@ dependencies = [
  "cbcl-core",
  "cbcl-parser",
  "cbcl-spindle",
+ "cbcl-thread",
  "cbcl-vc",
  "cbcl-witness-wasm",
  "serde_json",
@@ -310,6 +311,29 @@ dependencies = [
  "cbcl-core",
  "cbcl-witness-wasm",
  "spindle-core",
+]
+
+[[package]]
+name = "cbcl-thread"
+version = "0.3.1"
+dependencies = [
+ "base64",
+ "cbcl-core",
+ "cbcl-parser",
+ "cbcl-witness-wasm",
+ "ed25519-dalek",
+]
+
+[[package]]
+name = "cbcl-thread-guest"
+version = "0.3.1"
+dependencies = [
+ "base64",
+ "cbcl-core",
+ "cbcl-parser",
+ "cbcl-witness-wasm",
+ "ed25519-dalek",
+ "postcard",
 ]
 
 [[package]]

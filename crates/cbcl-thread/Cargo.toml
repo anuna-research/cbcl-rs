@@ -1,0 +1,22 @@
+[package]
+name = "cbcl-thread"
+description = "Replay authenticated CBCL threads as evidence for a witness"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.83"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+cbcl-core.workspace = true
+cbcl-witness-wasm = { workspace = true, features = ["runtime"] }
+base64 = "0.22"
+
+[dev-dependencies]
+cbcl-parser.workspace = true
+ed25519-dalek = "=2.1.1"
+
+[[example]]
+name = "registry"
+test = true

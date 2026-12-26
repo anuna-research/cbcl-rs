@@ -33,6 +33,7 @@ pub const MAX_REQUEST: usize = 2 << 20;
 /// A prevalidated executable whose identity includes the cost model and ABI.
 pub struct LanguageModule {
     semantics: String,
+    pinned_entry: bool,
     module: Module,
     reasons: &'static [&'static str],
 }
@@ -55,15 +56,23 @@ impl LanguageModule {
         if module.imports().next().is_some() {
             return Err("witness modules cannot import host functions".into());
         }
-        if module.get_export("cbcl_run").is_none() {
+        // Preserve the wire and identity of every existing cbcl_run guest.
+        // Recursive interpreters need their own trusted pin to identify
+        // compatible nested calls. Never accept it from the supplied proof.
+        let pinned_entry = module.get_export("cbcl_run").is_none();
+        if pinned_entry && module.get_export("cbcl_run_pinned").is_none() {
             return Err("missing cbcl_run export".into());
         }
-        let digest = Sha256::new()
-            .chain_update(PROFILE)
+        let mut profile = Sha256::new().chain_update(PROFILE);
+        if pinned_entry {
+            profile.update(b"cbcl_run_pinned-v1\0");
+        }
+        let digest = profile
             .chain_update(FUEL.to_be_bytes())
             .chain_update(bytes)
             .finalize();
         Ok(Self {
+            pinned_entry,
             semantics: multihash::encode(&digest.into()),
             module,
             reasons: &[],
@@ -89,19 +98,22 @@ impl LanguageModule {
         }
         // Encode directly into a bounded slice in abi::Request field order.
         let mut buffer = alloc::vec![0u8; MAX_REQUEST];
-        let Ok(bytes) = postcard::to_slice(
-            &(
-                rule.language,
-                rule.policy,
-                request.scope,
-                request.signer,
-                request.simple,
-                request.cast,
-                request.statement,
-                request.evidence,
-            ),
-            &mut buffer,
-        ) else {
+        let input = (
+            rule.language,
+            rule.policy,
+            request.scope,
+            request.signer,
+            request.simple,
+            request.cast,
+            request.statement,
+            request.evidence,
+        );
+        let encoded = if self.pinned_entry {
+            postcard::to_slice(&(self.semantics(), input), &mut buffer)
+        } else {
+            postcard::to_slice(&input, &mut buffer)
+        };
+        let Ok(bytes) = encoded else {
             return (Verdict::Invalid, Some("witness request too large"));
         };
         match self.run(bytes) {
@@ -155,7 +167,14 @@ impl LanguageModule {
     fn run(&self, bytes: &[u8]) -> Result<Output, Trap> {
         let (mut store, instance, memory) = self.prepare(bytes)?;
         let run = instance
-            .get_typed_func::<(), i32>(&store, "cbcl_run")
+            .get_typed_func::<(), i32>(
+                &store,
+                if self.pinned_entry {
+                    "cbcl_run_pinned"
+                } else {
+                    "cbcl_run"
+                },
+            )
             .map_err(trap)?;
         let value = run.call(&mut store, ()).map_err(trap)?;
         // Read only a fixed-size code after the metered call. A missing or

@@ -50,6 +50,12 @@ fn inspect(line: &str) {
 fn witness(body: &str) {
     if body.starts_with("(lang ") {
         body.lines().for_each(inspect);
+    } else if body.starts_with("(define treasury ") && body.contains("(lang cbcl ") {
+        let source = include_str!("../../../crates/cbcl-thread/examples/treasury.cbcl");
+        assert_eq!(read(body), read(source));
+        cbcl_thread::module()
+            .check(&install(body), Some("mint"))
+            .unwrap();
     } else if body.starts_with("(define journal ") && body.contains("(lang spindle") {
         let source = include_str!("../../../crates/cbcl-vc/examples/composed-review.cbcl");
         assert_eq!(read(body), read(source));

@@ -190,7 +190,7 @@ The [inspection API](../../crates/cbcl-witness-wasm/src/runtime/inspect.rs) take
 
 Only `verify` receives the authenticated request. The host invokes it during admission and replay, even if nobody previously called `check`. A failed or unavailable inspection does not change the verdict. The signed witness must contain a verification policy. An inspection form alone is invalid as a Spindle policy.
 
-Any verifier language can implement the [Wasm interface](../../crates/cbcl-witness-wasm/README.md). The v3 verification export `cbcl_run` is unchanged. The optional `cbcl_describe` and `cbcl_check` exports work independently. A host returns `Unsupported` for a missing inspection export. CBCL core does not need the interpreter or any knowledge of its operators.
+Any verifier language can implement the [Wasm interface](../../crates/cbcl-witness-wasm/README.md). The standard v3 export is `cbcl_run`. A recursive verifier can opt into `cbcl_run_pinned` to receive its own validated pin. The optional `cbcl_describe` and `cbcl_check` exports work independently. A host returns `Unsupported` for a missing inspection export. CBCL core does not need the interpreter or any knowledge of its operators.
 
 ### Verifier function parameters
 
@@ -218,6 +218,111 @@ The [inspection types](../../crates/cbcl-witness-wasm/src/inspection.rs) describ
 A native Rust verifier receives a borrowed `&cbcl_core::witness::Request<'_>`. Its `obligation` contains the language, pin and policy. See the [Wasm interface](../../crates/cbcl-witness-wasm/README.md#verifier-function-parameters) for guest types and exports.
 
 ## Other verifiers
+
+### CBCL threads
+
+The [CBCL verifier](../../crates/cbcl-thread/README.md) checks an authenticated
+history from another conversation. This treasury requires the mint signer to
+appear in the [registry's](../../crates/cbcl-thread/examples/accreditation.cbcl)
+`issuers` set. The registry stores agent keys. A string with the same spelling
+does not establish membership.
+
+```cbcl
+(define treasury (cbcl) @council
+  (extend mint (to amount) (tell to :amount amount))
+  (shape mint (require :amount integer) (require :registry string))
+  (protocol (then begin mint))
+  (witness mint
+    (lang cbcl :pin "f1220b87489c045aedc4c1fa23c655193dc7ac1ce23b0bb671b66a6c8727ab769088e"
+      (verify
+        (dialect "f1220c5d2a6adfac9d6e08ffc69ea0d4ba72b2f4746b1de189178bfd06d8c776b6430")
+        (root :registry (signed-by @z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z))
+        (member issuers ?signer)))))
+```
+
+There are three different addresses in this example.
+
+| Input | Identifies |
+| --- | --- |
+| `:pin` | The Wasm implementation and its execution profile |
+| `(dialect "…")` | The source rules by canonical dialect hash |
+| `:registry` | The chosen source thread by the address of its entire sealed nomination |
+
+The signed mint supplies `:registry "f12206187e861467266ffb564d2c6b7be959c15949f6fa3426de3617421464e0bfcec"`.
+The caller chooses a registry and the policy requires that its nomination be
+signed by the named key. This key is public test material. Select a trusted
+opener in production. To require one specific thread, replace the entire
+`root` clause with `(root "f12206187e861467266ffb564d2c6b7be959c15949f6fa3426de3617421464e0bfcec")` and drop the
+unused `:registry` shape and field. A fixed selector also works for a cast.
+
+The mint carries the definition and signed envelopes inline in `:witness`.
+The verifier installs the source dialect, checks both pins, authenticates the
+nomination and every act, and replays ordinary admission with the sealed roles.
+Only then does it run the query. Run the example to see the exact attachment.
+
+```sh
+cargo run --locked -p cbcl-thread --example registry
+```
+
+| Query | Checks |
+| --- | --- |
+| `(member issuers ?signer)` | Membership in the folded set |
+| `(exists (accredit :who ?signer))` | An admitted source act with that typed field |
+| `(= (value issued) 1)` | Equality with a folded scalar |
+
+Terms may be agent keys, strings, integers, booleans, the outer authenticated
+`?signer` or its proposal challenge `?statement`. Each nested call binds its own
+context. For a transaction-specific approval a source can record the challenge
+in a signed string field and the caller can ask `(exists (approve :proposal ?statement))`.
+
+**This is a historical claim.** A valid cut may omit later or concurrent acts.
+A root pin identifies the conversation. It does not establish the latest state,
+current eligibility or the absence of revocations. Do not use an applicant-selected
+cut to prove a negative claim about the full registry.
+
+A bad binding, signature, duplicate, rejected act or false query is invalid.
+An explicit empty transcript placeholder `:witness ()`, a missing predecessor or
+an unavailable required package leaves the check unknown. Supplying different
+inline evidence changes the signed act. The verifier performs no network reads.
+
+The package replays up to 32 envelopes per transcript, including the nomination.
+Nested `lang cbcl` calls must use the same package pin. Other nested packages
+are unavailable in this isolated guest. Ordinary `and` and `or` still apply.
+All nested work shares the outer store, fuel and memory limits. The ordinary
+attachment and parser limits also apply.
+
+#### Coordinating two conversations
+
+A witness answers a question about the history supplied with an act. It
+does not start another conversation, route a request or require anyone to
+reply. [Thread-scoped causality](../../specs/SPEC-002-structural-contracts.md#adr-008-thread-scoped-causality)
+keeps every `:caused-by` reference inside its own thread.
+
+If requesting, approving and minting are steps in one shared process, express
+the sequence in one protocol. If the registry has its own lifecycle, a
+participant can take a mint proposal to the registry, obtain a signed approval
+for its `?statement`, and attach the relevant history to the mint. The
+participant coordinates the exchange. The treasury can independently check
+the approval even when the registry is offline.
+
+#### How replay avoids cycles
+
+Each source call checks the full root address against its active ancestors.
+If a treasury checks registry A, A checks B and B requests A again, the last
+call returns `Invalid` before replay. An independent alternative in an `or`
+can still succeed. After a call returns, a sibling can consult the same source.
+Two cuts of the same root on one path count as a repeat.
+
+Within each transcript, every cited predecessor must have been admitted
+earlier. A missing predecessor leaves the replay pending. The verifier rejects
+a closed set of remaining acts that can only justify one another.
+
+Each nested attachment is a proper subtree of the enclosing transcript.
+The guest checks that its node count strictly decreases. This allows a new
+source to have any local admission index. There is no separate limit on the
+number of nested sources. Attachment depth, envelope count and the shared Wasm
+budget still limit what fits. The argument relies on inline evidence and
+would need revisiting if the verifier could fetch other histories by address.
 
 ### Cast credentials
 
@@ -338,7 +443,7 @@ cargo test --locked -p cbcl-vc --test peer_review
 
 Distribute the package alongside the dialect. The Wasm pin and the dialect hash both use CBCL's `f1220` SHA-256 multihash encoding. The pin identifies the verifier package and execution profile. The [dialect hash](canonical-encoding.md) covers the canonical dialect, including the expression tree, all pins and every policy argument. In the composed journal the two issuers share a verifier pin. Changing just one issuer changes the dialect hash. A pin cannot reconstruct missing bytes. The [runtime](../../crates/cbcl-witness-wasm/src/runtime.rs) uses a fresh store without imports, a 16 MiB memory ceiling, 4,096 table elements, a 2 MiB encoded request limit and 100,000,000 fuel units per call including allocation. Fuel limits execution under a fixed cost model. It gives no asymptotic complexity or wall-time guarantee.
 
-The v3 pin is the CBCL multihash of SHA-256 over the following concatenation.
+The standard v3 pin is the CBCL multihash of SHA-256 over the following concatenation.
 
 ```text
 cbcl-witness-wasm-v3\0wasmi-0.46.0\0postcard-1.1.3\0
@@ -347,6 +452,8 @@ exact Wasm bytes
 ```
 
 Each `\0` denotes one zero byte. No line breaks are included. The profile version fixes the [ABI](../../crates/cbcl-witness-wasm/src/abi.rs), instruction restrictions and resource limits. Change the version for incompatible semantics. The signed source contains no separate budget option.
+
+For a package exporting only the `cbcl_run_pinned` verification entry, the runtime inserts `cbcl_run_pinned-v1\0` immediately before the fuel bytes. This distinguishes the opt-in wire format. The [ABI reference](../../crates/cbcl-witness-wasm/README.md#verification) describes both entries.
 
 A target may contain up to 16 calls, including alternatives. Each invoked Wasm call has its own budget. A root can have two targets. The core bounds all witness declarations together to 2,048 nodes and 128 KiB of atoms. Each attachment is limited to 16,384 nodes and 1 MiB of atoms. Both walks have a depth limit of 32. These are additional to ordinary parser limits.
 
@@ -368,11 +475,15 @@ The [same-key proofs](../../lean-cbcl/LeanCbcl/SameKey.lean) characterise the ex
 
 The [cast proof](../../lean-cbcl/LeanCbcl/CastCredential.lean) shows that a successful nomination covers each cast member exactly once and requires both ordinary admission and a successful policy check. [Rust tests](../../crates/cbcl-vc/tests/peer_review.rs) compare static checks and signed admission with the [Lean oracle](../../lean-cbcl/CastCredentialOracle.lean) across 12 scenarios. The model treats the validity of each decoded presentation as an input.
 
+The [cross-thread proofs](../../lean-cbcl/LeanCbcl/ThreadWitness.lean) show that the root guard accepts exactly paths without a repeated root. The well-foundedness proof orders dependencies first by evidence node count and then by local admission index. A successful call requires a matching root and dialect, the selected authority when configured, authenticated admission and a true query. The model abstracts parsing, signatures, source admission and state folding. Rust compares 3,906 root paths, 144 parent and child size cases and 60 signed replay cases against a [live Lean oracle](../../lean-cbcl/ThreadWitnessOracle.lean). A separate [test](../../crates/cbcl-thread/examples/registry/tests.rs) replays five nested signed sources through the packaged verifier.
+
 The models assume authenticated inputs and faithful key, time and credential decoding. They do not prove the cryptographic libraries, JSON or JOSE processing, help text, serialization, Wasm execution or equivalence of all Rust executions.
 
 ```sh
 make check
 make proof
+cargo test --locked -p cbcl-thread-guest --lib -- --include-ignored
+cargo test --locked -p cbcl-thread --example registry -- --include-ignored
 scripts/build-witness-modules.sh --check
 scripts/check-spindle-bridge.sh
 cargo test --locked -p cbcl-parser --test witness --test witness_boundary --example proof_carrying_act -- --include-ignored

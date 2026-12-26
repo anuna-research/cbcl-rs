@@ -33,6 +33,7 @@ on:
       - 'crates/cbcl-parser/**'
       - 'crates/cbcl-spindle/**'
       - 'crates/cbcl-vc/**'
+      - 'crates/cbcl-thread/**'
       - 'scripts/check-spindle-bridge.sh'
       - 'test-vectors/state/**'
       - 'test-vectors/state-pre-lvar-bytes.json'
@@ -66,6 +67,7 @@ on:
       - 'crates/cbcl-parser/**'
       - 'crates/cbcl-spindle/**'
       - 'crates/cbcl-vc/**'
+      - 'crates/cbcl-thread/**'
       - 'scripts/check-spindle-bridge.sh'
       - 'test-vectors/state/**'
       - 'test-vectors/state-pre-lvar-bytes.json'
@@ -150,6 +152,11 @@ jobs:
           scripts/check-spindle-bridge.sh
           cargo test -p cbcl-spindle --locked -- --include-ignored
           cargo test -p cbcl-spindle-guest --locked --lib expansion_plan_matches_lean -- --ignored
+
+      - name: Compare cross-thread paths and signed Wasm replays with Lean
+        run: |
+          cargo test -p cbcl-thread-guest --locked --lib -- --include-ignored
+          cargo test -p cbcl-thread --example registry --locked -- --include-ignored
 
       - name: Compare signed credential replays with Lean
         run: cargo test -p cbcl-vc --locked --example credentialed_review --test peer_review -- --include-ignored

@@ -4,6 +4,8 @@ base64 0.22.1 936ef0f306407e4e
 block_buffer 0.10.4 6ff92d750c762aae
 bs58 0.5.1 7851159d923d0d66
 cbcl_core 0.3.1 a6314c706f59f18d
+cbcl_parser 0.3.1 ab3157f1dcd897ab
+cbcl_thread_guest 0.3.1 3a6606aaf873d12a
 cbcl_spindle_guest 0.3.1 e97f18e36b856d02
 cbcl_vc_guest 0.3.1 44e2b8be4019b12a
 cbcl_witness_wasm 0.3.1 64250f83dccee52b

@@ -11,6 +11,12 @@ grounding, [typed_modal_admission](SpindleBridge.lean) characterises successful
 verification using the upstream modal closure. [Rust tests](../crates/cbcl-spindle/tests/bindings.rs)
 compare the bundled Wasm module with the [Lean oracle](SpindleBindingsOracle.lean).
 
+[CBCL thread replay](LeanCbcl/ThreadWitness.lean) proves the path guard,
+source selection and well-foundedness of inline replay. A dependency decreases
+the evidence node count or, within the same transcript, the local admission
+index. [The oracle](ThreadWitnessOracle.lean) checks both Rust guards and
+admission through the packaged Wasm verifier.
+
 [Typed entry points](LeanCbcl/WitnessEntries.lean) separate operator lookup,
 static checking and admission. For decoded, well-shaped inputs, a successful
 verification entails successful static slot checks. [The oracle](WitnessEntriesOracle.lean)

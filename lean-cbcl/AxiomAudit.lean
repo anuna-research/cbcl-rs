@@ -9,6 +9,7 @@ import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.WitnessGate
 import LeanCbcl.WitnessComposition
+import LeanCbcl.ThreadWitness
 import LeanCbcl.StateAuthoredConditionConvergence
 import LeanCbcl.StateAuthoredConditionPlain
 import LeanCbcl.StateAuthoredConditionTests
@@ -3688,6 +3689,19 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.SameKey.admission_iff
 #print axioms CBCL.Witness.CastCredential.coverage
 #print axioms CBCL.Witness.CastCredential.admission
+
+#print axioms CBCL.ThreadWitness.walk_iff
+#print axioms CBCL.ThreadWitness.no_circular_proof
+#print axioms CBCL.ThreadWitness.child_lt
+#print axioms CBCL.ThreadWitness.inline_lt
+#print axioms CBCL.ThreadWitness.accessible
+#print axioms CBCL.ThreadWitness.well_founded_verification
+#print axioms CBCL.ThreadWitness.valid_iff
+#print axioms CBCL.ThreadWitness.repeated_root
+#print axioms CBCL.ThreadWitness.wrong_opener
+#print axioms CBCL.ThreadWitness.valid_dependency
+#print axioms CBCL.ThreadWitness.missing_source
+#print axioms CBCL.ThreadWitness.agreement
 
 #print axioms CBCL.Witness.Budget.sound
 #print axioms CBCL.Witness.Budget.complete

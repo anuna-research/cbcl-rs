@@ -13,6 +13,7 @@ fn main() {
                 e.name.as_str(),
                 "cbcl_buffer"
                     | "cbcl_run"
+                    | "cbcl_run_pinned"
                     | "cbcl_describe"
                     | "cbcl_check"
                     | "memory"

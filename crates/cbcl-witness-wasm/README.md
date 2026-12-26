@@ -43,6 +43,14 @@ authenticated signer, witness-free simple act, cast, challenge and evidence.
 Only this path participates in admission. `cbcl_run() -> i32` returns 2 for
 valid, 1 for unknown and 0 for invalid. Other codes fail closed.
 
+A [recursive verifier](../cbcl-thread/guest/src/exports.rs) can export
+`cbcl_run_pinned() -> i32` in place of `cbcl_run`. The host sends a Postcard
+pair `(String, abi::Request)` containing the package’s validated pin and the
+ordinary request. Nested calls can compare their requested pin to this value
+without accepting an identity claim from the evidence. The pin derivation adds
+the domain `cbcl_run_pinned-v1\0` before the fuel bytes. If both exports exist,
+the standard v3 wire and pin take precedence. Existing package pins are unchanged.
+
 ## Optional inspection
 
 `inspection_adapter!(describe, check)` in the same Rust module adds both

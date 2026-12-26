@@ -3,6 +3,8 @@ resolver = "2"
 members = [
     "crates/cbcl-core",
     "crates/cbcl-witness-wasm",
+    "crates/cbcl-thread",
+    "crates/cbcl-thread/guest",
     "crates/cbcl-vc",
     "crates/cbcl-vc/guest",
     "crates/cbcl-spindle",
