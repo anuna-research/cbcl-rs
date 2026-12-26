@@ -5,6 +5,39 @@ The [journal](examples/credentialed-review.cbcl) uses the act-scoped
 `(verify (issuer "…") (at "…"))` call. The issuer is an Ed25519 `did:key`.
 The eligibility instant is fixed in the signed dialect.
 
+## Try Witness Lab in a browser
+
+The [browser example](examples/witness_lab/lib.rs) signs a nomination and
+a review with public test keys. A worker runs the Rust parser, admission
+monitor and pinned Wasm verifiers on your device. Use test data only.
+
+Install the `wasm32-unknown-unknown` Rust target and the `wasm-bindgen-cli`
+version in the workspace lockfile. Set `WASM_BINDGEN` if the matching
+executable is outside your PATH. From the workspace root, run the following
+commands and open [the lab](http://127.0.0.1:8631/).
+
+```sh
+crates/cbcl-vc/examples/witness_lab/build.sh
+python3 -m http.server 8631 --bind 127.0.0.1 --directory target/witness-lab
+```
+
+- Switch off **W3C credential**. The default review stays pending. Switch
+  it back on to see the same signed review admitted. Compare the address,
+  signatures and evidence in **Messages**.
+- Select **Melbourne**. Spindle has no panel fact about it, so the result
+  is unknown. In **Dialect**, change the outer `and` to `or` and apply.
+  The new nomination pins the new dialect. A valid credential now suffices.
+- Try an expired credential or select the second issuer. Expand each
+  verification step to inspect the call, pin and any diagnostic.
+
+The editor accepts one journal definition up to 16 KiB. Keep its header
+unchanged and edit the `(witness review …)` clause. The demo supplies the same
+credential to each same-key call. Each call checks its own declared issuer
+and eligibility date. Reordering the two issuer alternatives changes which
+check runs first. Either trusted issuer still qualifies. Other slots get `()`.
+Only the bundled Spindle and same-key packages can run. A different
+pin leaves that call unknown. Reloading clears the session.
+
 ## Inspect and replay
 
 Run these commands from the workspace root.

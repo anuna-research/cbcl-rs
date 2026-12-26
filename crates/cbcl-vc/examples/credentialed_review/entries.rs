@@ -1,5 +1,6 @@
 //! Test the exported guest through real dialect installation and signed replay.
 use super::*;
+use cbcl_core::multikey::{Multikey, PublicKeyCodec};
 
 fn with_policy(shape: &str, forms: &str) -> Dialect {
     let (header, _) = SOURCE.split_once("(witness review").unwrap();

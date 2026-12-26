@@ -323,6 +323,7 @@ dependencies = [
  "cbcl-witness-wasm",
  "ed25519-dalek",
  "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]
