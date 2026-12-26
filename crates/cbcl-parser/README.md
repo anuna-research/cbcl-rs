@@ -15,8 +15,9 @@ let form = parse(r#"(tell @bob "hello")"#).unwrap();
 let message = parse_message(&form).unwrap();
 ```
 
-The parser checks `(witness target (lang name :pin "digest" ...))` and preserves
-the verifier body as typed data. Use `state_exports::admit_with_verifier` after
-authenticating the envelope. Guarded acts stay pending without a verifier.
+The parser checks `(witness target expression)`. A witness expression is a
+pinned `lang` call or a nonempty `and` or `or` group. Each language body
+remains typed data. Use `state_exports::admit_with_verifier` after
+authenticating the envelope. An unresolved expression leaves the act pending.
 
 [API reference](https://docs.rs/cbcl-parser) · [CBCL project](https://github.com/anuna-research/cbcl-rs)

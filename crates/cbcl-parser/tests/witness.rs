@@ -52,7 +52,10 @@ fn opaque_policy_and_role_alias_are_signed() {
         dialect_hash(&d),
         dialect_hash(&dialect(&rule().replace("3)", "4)")))
     );
-    let call = witness::obligations(&d).unwrap()[&None];
+    let call = witness::obligations(&d).unwrap()[&None]
+        .leaves()
+        .next()
+        .unwrap();
     assert_eq!(call.policy, &[parse("(arbitrary (:input 3))").unwrap()]);
     assert_eq!(call.pin, FIXTURE_PIN);
     assert_eq!(call.language, "fixture");
@@ -62,7 +65,7 @@ fn opaque_policy_and_role_alias_are_signed() {
 }
 
 #[test]
-fn only_a_single_pinned_language_per_declared_target() {
+fn only_one_expression_per_declared_target() {
     let r = rule();
     for clause in [
         format!("{r} {r}"),
@@ -196,7 +199,7 @@ fn structural_header_agrees_with_lean() {
         .unwrap();
     let text = String::from_utf8(run.stdout).unwrap();
     assert!(run.status.success(), "{text}");
-    assert_eq!(text.lines().count(), 140);
+    assert_eq!(text.lines().count(), 240);
     for row in text.lines() {
         let (expected, clause) = row.split_once('\t').unwrap();
         let actual = parse_dialect(&parse(&format!("{PREFIX} {clause})")).unwrap()).is_ok();

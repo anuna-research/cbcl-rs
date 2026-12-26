@@ -1,0 +1,26 @@
+(define journal (cbcl) @publisher
+  (roles (editor reviewer))
+  (extend review (decision) :from reviewer :to editor
+    (tell @editor decision))
+  (shape review (require :organisation string))
+  (protocol (then begin review))
+
+  (witness review
+    (and
+      (lang spindle
+        :pin "f1220d3851d4e7b5f6ba383ea86899c780603de311869714880232405d87bcff88c54"
+        (verify
+          (predicate panel ((organisation string)))
+          (given (panel "Sydney"))
+          (panel ?organisation)))
+      (or
+        (lang w3c-researcher-same-key-v1
+          :pin "f1220893719cdba48e2700a5a6f3b35c00243653605e37dd8ee6281d962ef64b8c587"
+          (verify
+            (issuer "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
+            (at "2026-07-01T00:00:00Z")))
+        (lang w3c-researcher-same-key-v1
+          :pin "f1220893719cdba48e2700a5a6f3b35c00243653605e37dd8ee6281d962ef64b8c587"
+          (verify
+            (issuer "did:key:z6MkqkvU4fDR9KkZHacVgTqDKwWkcAXJY2TfKsYnpm7G4KYr")
+            (at "2026-07-01T00:00:00Z")))))))

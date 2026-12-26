@@ -405,6 +405,7 @@ import LeanCbcl.StateExecutableCondition
 import LeanCbcl.BoundaryCanonicalOracle
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.WitnessGate
+import LeanCbcl.WitnessComposition
 import LeanCbcl.WitnessQuorum
 import LeanCbcl.WitnessEntries
 import LeanCbcl.SameKey

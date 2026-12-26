@@ -50,6 +50,16 @@ fn inspect(line: &str) {
 fn witness(body: &str) {
     if body.starts_with("(lang ") {
         body.lines().for_each(inspect);
+    } else if body.starts_with("(define journal ") && body.contains("(lang spindle") {
+        let source = include_str!("../../../crates/cbcl-vc/examples/composed-review.cbcl");
+        assert_eq!(read(body), read(source));
+        let d = install(body);
+        for module in [
+            cbcl_spindle::module(),
+            Researcher::module(SAME_KEY_PROFILE).unwrap(),
+        ] {
+            module.check(&d, Some("review")).unwrap();
+        }
     } else if body.starts_with("(witness publish-result") {
         let source = with_clause(ROUTES, "(witness", body);
         assert_eq!(read(&source), read(ROUTES));

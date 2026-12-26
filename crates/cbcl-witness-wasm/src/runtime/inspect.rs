@@ -1,6 +1,6 @@
 use super::{trap, LanguageModule, Trap, MAX_REQUEST};
 use crate::inspection::{CheckContext, DescribeContext, Description, MAX_REPLY};
-use alloc::{string::String, vec};
+use alloc::{string::String, vec, vec::Vec};
 use cbcl_core::{
     dialect::Dialect,
     sexpr::{is_symbol_char, Atom, SExpr},
@@ -27,22 +27,32 @@ impl LanguageModule {
         &self,
         d: &'a Dialect,
         target: Option<&str>,
-    ) -> Result<(DescribeContext, Obligation<'a>), InspectionError> {
-        let rule = obligations(d)
-            .map_err(Diagnostic)?
+        name: Option<&str>,
+    ) -> Result<Vec<Obligation<'a>>, InspectionError> {
+        let rules = obligations(d).map_err(Diagnostic)?;
+        let mut calls: Vec<_> = rules
             .get(&target)
-            .copied()
-            .ok_or(MissingTarget)?;
-        if rule.pin != self.semantics() {
+            .ok_or(MissingTarget)?
+            .leaves()
+            .filter(|call| call.pin == self.semantics())
+            .collect();
+        if calls.is_empty() {
             return Err(PinMismatch);
         }
-        Ok((
-            DescribeContext {
-                name: rule.language.into(),
-                pin: rule.pin.into(),
-            },
-            rule,
-        ))
+        if let Some(name) = name {
+            calls.retain(|call| call.language == name);
+            if calls.is_empty() {
+                return Err(Diagnostic("language differs from signed witness".into()));
+            }
+        }
+        Ok(calls)
+    }
+
+    fn language(rule: Obligation<'_>) -> DescribeContext {
+        DescribeContext {
+            name: rule.language.into(),
+            pin: rule.pin.into(),
+        }
     }
 
     /// Ask the pinned implementation for its topics or one operator's meaning.
@@ -53,8 +63,13 @@ impl LanguageModule {
         target: Option<&str>,
         topic: Option<&str>,
     ) -> Result<SExpr, InspectionError> {
-        let (language, _) = self.selected(d, target)?;
-        self.help(language, topic)
+        let calls = self.selected(d, target, None)?;
+        if calls.iter().any(|call| call.language != calls[0].language) {
+            return Err(Diagnostic(
+                "multiple names for this pin, use (lang name (describe))".into(),
+            ));
+        }
+        self.help(Self::language(calls[0]), topic)
     }
 
     fn help(
@@ -81,19 +96,17 @@ impl LanguageModule {
         Ok(SExpr::List(output))
     }
 
-    /// Check the signed policy against its dialect before any act exists.
+    /// Check every call pinned to this module at the target, in source order.
     /// A successful check is advisory. Verification always rechecks the policy.
     pub fn check(&self, d: &Dialect, target: Option<&str>) -> Result<(), InspectionError> {
-        let (language, rule) = self.selected(d, target)?;
-        self.check_policy(d, target, language, rule)
+        self.check_policies(d, target, &self.selected(d, target, None)?)
     }
 
-    fn check_policy(
+    fn check_policies(
         &self,
         d: &Dialect,
         target: Option<&str>,
-        language: DescribeContext,
-        rule: Obligation<'_>,
+        calls: &[Obligation<'_>],
     ) -> Result<(), InspectionError> {
         let mut fields = vec![];
         for shape in d
@@ -122,13 +135,16 @@ impl LanguageModule {
                 }
             }
         }
-        let ctx = CheckContext {
-            language,
-            dialect: d.name.clone(),
-            target: target.map(String::from),
-            fields,
-        };
-        self.query_guest("cbcl_check", &(ctx, rule.policy))
+        for &rule in calls {
+            let ctx = CheckContext {
+                language: Self::language(rule),
+                dialect: d.name.clone(),
+                target: target.map(String::from),
+                fields: fields.clone(),
+            };
+            self.query_guest::<()>("cbcl_check", &(ctx, rule.policy))?;
+        }
+        Ok(())
     }
 
     /// Evaluate a read-only (lang name (describe [topic])) or (lang name (check))
@@ -151,17 +167,15 @@ impl LanguageModule {
         if !lang.is_symbol("lang") {
             return Err(malformed());
         }
-        let (language, rule) = self.selected(d, target)?;
-        if language.name != *name {
-            return Err(Diagnostic("language differs from signed witness".into()));
-        }
+        let calls = self.selected(d, target, Some(name))?;
+        let language = Self::language(calls[0]);
         match call.as_slice() {
             [op] if op.is_symbol("describe") => self.help(language, None),
             [op, SExpr::Atom(Atom::Symbol(topic))] if op.is_symbol("describe") => {
                 self.help(language, Some(topic))
             }
             [op] if op.is_symbol("check") => {
-                self.check_policy(d, target, language, rule)?;
+                self.check_policies(d, target, &calls)?;
                 Ok(SExpr::List(vec![SExpr::Atom(Atom::Symbol("ok".into()))]))
             }
             _ => Err(malformed()),

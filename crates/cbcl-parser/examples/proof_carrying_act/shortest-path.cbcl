@@ -8,5 +8,5 @@
     (require :output integer))
   (witness publish-result
     (lang route-certificate-v1
-      :pin "f12208c804b04b4adff1a123fc1a7d73912d8951943cd8b48ae64f8e3113bff35f151"
+      :pin "f12202b2bdc4b895e2564e351a43a27bc4f07fc96fa90f1c38dc28464c13cc75de934"
       (program shortest-path))))

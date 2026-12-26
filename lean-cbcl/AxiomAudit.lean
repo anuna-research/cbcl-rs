@@ -8,6 +8,7 @@ import LeanCbcl.WitnessScope
 import LeanCbcl.WitnessTrace
 import LeanCbcl.WitnessAdmission
 import LeanCbcl.WitnessGate
+import LeanCbcl.WitnessComposition
 import LeanCbcl.StateAuthoredConditionConvergence
 import LeanCbcl.StateAuthoredConditionPlain
 import LeanCbcl.StateAuthoredConditionTests
@@ -3596,6 +3597,16 @@ editing only this file is enough to extend the audit.
 #print axioms CBCL.Witness.attachment_irrelevant
 #print axioms CBCL.Witness.parameter_permutation
 #print axioms CBCL.Witness.meet_valid
+#print axioms CBCL.Witness.join_valid
+#print axioms CBCL.Witness.Composition.and_valid
+#print axioms CBCL.Witness.Composition.or_valid
+#print axioms CBCL.Witness.Composition.and_invalid
+#print axioms CBCL.Witness.Composition.or_invalid
+#print axioms CBCL.Witness.Composition.scan_eq
+#print axioms CBCL.Witness.Composition.run_valid
+#print axioms CBCL.Witness.Composition.wrong_arity
+#print axioms CBCL.Witness.Composition.participant_agreement
+#print axioms CBCL.Witness.Composition.stable
 #print axioms CBCL.Witness.valid_iff
 #print axioms CBCL.Witness.admission_iff
 #print axioms CBCL.Witness.replay_mono

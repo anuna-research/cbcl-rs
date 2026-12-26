@@ -4,6 +4,7 @@ This reference describes dialect signing form **9**, message typed-address form 
 
 | To compute | Input |
 |---|---|
+| [Wasm verifier pin](witnesses.md#wasm-versioning) | SHA-256 of the execution profile, fuel allowance and exact module bytes |
 | Dialect self-address | SHA-256 of the canonical dialect projection with an empty name string |
 | Named dialect integrity hash | SHA-256 of the same projection with the actual name |
 | R4 dialect signature | The complete canonical bytes of the named projection |
@@ -11,6 +12,8 @@ This reference describes dialect signing form **9**, message typed-address form 
 | V3 message signature | A canonical list containing the domain, suite, and rendered message address |
 
 Render a 32-byte SHA-256 digest as lowercase base16 multibase over a multihash: the character `f`, then hex for bytes `12 20` (SHA2-256 code and digest length), then 64 lowercase hex digits. In the algorithms below, `addr(digest)` means this rendering. It performs no additional hash.
+
+The verifier `:pin` identifies the implementation. Both dialect projections include every pin, operator and policy argument. The JavaScript SDK’s `dialectHash` and Rust’s `canonical::dialect_name` return the self-address. For `with-roles :dialect` use the named integrity hash from `canonical::dialect_hash`.
 
 ## Encode a typed value
 
@@ -53,7 +56,7 @@ Append optional segments after `examples` in the following order. Compare names 
 4. **Causal locality**, for derive mode. Emit `(causal-locality derive)`. Default reject mode contributes zero children.
 5. **State**, when present. Emit `(state entry ...)` in declaration order, using the projections below.
 6. **State bounds**, when present. Emit `(state-bounds max-string max-list max-number max-fields)` with all four resolved integer values.
-7. **Witnesses**, when present. Append `(witness-v1 clause ...)` with each `(witness target (lang name :pin "digest" ...))` as a typed tree in source order. The complete verifier-specific body is signed without expansion. Changing a name, pin, argument type or declaration order changes the preimage. The [semantics pin](witnesses.md#wasm-versioning) includes the execution budget. Dialects without witnesses retain their form 8 bytes. The two role spellings `roles` and `:roles` produce the same segment.
+7. **Witnesses**, when present. Append `(witness-v1 clause ...)` with each `(witness target expression)` as a typed tree in source order. Sign every `and` and `or` head, its child order and nesting, and each `lang` call with its complete policy. Never flatten, reorder or deduplicate calls. The envelope signature covers every evidence slot, including skipped alternatives. Changing a name, pin, argument type or declaration order changes the preimage. The [semantics pin](witnesses.md#wasm-versioning) includes the execution budget. Dialects without witnesses retain their form 8 bytes. The two role spellings `roles` and `:roles` produce the same segment.
 
 See [witness statements and evidence](witnesses.md) for the separate proposal challenge.
 

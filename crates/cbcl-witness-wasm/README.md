@@ -20,6 +20,19 @@ Use `cbcl_witness_wasm::inspection::{DescribeContext, CheckContext, Description}
 verification request. See the [request fields](../../docs/reference/witnesses.md#verifier-function-parameters)
 for the source of each input.
 
+## Multiple packages
+
+For a [composed witness](../../docs/reference/witnesses.md#combining-verifiers),
+pass `Modules(&packages)` as the verifier, where `packages` contains references
+to the installed modules. The host dispatches each call by exact pin. An
+unavailable package returns `Unknown` for its own call. The core validates
+the evidence structure, isolates the child value and combines the verdicts.
+Each invocation has its own metered store. The guest ABI stays the same.
+
+`LanguageModule::check` checks every matching pin on a target. `inspect`
+also selects the requested language name. A successful check of one module
+does not establish that other packages are present.
+
 ## Verification
 
 The default build provides the [guest ABI](src/abi.rs). In a Rust guest,

@@ -29,6 +29,18 @@ closed schema, accreditation and `validFrom ≤ at < validUntil`. The authentica
 All reviewers who can read the act can read the credential. This profile
 performs no online revocation check.
 
+## Accept either issuer
+
+The [composed journal](examples/composed-review.cbcl) uses `and` to require
+a Spindle panel decision and `or` to accept either of two credential issuers.
+The [signed test](examples/credentialed_review/vectors.rs) checks that each
+issuer receives only its own evidence. It also tests the result when one
+of the two packages is unavailable.
+
+```sh
+cargo test --locked -p cbcl-vc --example credentialed_review composed_review
+```
+
 ## Inspect the opening cast
 
 The [peer review dialect](examples/peer-review.cbcl) calls

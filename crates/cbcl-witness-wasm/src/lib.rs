@@ -10,4 +10,4 @@ pub use cbcl_core::witness::{Scope, Verdict};
 #[cfg(feature = "runtime")]
 mod runtime;
 #[cfg(feature = "runtime")]
-pub use runtime::{InspectionError, LanguageModule, Trap, MAX_REQUEST};
+pub use runtime::{InspectionError, LanguageModule, Modules, Trap, MAX_REQUEST};

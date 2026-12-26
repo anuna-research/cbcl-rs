@@ -91,6 +91,15 @@ fn transport<'a>(d: &'a Dialect, v: &'a Value, case: &'a Value) -> Transport<'a>
 }
 
 fn replay(d: &Dialect, v: &Value, case: &Value) -> Result<AdmissionState, AdmissionError> {
+    replay_with(d, v, case, Researcher)
+}
+
+fn replay_with(
+    d: &Dialect,
+    v: &Value,
+    case: &Value,
+    verifier: impl cbcl_core::witness::Verifier,
+) -> Result<AdmissionState, AdmissionError> {
     assert_eq!(v["dialect"], dialect_hash(d));
     let root = &v["root"];
     let gate = transport(d, v, case);
@@ -102,7 +111,7 @@ fn replay(d: &Dialect, v: &Value, case: &Value) -> Result<AdmissionState, Admiss
         },
         message(root["message"].as_str().unwrap()),
         gate,
-        Researcher,
+        verifier,
     )
     .unwrap();
     assert_eq!(monitor.step().unwrap().state, AdmissionState::Accepted);

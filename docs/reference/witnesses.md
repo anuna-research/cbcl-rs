@@ -16,7 +16,7 @@ This journal requires a reviewer to present an issuer-signed credential. The rev
 
   (witness review
     (lang w3c-researcher-same-key-v1
-      :pin "f1220188c982911d22a7abb9bb92f73e1a501f2780938bab174371ca785d3a09db7a5"
+      :pin "f1220893719cdba48e2700a5a6f3b35c00243653605e37dd8ee6281d962ef64b8c587"
       (verify
         (issuer "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
         (at "2026-07-01T00:00:00Z")))))
@@ -30,7 +30,15 @@ CBCL reads `review` as the target, `w3c-researcher-same-key-v1` as the verifier 
 
 The [same-key verifier](../../crates/cbcl-vc/guest/examples/same_key.rs) verifies the issuer's Ed25519 signature, the authorised issuer, accreditation, organisation and fixed eligibility instant. Its closed credential format requires `credentialSubject.id` to be `did:key:<multibase>` for the authenticated `@<multibase>` reviewer. The act signature proves possession. No separate presentation or `cbclKey` claim is needed.
 
-The instant is fixed by the dialect. The validity interval includes its start and excludes its end. This profile does not check current revocation or support arbitrary JSON-LD credentials. Every recipient of the act can read the attached credential.
+This profile accepts a fixed credential format. Every recipient of the act can read the attached credential.
+
+### What time does a verifier use?
+
+Both researcher profiles take `at` from the signed policy. The host supplies no clock in `Request`. The Wasm guest has no clock or network imports. During `check` the guest parses the RFC 3339 instant. During `verify` it also authenticates the issuer's credential and tests `validFrom ≤ at < validUntil`. The [Lean model](../../lean-cbcl/LeanCbcl/SameKey.lean) uses decoded instants. The [replay cases](../../lean-cbcl/SameKeyOracle.lean) cover both boundaries and equivalent UTC offsets.
+
+In the journal, a credential whose validity interval covers 1 July 2026 can still qualify for a review signed in 2028. This policy checks the interval asserted by the issuer. It establishes neither the actual signing time nor current revocation status. Changing `at` changes the dialect hash. An actor's timestamp or hybrid logical clock alone cannot establish trusted wall time.
+
+A different verifier could require a time authority's signed receipt over the proposal challenge and the credential digest, then check the credential at the attested instant. It would need to verify both bindings. Separate `and` children cannot inspect each other's evidence. A receipt attests to a particular observation. Enforcing a deadline on actual delivery also requires a trusted observer of delivery. The bundled profiles implement only the fixed instant.
 
 ### Inspect the journal policy
 
@@ -54,30 +62,95 @@ cargo run --locked -p cbcl-vc --example credentialed_review
 
 A fresh signature can reuse the credential on a changed decision. Reusing the old signature fails authentication. Signing with a different subject's credential fails the witness check.
 
-## One form
+## Witness expressions
+
+A target is `cast` for the opening nomination or the name of an act. A cast requires roles. Each target can have one signed expression.
 
 ```text
-(witness target (lang name :pin "digest" expression ...))
+(witness target expression)
+
+expression = (lang name :pin "digest" policy ...)
+           | (and expression ...)
+           | (or expression ...)
 ```
 
-- `target` is `cast` for an opening nomination or a declared performative for each matching act. A cast requires roles. A target may occur once.
-- `name` is a symbol. The digest is a string containing `f1220` and 64 lowercase hexadecimal digits. The following zero or more S-expressions are opaque typed data. Nested names are local to that verifier.
-- Put one `:witness` value on the corresponding message. Place cast evidence after `:dialect` in `with-roles` and act evidence on the inner simple act. If a verifier requires no data, use `:witness ()`.
-- If both apply at a root, check each separately. A verifier sees only its own evidence. Later acts rely on the accepted nomination. Protocol `all` and `any` keep their usual causal meaning.
+Each group needs at least one operand. Groups can nest. A `lang` call ends CBCL's interpretation of the expression. The name is a symbol. The digest is a string with `f1220` followed by 64 lowercase hexadecimal digits. The verifier owns the zero or more policy forms after the digest, including any internal use of `and` or `or`.
 
-The [grammar](../cbcl-grammar.abnf) covers the header. Installation checks targets, duplicates, pins and limits. It does not execute the body. A verifier must check the entire policy and evidence shape it accepts. CBCL supplies no global policy names, expression evaluation, thread reads or external evidence retrieval.
+The [grammar](../cbcl-grammar.abnf) keeps `all` and `any` for causal prerequisites in `protocol`. There is no witness negation. Installation checks every branch for valid framing, pins, limits and unique targets. It never runs a verifier.
+
+## Combining verifiers
+
+The [composed journal](../../crates/cbcl-vc/examples/composed-review.cbcl) requires the reviewer's organisation to be on the panel **and** a credential from **either** approved issuer. Spindle checks the signed `:organisation` field. The two credential calls use the same implementation with different issuer arguments. A valid credential must bind that organisation to the act signer.
+
+```cbcl
+(define journal (cbcl) @publisher
+  (roles (editor reviewer))
+  (extend review (decision) :from reviewer :to editor
+    (tell @editor decision))
+  (shape review (require :organisation string))
+  (protocol (then begin review))
+
+  (witness review
+    (and
+      (lang spindle
+        :pin "f1220d3851d4e7b5f6ba383ea86899c780603de311869714880232405d87bcff88c54"
+        (verify
+          (predicate panel ((organisation string)))
+          (given (panel "Sydney"))
+          (panel ?organisation)))
+      (or
+        (lang w3c-researcher-same-key-v1
+          :pin "f1220893719cdba48e2700a5a6f3b35c00243653605e37dd8ee6281d962ef64b8c587"
+          (verify
+            (issuer "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
+            (at "2026-07-01T00:00:00Z")))
+        (lang w3c-researcher-same-key-v1
+          :pin "f1220893719cdba48e2700a5a6f3b35c00243653605e37dd8ee6281d962ef64b8c587"
+          (verify
+            (issuer "did:key:z6MkqkvU4fDR9KkZHacVgTqDKwWkcAXJY2TfKsYnpm7G4KYr")
+            (at "2026-07-01T00:00:00Z")))))))
+```
+
+### Attach evidence
+
+Use one `:witness` on the inner simple act, or after `:dialect` on the outer `with-roles` for a cast. A single `lang` takes its ordinary evidence value. For each group, write a list with **one entry per child, in declaration order**, even for `or`. The complete attachment is signed.
+
+For the journal above, a reviewer with the second issuer's credential sends `:witness (() (() "…"))`, replacing the ellipsis with the compact credential. The first `()` is Spindle's empty proof. The nested pair belongs to `or`. The first credential verifier rejects `()` and the second checks the supplied string. An empty list is ordinary evidence whose meaning belongs to the verifier. It never instructs CBCL to skip a check.
+
+Every leaf receives the same authenticated context and proposal challenge for that target, plus its own policy and evidence. The host checks the entire list structure before evaluating the target. A missing or extra slot anywhere invalidates the attachment, including inside a branch that evaluation could skip.
+
+Run the [signed example](../../crates/cbcl-vc/examples/credentialed_review/vectors.rs) to check both issuers, swapped credentials, missing packages, malformed lists and tampered evidence.
+
+```sh
+cargo test --locked -p cbcl-vc --example credentialed_review composed_review
+```
+
+### Combine verdicts
+
+| Group | Valid | Invalid | Unknown |
+| --- | --- | --- | --- |
+| `and` | Every child is valid | At least one child is invalid | Otherwise |
+| `or` | At least one child is valid | Every child is invalid | Otherwise |
+
+Evaluation proceeds left to right. An invalid conjunct or valid alternative settles its group. Unknown never settles a group by itself. For example, a valid panel decision and one valid credential suffice even when the other credential check is unknown. An invalid panel decision rejects the review regardless of the credentials.
+
+If the root has both cast and act checks, both expressions must pass. Ordinary authentication, role and causal checks always apply. Later acts rely on the accepted nomination.
 
 ## Admission and replay
+
+Two participants can replay the same signed messages at different times. They need the same dialect, authenticated context and causal history, and the exact packages named by the applicable pins. Distribute those packages with the dialect so a participant can verify offline. The [signed journal test](../../crates/cbcl-vc/examples/credentialed_review/vectors.rs) replays each review with two independent monitors, different package order and an extra unrelated verifier.
+
+Without any verifier installed, a well-formed guarded review in this example stays pending. Each call returns `unknown`. Replay the same messages when the packages arrive. The reviewer need not sign again. A malformed attachment can already be rejected without running any code from a package.
 
 | Condition | Result |
 | --- | --- |
 | No applicable check | Ordinary admission |
-| Required attachment missing, duplicated or oversized | Invalid |
-| Exact verifier unavailable | Unknown |
-| Verifier returns a verdict | Use that verdict |
-| Metered verifier traps or exceeds its budget | Invalid |
+| Required attachment missing, duplicated, oversized or structurally malformed | Invalid |
+| Exact verifier unavailable | Unknown for that leaf |
+| Verifier returns a verdict | Use that verdict for its leaf |
+| Metered verifier traps or exceeds its budget | Invalid for that leaf |
 
-Only a valid act can contribute to state, authorize a successor or pass the [quorum registration gate](quorum-runtime.md#witness-admission). An invalid result dominates unknown. A pending act has no effect. If a package is missing, obtain the exact version and replay the signed input. A verifier can also return `Unknown` for an inconclusive judgement.
+Only a valid act can contribute to state, authorize a successor or pass the [quorum registration gate](quorum-runtime.md#witness-admission). An invalid ordinary check or target rejects admission even when another target is unknown. A pending act has no effect. If a package is missing, obtain the exact version and replay the signed input. A verifier can also return `Unknown` for an inconclusive judgement.
 
 In a guarded dialect `:witness` is reserved for applicable checks. In a plain dialect it can still be an ordinary application field. `:signer` is reserved on simple messages. An application-supplied `:sender` is routing metadata.
 
@@ -85,13 +158,13 @@ In a guarded dialect `:witness` is reserved for applicable checks. In a plain di
 
 Authenticate the whole envelope, including any outer nomination and both attachments. A `signed` wrapper by itself only identifies the claimed key. Use `cbcl_core::admission::AdmissionMonitor::with_verifier` or `cbcl_parser::state_exports::admit_with_verifier` on already authenticated inputs. The default path leaves calls pending when the verifier is unavailable.
 
-Implement `cbcl_core::witness::Verifier` for a trusted native verifier, or enable the `runtime` feature of `cbcl-witness-wasm` and supply a `LanguageModule`. The [request](../../crates/cbcl-core/src/witness/mod.rs) contains the language name, pin, policy, scope, authenticated signer, witness-free simple message, sealed cast, proposal challenge and one evidence value. Native implementations are responsible for exact pin selection, determinism, termination and isolation. The Wasm runner checks the pin before execution. Use `LanguageModule::explain` for a local reason when a guest provides one.
+Implement `cbcl_core::witness::Verifier` for a trusted native verifier, or enable the `runtime` feature of `cbcl-witness-wasm` and supply a `LanguageModule` or `Modules(&[panel, credentials])` for several installed packages. The [request](../../crates/cbcl-core/src/witness/mod.rs) contains the language name, pin, policy, scope, authenticated signer, witness-free simple message, sealed cast, proposal challenge and one evidence value. Native implementations are responsible for exact pin selection, determinism, termination and isolation. The Wasm runner checks the pin before execution. Use `LanguageModule::explain` for a local reason when a guest provides one.
 
 Use `witness::statement` to construct a challenge before collecting a proposal-specific proof. The challenge binds the dialect hash, scope, signer, cast bindings or root address, and witness-free act. A role-free opener uses `begin`. This avoids circular commitments. The final signature covers the attachment too. A verifier decides whether the proof is reusable or tied to this particular challenge.
 
 ## Language entry points
 
-Each `lang` declaration identifies one dependency by language name and exact pin. There is no separate dependency list. Hosts can enumerate `cbcl_core::witness::obligations`, cache packages by pin and replay a pending act after obtaining its package. See the [Rust host example](../../docs/guide/rust-host.md#inspect-a-witness-before-receiving-a-message).
+Each `lang` declaration identifies one dependency by language name and exact pin. There is no separate dependency list. Hosts can enumerate the expression for each target through `cbcl_core::witness::obligations` and its `leaves()` iterator, cache packages by pin and replay a pending act after obtaining its package. See the [Rust host example](../../docs/guide/rust-host.md#inspect-a-witness-before-receiving-a-message).
 
 The host supplies a different typed context for each operation. A caller cannot supply the context as an extra argument in the policy.
 
@@ -109,7 +182,7 @@ For an installed dialect, select an act such as `mint` or the `cast` target and 
 (lang spindle (check))
 ```
 
-The [inspection API](../../crates/cbcl-witness-wasm/src/runtime/inspect.rs) takes the pin and policy from that target. `describe` receives no policy. `check` gets the policy without live data. Both run in fresh, metered stores. Neither can execute a verification through the host or affect admission. The package authors provide the help text. A pin fixes those bytes without establishing that the text accurately describes the implementation.
+The [inspection API](../../crates/cbcl-witness-wasm/src/runtime/inspect.rs) takes the pin and policy from that target. A module checks every matching occurrence of its pin, including repeated calls with different arguments. The `inspect` form also selects by language name. Check each required module for full coverage. `describe` receives no policy. `check` gets the policy without live data. Both run in fresh, metered stores. Neither can execute a verification through the host or affect admission. The package authors provide the help text. A pin fixes those bytes without establishing that the text accurately describes the implementation.
 
 Only `verify` receives the authenticated request. The host invokes it during admission and replay, even if nobody previously called `check`. A failed or unavailable inspection does not change the verdict. The signed witness must contain a verification policy. An inspection form alone is invalid as a Spindle policy.
 
@@ -157,7 +230,7 @@ The [peer review dialect](../../crates/cbcl-vc/examples/peer-review.cbcl) checks
 
   (witness cast
     (lang w3c-researcher-jwt-v1
-      :pin "f12208bb0d1422196a9437289f6734f2cb53976d01bbd31cb3261fdae5fb0f49df24d"
+      :pin "f1220e054d207c007461300b8c8a734416ec5265a13f19c6ec3f79c1844f19f7bece7"
       (verify
         (issuer "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
         (at "2026-07-01T00:00:00Z")
@@ -184,7 +257,7 @@ The [treasury](../../crates/cbcl-spindle/examples/treasury.cbcl) contains a loca
 ```cbcl
   (witness mint
     (lang spindle
-      :pin "f1220244b7785c65bd9384b455902556d55be631d2f235daff07ab0ec3cf5ab12bfed"
+      :pin "f1220d3851d4e7b5f6ba383ea86899c780603de311869714880232405d87bcff88c54"
       (verify
         (predicate accredited ((holder symbol)))
         (predicate mandate ((to symbol) (amount integer) (book string)))
@@ -245,7 +318,7 @@ Run `cargo run --locked -p cbcl-spindle --example mint` to vary each input.
 ```cbcl
   (witness publish-result
     (lang route-certificate-v1
-      :pin "f12208c804b04b4adff1a123fc1a7d73912d8951943cd8b48ae64f8e3113bff35f151"
+      :pin "f12202b2bdc4b895e2564e351a43a27bc4f07fc96fa90f1c38dc28464c13cc75de934"
       (program shortest-path)))
 ```
 
@@ -259,7 +332,7 @@ cargo test --locked -p cbcl-vc --test peer_review
 
 ## Wasm versioning
 
-Distribute the package alongside the dialect. A pin identifies code and semantics. It cannot reconstruct missing bytes. The [runtime](../../crates/cbcl-witness-wasm/src/runtime.rs) uses a fresh store without imports, a 16 MiB memory ceiling, 4,096 table elements, a 2 MiB encoded request limit and 100,000,000 fuel units per call including allocation. Fuel limits execution under a fixed cost model. It gives no asymptotic complexity or wall-time guarantee.
+Distribute the package alongside the dialect. The Wasm pin and the dialect hash both use CBCL's `f1220` SHA-256 multihash encoding. The pin identifies the verifier package and execution profile. The [dialect hash](canonical-encoding.md) covers the canonical dialect, including the expression tree, all pins and every policy argument. In the composed journal the two issuers share a verifier pin. Changing just one issuer changes the dialect hash. A pin cannot reconstruct missing bytes. The [runtime](../../crates/cbcl-witness-wasm/src/runtime.rs) uses a fresh store without imports, a 16 MiB memory ceiling, 4,096 table elements, a 2 MiB encoded request limit and 100,000,000 fuel units per call including allocation. Fuel limits execution under a fixed cost model. It gives no asymptotic complexity or wall-time guarantee.
 
 The v3 pin is the CBCL multihash of SHA-256 over the following concatenation.
 
@@ -271,13 +344,15 @@ exact Wasm bytes
 
 Each `\0` denotes one zero byte. No line breaks are included. The profile version fixes the [ABI](../../crates/cbcl-witness-wasm/src/abi.rs), instruction restrictions and resource limits. Change the version for incompatible semantics. The signed source contains no separate budget option.
 
-The core bounds all witness declarations together to 2,048 nodes and 128 KiB of atoms. Each attachment is limited to 16,384 nodes and 1 MiB of atoms. Both walks have a depth limit of 32. These are additional to ordinary parser limits.
+A target may contain up to 16 calls, including alternatives. Each invoked Wasm call has its own budget. A root can have two targets. The core bounds all witness declarations together to 2,048 nodes and 128 KiB of atoms. Each attachment is limited to 16,384 nodes and 1 MiB of atoms. Both walks have a depth limit of 32. These are additional to ordinary parser limits.
 
 ## Machine-checked guarantees
 
 [Lean admission](../../lean-cbcl/LeanCbcl/WitnessGate.lean) and [replay](../../lean-cbcl/LeanCbcl/Witness.lean) establish that ordinary checks remain mandatory, plain admission is unchanged and adding missing immutable packages preserves terminal results. The [quorum proof](../../lean-cbcl/LeanCbcl/WitnessQuorum.lean) projects gated executions to ordinary bounded-counter executions and requires accepted gates for final effects.
 
 The [installed grammar](../../lean-cbcl/LeanCbcl/WitnessInstalled.lean) is deterministic context-free. The [trace results](../../lean-cbcl/LeanCbcl/WitnessTrace.lean) assume fixed local checks on authenticated letters. These claims concern the CBCL framing and protocol language. A guest can perform arbitrary metered computation. The [budget model](../../lean-cbcl/LeanCbcl/WitnessBudget.lean) assumes faithful charging.
+
+The [composition proofs](../../lean-cbcl/LeanCbcl/WitnessComposition.lean) characterise valid and invalid results at any group size. They prove that the short-circuit loop agrees with the full fold and that extending the package store preserves terminal verdicts. The `participant_agreement` theorem proves equal verdicts for the same expression and evidence when the two stores agree on all referenced pins. The [Rust comparison](../../crates/cbcl-parser/tests/witness_composition/mod.rs) runs [686 Lean cases](../../lean-cbcl/WitnessCompositionOracle.lean) through both act and cast admission. The [header comparison](../../crates/cbcl-parser/tests/witness.rs) checks 240 forms against the deterministic grammar. These are finite implementation checks.
 
 Rust tests compare concrete headers, keywords, admission, route certificates, grounding plans and quorum traces against live Lean oracles. The [Spindle binding proofs](../../lean-cbcl/LeanCbcl/SpindleBindings.lean) establish exact types, scope, independence from field order and all-or-nothing binding on decoded inputs. The `participant_agreement` theorem shows that participants who agree on the selected inputs obtain the same verdict under the same policy. The [Spindle bridge](../../lean-cbcl/SpindleBridge.lean) connects successful binding to support in the upstream modal closure, assuming faithful grounding and completed evaluation.
 
@@ -302,26 +377,3 @@ cargo test --locked -p cbcl-vc --example credentialed_review --test peer_review 
 cargo test --locked -p cbcl-spindle -- --include-ignored
 cargo test --locked -p cbcl-spindle-guest --lib expansion_plan_matches_lean -- --ignored
 ```
-
-## Proposal for combining verifiers
-
-**Design sketch only.** The current grammar accepts one `lang` per witness. The existing `all` and `any` inside `protocol` combine causal prerequisites. They cannot currently combine witness verdicts.
-
-A possible extension would keep one signed expression per target and allow complete verifier calls as leaves. This sketch uses symbolic names for pinned calls.
-
-```text
-(witness mint
-  (all mandate
-       (any bank-credential cooperative-credential)))
-```
-
-The mint would require a mandate plus either credential. Every leaf would see the same authenticated act and only its own evidence. A missing verifier package would leave that leaf unknown.
-
-| Operator | Valid | Invalid | Unknown |
-| --- | --- | --- | --- |
-| `all` | Every child is valid | At least one child is invalid | Otherwise |
-| `any` | At least one child is valid | Every child is invalid | Otherwise |
-
-For example, if the bank credential verifies and the cooperative verifier is unavailable, the credential choice is valid. An unknown mandate still leaves the whole check unknown. An invalid mandate rejects the mint.
-
-A specification would also need to define how the signature covers each call, how attachments map to leaves and how to bound the total work. The sketch assumes nonempty groups. It changes neither the current wire format nor the checked Lean claims above.

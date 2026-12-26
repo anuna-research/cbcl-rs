@@ -8,7 +8,7 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 
 ### Added
 
-- [Witnesses](docs/reference/witnesses.md) require one pinned verifier for a cast or named act. Evidence travels inline. The core and parser have no runtime dependency on Wasm.
+- [Witnesses](docs/reference/witnesses.md) combine pinned verifier calls with `and` and `or` for a cast or named act. Each group takes one evidence value per child. Evidence travels inline. The core and parser have no runtime dependency on Wasm.
 - Optional metered Wasm execution and examples for Spindle, credentialed review and shortest-path certificates.
 - Optional Wasm `describe` and `check` entry points expose operator help and static diagnostics. Spindle supports both and the explicit `(verify …)` form. The v3 verification ABI is unchanged.
 - The [journal](crates/cbcl-vc/examples/credentialed-review.cbcl) and [peer review](crates/cbcl-vc/examples/peer-review.cbcl) credential verifiers support `describe`, `check` and an explicit `verify` call. The cast verifier takes an approved set of universities in addition to the issuer and eligibility instant.
@@ -17,6 +17,7 @@ in pre-1.0 development, and compatibility changes are called out explicitly.
 
 ### Changed
 
+- `witness::obligations` now returns an `Expression` per target. Its `leaves()` iterator lists every pinned call in order.
 - Canonical form 9 signs the full witness declarations. Existing witness-free dialect bytes are unchanged. Rust `Dialect` literals need `witnesses: Default::default()`.
 - `:signer` is reserved on simple messages. The host supplies the authenticated signer separately.
 

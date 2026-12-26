@@ -244,3 +244,15 @@ impl Verifier for &LanguageModule {
         self.explain(request).0
     }
 }
+
+/// Resolve each leaf by exact pin. Unavailable alternatives stay unknown.
+pub struct Modules<'a>(pub &'a [&'a LanguageModule]);
+
+impl Verifier for Modules<'_> {
+    fn verify(&self, request: &Request<'_>) -> Verdict {
+        self.0
+            .iter()
+            .find(|m| m.semantics() == request.obligation.pin)
+            .map_or(Verdict::Unknown, |m| m.verify(request))
+    }
+}

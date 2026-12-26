@@ -13,3 +13,10 @@ def main : IO Unit := do
       for body in ["", " ()", " (from x (then))", " any :keyword (nested (a 3))"] do
         let form := s!"(witness {target} ({header}{body}))"
         IO.println s!"{check [] (some .declaration) form}\t{form}"
+  let call := s!"(lang test :pin {pin} (and) (or))"
+  for op in ["and","or","all","any","not"] do
+    for target in ["cast","review"] do
+      for args in ["", call, call ++ " " ++ call, "x", "()", call ++ " x", "(and)",
+          s!"(or {call} (and {call}))", s!"(or {call} (and))", s!"(lang and :pin {pin})"] do
+        let form := s!"(witness {target} ({op} {args}))"
+        IO.println s!"{check [] (some .declaration) form}\t{form}"

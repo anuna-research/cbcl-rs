@@ -9,13 +9,13 @@ set_option autoImplicit false
 namespace CBCL.WitnessSyntax
 open FormalLanguage
 
-/-- Only three spellings require special token classes. -/
+/-- The two group heads have identical framing. -/
 inductive Tag where
-  | scalar | text | keyword | symbol | witness | lang | pin
+  | scalar | text | keyword | symbol | witness | lang | pin | connective
   deriving DecidableEq, Repr
 
 /-- The complete lexical alphabet. -/
-def Tag.values : List Tag := [.scalar, .text, .keyword, .symbol, .witness, .lang, .pin]
+def Tag.values : List Tag := [.scalar, .text, .keyword, .symbol, .witness, .lang, .pin, .connective]
 
 /-- The decoder retracts the finite representation on every constructor. -/
 def Tag.codec : FiniteCodec Tag where
@@ -26,7 +26,7 @@ def Tag.codec : FiniteCodec Tag where
   decode_encode x := by cases x <;> rfl
 
 /-- Names recognised when reading a list head. -/
-def heads : List (String × Tag) := [("witness", .witness), ("lang", .lang)]
+def heads : List (String × Tag) := [("witness", .witness), ("lang", .lang), ("and", .connective), ("or", .connective)]
 
 /-- No inspection of verifier-specific names. -/
 def classify : Atom → Tag
@@ -37,12 +37,12 @@ def classify : Atom → Tag
 
 /-- Residual productions for a sequence of siblings. -/
 inductive Frame where
-  | start | target | body | name | pin | digest | policy | complete | single | other | bad
+  | start | target | body | name | pin | digest | policy | group | operands | complete | single | other | bad
   deriving DecidableEq, Repr
 
 /-- Finite frame alphabet. -/
 def Frame.values : List Frame :=
-  [.start,.target,.body,.name,.pin,.digest,.policy,.complete,.single,.other,.bad]
+  [.start,.target,.body,.name,.pin,.digest,.policy,.group,.operands,.complete,.single,.other,.bad]
 
 /-- Frames are sufficient for both stack symbols and control states. -/
 def frames : FiniteCodec Frame where
@@ -64,12 +64,17 @@ inductive Child where
 def advance : Frame → Child → Frame
   | .start, .atom .witness => .target
   | .start, .atom .lang => .name
+  | .start, .atom .connective => .group
   | .start, .node .complete => .single
   | .start, _ => .other
   | .target, .atom .symbol => .body
   | .target, .atom .lang => .body
   | .target, .atom .witness => .body
-  | .body, .node .policy => .complete
+  | .target, .atom .connective => .body
+  | .body, .node .policy | .body, .node .operands => .complete
+  | .group, .node .policy | .group, .node .operands => .operands
+  | .operands, .node .policy | .operands, .node .operands => .operands
+  | .name, .atom .connective => .pin
   | .name, .atom .symbol => .pin
   | .name, .atom .lang => .pin
   | .name, .atom .witness => .pin
@@ -88,7 +93,7 @@ inductive Entry where
 def accept (entry : Entry) (s : Frame) : Bool :=
   match entry with
   | .declaration => s == .single
-  | .evidence => s == .single || s == .target || s == .name || s == .other
+  | .evidence => s == .single || s == .target || s == .name || s == .group || s == .other
 
 /-- Once the verifier header is recognised, no child can change its status. -/
 theorem policy_body (xs : List Child) : xs.foldl advance .policy = .policy := by

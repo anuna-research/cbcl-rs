@@ -8,7 +8,7 @@
 
   (witness cast
     (lang w3c-researcher-jwt-v1
-      :pin "f12208bb0d1422196a9437289f6734f2cb53976d01bbd31cb3261fdae5fb0f49df24d"
+      :pin "f1220e054d207c007461300b8c8a734416ec5265a13f19c6ec3f79c1844f19f7bece7"
       (verify
         (issuer "did:key:z6MkmNL6xksdEJENGk9Z1qqGsY5njKQdjU1UhnUEUvWyQUVX")
         (at "2026-07-01T00:00:00Z")

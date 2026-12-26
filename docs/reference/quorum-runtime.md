@@ -64,9 +64,9 @@ Physical durability is a host obligation, not a property of an in-memory test lo
 
 ## Witness admission
 
-For [witness obligations](witnesses.md), pin the dialect on `with-roles`. Implement `Authentication::witness_verifier` on each replica and keep the pinned verifier available for recovery. The host authenticates the complete message before dispatch.
+For [witness obligations](witnesses.md), pin the dialect on `with-roles`. Implement `Authentication::witness_verifier` on each replica and keep the pinned packages available for recovery. The host authenticates the complete message before dispatch.
 
-`Context::from_instance` verifies the cast and opener. `Replica::recover` rechecks genesis and replays candidate registration. A missing verifier can prevent recovery. Restore it and retry with the original journal.
+`Context::from_instance` verifies the cast and opener. `Replica::recover` rechecks genesis and replays candidate registration. An unknown leaf can leave a group unresolved. A valid alternative can discharge an `or` group. If the overall result is unknown, restore the missing packages and retry with the original journal.
 
 Use `intend_with_witness` with a `WitnessAuthor`. The binder fixes the payment fields before calling `present(statement)`. Return a single S-expression containing the evidence. The binder checks the completed act locally. The host signs it, including the attachment.
 

@@ -11,7 +11,10 @@ use crate::{
 };
 use alloc::{collections::BTreeMap, string::String, vec};
 
-/// Conjunction takes the minimum. Only Valid discharges an obligation.
+mod expression;
+pub use expression::{Expression, MAX_CALLS};
+
+/// Conjunction takes the minimum and disjunction the maximum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Verdict {
     Invalid,
@@ -75,7 +78,7 @@ pub struct Obligation<'a> {
 }
 
 /// None denotes the sealed nomination, Some(verb) an act.
-pub fn obligations(d: &Dialect) -> Result<BTreeMap<Option<&str>, Obligation<'_>>, String> {
+pub fn obligations(d: &Dialect) -> Result<BTreeMap<Option<&str>, Expression<'_>>, String> {
     use crate::shape::ShapeRule;
     if !bounded(&d.witnesses, 2048, 131072) {
         return Err("resource-limit: witness declaration size".into());
@@ -98,21 +101,11 @@ pub fn obligations(d: &Dialect) -> Result<BTreeMap<Option<&str>, Obligation<'_>>
             return Err("expected witness declaration".into());
         };
 
-        let [head, SExpr::Atom(Atom::Symbol(target)), SExpr::List(body)] = xs.as_slice() else {
-            return Err("expected (witness target (lang name :pin digest ...))".into());
+        let [head, SExpr::Atom(Atom::Symbol(target)), body] = xs.as_slice() else {
+            return Err("expected (witness target expression)".into());
         };
-        let [lang, SExpr::Atom(Atom::Symbol(language)), SExpr::Atom(Atom::Keyword(key)), SExpr::Atom(Atom::Str(pin)), policy @ ..] =
-            body.as_slice()
-        else {
-            return Err("expected (lang name :pin digest ...)".into());
-        };
-        if !head.is_symbol("witness")
-            || !lang.is_symbol("lang")
-            || language.is_empty()
-            || key != "pin"
-            || crate::multihash::decode(pin).is_none()
-        {
-            return Err("expected witness with a named lang and canonical :pin".into());
+        if !head.is_symbol("witness") {
+            return Err("expected witness declaration".into());
         }
         let scope = match target.as_str() {
             "cast" if !d.roles.is_empty() => None,
@@ -120,17 +113,10 @@ pub fn obligations(d: &Dialect) -> Result<BTreeMap<Option<&str>, Obligation<'_>>
             name if d.defines_performative(name) => Some(name),
             _ => return Err(alloc::format!("undeclared witness target {target}")),
         };
-        if scopes
-            .insert(
-                scope,
-                Obligation {
-                    language,
-                    pin,
-                    policy,
-                },
-            )
-            .is_some()
-        {
+        let mut remaining = MAX_CALLS;
+        let expression = Expression::parse(body, &mut remaining)
+            .map_err(|e| alloc::format!("witness {target}: {e}"))?;
+        if scopes.insert(scope, expression).is_some() {
             return Err(alloc::format!("duplicate witness target {target}"));
         }
     }
@@ -210,7 +196,7 @@ impl Verifier for Unavailable {
 }
 
 /// Immutable input for a single call. The host authenticates the envelope
-/// before admission. No verifier receives another target's evidence.
+/// before admission. Each verifier receives only its own evidence.
 #[non_exhaustive]
 pub struct Request<'a> {
     pub obligation: Obligation<'a>,
@@ -261,22 +247,26 @@ pub fn verify(
         if scope == Scope::Cast && !nomination {
             continue;
         }
-        let (obligation, evidence) = match (rules.get(&key), attachment) {
+        let (expression, data) = match (rules.get(&key), attachment) {
             (None, None) => continue,
-            (Some(rule), Some(value)) if bounded_attachment(value) => (*rule, value),
+            (Some(rule), Some(value)) if bounded_attachment(value) && rule.accepts_shape(value) => {
+                (rule, value)
+            }
             _ => return Invalid,
         };
         let Ok(statement) = statement::challenge(d, msg, &simple, signer, root, scope) else {
             return Invalid;
         };
-        result = result.min(verifier.verify(&Request {
-            obligation,
-            scope,
-            signer,
-            simple: &simple,
-            cast,
-            statement: &statement,
-            evidence,
+        result = result.min(expression.evaluate(data, &|obligation, evidence| {
+            verifier.verify(&Request {
+                obligation,
+                scope,
+                signer,
+                simple: &simple,
+                cast,
+                statement: &statement,
+                evidence,
+            })
         }));
         if result == Invalid {
             break;

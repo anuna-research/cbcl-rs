@@ -77,7 +77,10 @@ fn generate(d: &Dialect, case: Case, nominated: u8) -> Value {
 fn golden_vectors() {
     let d = install(SOURCE);
     let mut generated = generate(&d, Case::Good, 2);
-    let obligation = cbcl_core::witness::obligations(&d).unwrap()[&Some("review")];
+    let obligation = cbcl_core::witness::obligations(&d).unwrap()[&Some("review")]
+        .leaves()
+        .next()
+        .unwrap();
     assert_eq!(obligation.language, SAME_KEY_PROFILE);
     assert_eq!(obligation.pin, module().semantics());
     let [call] = obligation.policy else {
@@ -201,4 +204,119 @@ fn legacy_claims_and_presentations_are_not_same_key_credentials() {
             AdmissionState::Rejected(CausalViolation::Witness { .. })
         ));
     }
+}
+
+#[test]
+fn composed_review_routes_two_languages_and_either_issuer() {
+    use cbcl_witness_wasm::Modules;
+    let source = include_str!("../composed-review.cbcl");
+    let d = install(source);
+    let panel = cbcl_spindle::module();
+    let vc = module();
+    let target = Some("review");
+    let packages = [panel, vc];
+    for package in packages {
+        package.check(&d, target).unwrap();
+    }
+    // Inspection must check even a repeated pin's second policy.
+    let second = did(&SigningKey::from_bytes(&[99; 32]));
+    assert!(source.contains(&second));
+    let malformed = install(&source.replace(&second, "not-a-key"));
+    assert!(matches!(
+        vc.check(&malformed, target),
+        Err(InspectionError::Diagnostic(_))
+    ));
+    assert!(inspect(&malformed, &format!("(lang {SAME_KEY_PROFILE} (check))")).is_err());
+
+    let actor = SigningKey::from_bytes(&[2; 32]);
+    let first = issue(&actor, "Sydney", None, Case::Good);
+    // The second key is untrusted in the single-issuer example.
+    let other = issue(&actor, "Sydney", None, Case::WrongIssuer);
+    let v = generate(&d, Case::Good, 2);
+    let original = &v["reviews"][0];
+    let attach = |data: &str| {
+        let text = original["message"]
+            .as_str()
+            .unwrap()
+            .replace(&format!("\"{first}\""), data);
+        let mut act = signed(&text, &actor);
+        act["challenge"] = original["challenge"].clone();
+        act
+    };
+    let left = attach(&format!(r#"(() ("{first}" ()))"#));
+    let right = attach(&format!(r#"(() (() "{other}"))"#));
+    // A second participant installs the dialect independently and loads the
+    // packages in reverse order alongside an unrelated credential verifier.
+    let peer = install(source);
+    let peer_vc = LanguageModule::new(include_bytes!("../../src/same_key.wasm")).unwrap();
+    let extra = Researcher::module(cbcl_vc::PROFILE).unwrap();
+    let agree = |item: &Value| {
+        let result = replay_with(&d, &v, item, Modules(&packages)).unwrap();
+        let other = replay_with(&peer, &v, item, Modules(&[extra, &peer_vc, panel])).unwrap();
+        assert_eq!(result, other);
+        result
+    };
+    for item in [&left, &right] {
+        assert_eq!(
+            replay_with(&d, &v, item, cbcl_core::witness::Unavailable).unwrap(),
+            AdmissionState::Pending
+        );
+        for missing in [panel, vc] {
+            assert_eq!(
+                replay_with(&d, &v, item, missing).unwrap(),
+                AdmissionState::Pending
+            );
+        }
+        assert_eq!(agree(item), AdmissionState::Accepted);
+    }
+    let mut changed = right.clone();
+    changed["signature"] = left["signature"].clone();
+    assert!(matches!(
+        replay_with(&d, &v, &changed, Modules(&packages)),
+        Err(AdmissionError::Authentication(_))
+    ));
+    for data in [
+        format!(r#"(() ("{other}" "{first}"))"#), // credentials under the wrong issuers
+        format!(r#"(extra ("{first}" ()))"#),     // Spindle accepts only ()
+        format!(r#"(() ("{first}"))"#),           // omitted sibling slot
+    ] {
+        assert!(matches!(
+            agree(&attach(&data)),
+            AdmissionState::Rejected(CausalViolation::Witness { .. })
+        ));
+    }
+}
+
+#[test]
+fn dialect_hash_commits_to_each_pin_and_its_arguments() {
+    use cbcl_core::canonical::dialect_name;
+    let source = include_str!("../composed-review.cbcl");
+    let first = did(&SigningKey::from_bytes(&[11; 32]));
+    let second = did(&SigningKey::from_bytes(&[99; 32]));
+    let d = install(source);
+    let changed = install(&source.replace(&second, &first));
+    let pin = module().semantics();
+    let pins = |dialect: &Dialect| {
+        cbcl_core::witness::obligations(dialect).unwrap()[&Some("review")]
+            .leaves()
+            .map(|leaf| leaf.pin.to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(pins(&d), [cbcl_spindle::module().semantics(), pin, pin]);
+    assert_eq!(pins(&d), pins(&changed));
+    assert_ne!(dialect_hash(&d), dialect_hash(&changed));
+    assert_ne!(dialect_name(&d), dialect_name(&changed));
+    assert_eq!(
+        dialect_name(&d),
+        cbcl_parser::state_exports::dialect_hash_str(source).unwrap()
+    );
+    for hash in [pin, &dialect_hash(&d), &dialect_name(&d)] {
+        assert!(cbcl_core::multihash::decode(hash).is_some());
+    }
+    let end = source.rfind(pin).unwrap();
+    let mut repinned = source.to_string();
+    repinned.replace_range(end..end + pin.len(), cbcl_spindle::module().semantics());
+    let repinned = install(&repinned);
+    assert_ne!(dialect_hash(&d), dialect_hash(&repinned));
+    assert_ne!(dialect_name(&d), dialect_name(&repinned));
 }

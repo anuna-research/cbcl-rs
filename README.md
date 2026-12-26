@@ -202,7 +202,7 @@ Field-openings preserve the need for causal evidence: a bare hash cannot establi
 ## Witnesses
 
 A [witness](docs/reference/witnesses.md) requires evidence for the cast or for a named act.
-CBCL checks the envelope and calls the verifier identified by the signed pin.
+CBCL checks the envelope and combines pinned verifier calls with `and` and `or`.
 The verifier owns the policy syntax. For example, this clause in the
 [route dialect](crates/cbcl-parser/examples/proof_carrying_act/shortest-path.cbcl)
 requires a shortest-path certificate.
@@ -210,12 +210,15 @@ requires a shortest-path certificate.
 ```cbcl
   (witness publish-result
     (lang route-certificate-v1
-      :pin "f12208c804b04b4adff1a123fc1a7d73912d8951943cd8b48ae64f8e3113bff35f151"
+      :pin "f12202b2bdc4b895e2564e351a43a27bc4f07fc96fa90f1c38dc28464c13cc75de934"
       (program shortest-path)))
 ```
 
 The host authenticates the complete message including `:witness`.
-Missing required evidence is invalid. A missing verifier leaves admission pending.
+Each group takes one evidence value per child. Missing required evidence is invalid.
+A missing package leaves that call unknown. A valid alternative can still satisfy `or`.
+The [composed journal](docs/reference/witnesses.md#combining-verifiers) requires
+a Spindle panel check and a credential from either of two issuers.
 A dialect's `lang` clauses identify its verifier dependencies. Both researcher
 credential packages and Spindle also support [read-only inspection](docs/reference/witnesses.md#language-entry-points).
 Inspect a journal’s credential policy or a treasury’s permission rules before replaying signed acts.

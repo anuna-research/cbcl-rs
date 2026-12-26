@@ -18,7 +18,7 @@ In Rust, check the outer `Result` of `admit_str` before you decode its JSON verd
 
 ## Diagnose a pending witness
 
-If the dialect requires a [[witnesses|witness]], a vote can stay pending even after the proposal arrives. Check whether the host has the exact verifier named by the pin. A verifier can also return `Unknown` when its evidence is inconclusive. A missing required `:witness` field is invalid. The sender must sign a corrected act.
+If the dialect requires a [[witnesses|witness]], a vote can stay pending even after the proposal arrives. Check whether the host has each required package by pin. A valid alternative settles `or`, while `and` still needs every child to pass. A verifier can also return `Unknown` when its evidence is inconclusive. A missing required `:witness` field is invalid. The sender must sign a corrected act.
 
 ## Check a verifier policy
 

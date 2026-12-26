@@ -339,13 +339,17 @@ role-decl-list  = list-open role-decl *( ws role-decl ) list-close
 role-decl       = role-name ; singleton role
                 / list-open %s"*" ws role-name list-close ; indexed role
 
-; One witness per target. Only the chosen verifier interprets the policy.
-witness-clause = list-open %s"witness" ws witness-target ws witness-lang list-close
+; One expression per target. At most 16 separately pinned calls per target.
+witness-clause = list-open %s"witness" ws witness-target ws witness-expr list-close
 witness-target = %s"cast" / perf-name
+witness-expr   = witness-lang / witness-group
+witness-group  = list-open ( %s"and" / %s"or" ) 1*( ws witness-expr ) list-close
+; Everything after the digest belongs to the language, including and/or.
 witness-lang   = list-open %s"lang" ws symbol ws %s":pin" ws string
                  *( ws expression ) list-close
 ; The pin is f1220 followed by 64 lowercase hex digits, inside a string.
-; The attachment is a single opaque expression, including the empty list.
+; Each group requires a list of child values in source order and of matching arity.
+; Each lang takes one arbitrary expression, including the empty list.
 witness-data   = expression
 
 causal-locality-clause = list-open %s":causal-locality" ws

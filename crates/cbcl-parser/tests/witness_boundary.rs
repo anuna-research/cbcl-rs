@@ -236,3 +236,6 @@ fn dispatch_matches_lean() {
     );
     assert_eq!(String::from_utf8(run.stdout).unwrap(), matrix());
 }
+
+#[path = "witness_composition/mod.rs"]
+mod composition;

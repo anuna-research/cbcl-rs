@@ -6,7 +6,7 @@
   (protocol (then begin mint))
   (witness mint
     (lang spindle
-      :pin "f1220244b7785c65bd9384b455902556d55be631d2f235daff07ab0ec3cf5ab12bfed"
+      :pin "f1220d3851d4e7b5f6ba383ea86899c780603de311869714880232405d87bcff88c54"
       (verify
         (predicate accredited ((holder symbol)))
         (predicate mandate ((to symbol) (amount integer) (book string)))

@@ -194,8 +194,12 @@ fn with_body(body: &str) -> Dialect {
 
 #[test]
 fn the_function_and_all_three_arguments_are_required() {
-    let rule =
-        cbcl_core::witness::obligations(&install(SOURCE)).unwrap()[&None].policy[0].to_string();
+    let rule = cbcl_core::witness::obligations(&install(SOURCE)).unwrap()[&None]
+        .leaves()
+        .next()
+        .unwrap()
+        .policy[0]
+        .to_string();
     let flat = rule
         .strip_prefix("(verify ")
         .unwrap()
@@ -269,8 +273,12 @@ fn signed_nominations_match_lean() {
             "too-few" => d = install(&SOURCE.replace(r#" "ANU""#, "")),
             "duplicate-list" => d = install(&SOURCE.replace("ANU", "Melbourne")),
             "flat" => {
-                let rule =
-                    cbcl_core::witness::obligations(&d).unwrap()[&None].policy[0].to_string();
+                let rule = cbcl_core::witness::obligations(&d).unwrap()[&None]
+                    .leaves()
+                    .next()
+                    .unwrap()
+                    .policy[0]
+                    .to_string();
                 d = with_body(
                     rule.strip_prefix("(verify ")
                         .unwrap()

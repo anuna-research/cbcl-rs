@@ -59,7 +59,7 @@ The native fold takes the accepted history supplied by its caller. The [[js-host
 
 ## Inspect a witness before receiving a message
 
-`cbcl_core::witness::obligations(dialect)` lists the signed verifier dependencies by target. Use `None` for the opening cast or `Some("mint")` for the mint act. Each entry gives the language, exact pin and opaque policy. The host supplies the verifier bytes. There is no automatic package download.
+`cbcl_core::witness::obligations(dialect)` lists the signed verifier dependencies by target. Use `None` for the opening cast or `Some("mint")` for the mint act. Each entry is an `Expression`. Call `leaves()` to enumerate its languages, exact pins and opaque policies in source order. Repeated pins can have different policies. The host supplies the verifier bytes. There is no automatic package download.
 
 For the [[witnesses|treasury example]], use the `cbcl-rs` workspace. This helper uses the local `cbcl-spindle` and `cbcl-witness-wasm` crates with the `runtime` feature on `cbcl-witness-wasm`. Pass it the installed treasury `Dialect`.
 
@@ -80,6 +80,26 @@ The `cbcl-spindle` example `inspect` shows the equivalent S-expression interface
 For the journal, select `cbcl_vc::Researcher::module(cbcl_vc::SAME_KEY_PROFILE)` and `Some("review")`. Use `describe` with `Some("verify")` to read the credential requirements. `check` validates the issuer, date and policy against the installed dialect. The signed review supplies the actual credential at admission.
 
 For the peer review cast, use `cbcl_vc::Researcher::module(cbcl_vc::PROFILE)` with target `None`. Ask for `Some("context")` to see the implicit inputs. The [[witnesses|witness reference]] lists the Rust parameters for all three verifier functions.
+
+For the composed journal, check both packages. The second module checks the policies for both issuers. Use the same package list for admission.
+
+```rust
+use cbcl_witness_wasm::{InspectionError, LanguageModule};
+
+fn journal_modules(dialect: &cbcl_core::dialect::Dialect)
+    -> Result<[&'static LanguageModule; 2], InspectionError>
+{
+    let vc = cbcl_vc::Researcher::module(cbcl_vc::SAME_KEY_PROFILE)
+        .expect("bundled journal verifier");
+    let packages = [cbcl_spindle::module(), vc];
+    for module in packages {
+        module.check(dialect, Some("review"))?;
+    }
+    Ok(packages)
+}
+```
+
+Construct `cbcl_witness_wasm::Modules(&packages)` from the returned array. Each verifier receives only its own evidence slot. To check that all dependencies are installed, compare the pins from `leaves()` with the available `LanguageModule::semantics()` values.
 
 ## Admit a message with a witness
 
