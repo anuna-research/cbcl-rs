@@ -24,21 +24,33 @@ Only the monitor can promote a candidate into its private accepted store.
    continuous traffic. Consume application messages only from new `Accepted`
    events. Retrieve their data through `accepted().lookup(&event.hash)`.
 
-```rust,ignore
-let hash = monitor.receive(authenticated_input)?;
-for event in monitor.drain_ready() {
-    match event.state {
-        AdmissionState::Accepted => {
-            let message = monitor.accepted().lookup(&event.hash).unwrap();
-            // Dispatch the admitted message through the host's application layer.
-            // Protocol acceptance does not itself make external effects idempotent.
-            deliver_to_application(message);
+```rust
+use cbcl_core::{
+    admission::{AdmissionError, AdmissionGate, AdmissionMonitor, AdmissionState},
+    message::Message, protocol::CausalViolation, store::{ContentHash, MessageStore},
+    witness::Verifier,
+};
+
+fn receive<G: AdmissionGate, V: Verifier>(
+    monitor: &mut AdmissionMonitor<G, V>,
+    input: Message,
+    mut deliver: impl FnMut(&Message),
+    mut reject: impl FnMut(ContentHash, CausalViolation),
+) -> Result<ContentHash, AdmissionError> {
+    let hash = monitor.receive(input)?;
+    for event in monitor.drain_ready() {
+        match event.state {
+            AdmissionState::Accepted => {
+                let message = monitor.accepted().lookup(&event.hash).unwrap();
+                deliver(message);
+            }
+            AdmissionState::Rejected(reason) => reject(event.hash, reason),
+            AdmissionState::Pending => unreachable!("drain_ready omits pending visits"),
         }
-        AdmissionState::Rejected(reason) => report_rejection(event.hash, reason),
-        AdmissionState::Pending => unreachable!("drain_ready omits pending visits"),
     }
+    // Query monitor.state(&hash) to check whether the candidate is still pending.
+    Ok(hash)
 }
-// Querying state(&hash) distinguishes a still-pending candidate from acceptance.
 ```
 
 Authentication remains an explicit trusted interface, as in the Lean `gate`

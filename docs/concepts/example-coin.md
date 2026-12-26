@@ -84,12 +84,21 @@ A payment cites the `open` act. The binder adds `:escrow-prev` and `:escrow-deps
 Authors may write keyword fields in any order. CBCL canonicalises them when creating, serialising, signing, or addressing a message, so the same fields have one identity. `intend` completes a verb and its business fields into a canonical act, ready for the host to sign and publish:
 
 ```rust
-let inst = Instance::new(&dialect, ThreadId("coin-1".into()), &accepted_acts)?;
-let fields = BTreeMap::from([
-    ("recipient".to_string(), SExpr::Atom(Atom::Symbol("@alice".into()))),
-    ("amount".to_string(), SExpr::Atom(Atom::Num(100))),
-]);
-let act = intend(&inst, &AgentKey("@treasury".into()), "pay", fields)?;
+use cbcl_core::{
+    dialect::Dialect, intend::{intend, Instance}, message::Message,
+    role::AgentKey, sexpr::{Atom, SExpr}, state::Act, store::ThreadId,
+};
+use std::collections::BTreeMap;
+
+fn payment(dialect: &Dialect, accepted_acts: &[Act]) -> Result<Message, String> {
+    let inst = Instance::new(dialect, ThreadId("coin-1".into()), accepted_acts)?;
+    let fields = BTreeMap::from([
+        ("recipient".to_string(), SExpr::Atom(Atom::Symbol("@alice".into()))),
+        ("amount".to_string(), SExpr::Atom(Atom::Num(100))),
+    ]);
+    intend(&inst, &AgentKey("@treasury".into()), "pay", fields)
+        .map_err(|reason| format!("{reason:?}"))
+}
 ```
 
 The `signed` wrapper names the signer; the host's authentication, not the wrapper, establishes it. The complete message sequence for this example is in `test-vectors/state/bounded-coin.json`.
@@ -115,5 +124,5 @@ The trace from `crates/cbcl-parser/tests/bounded_counter.rs` opens the coin with
 
 A `pay` or `burn` that exceeds the signer's rights is refused with the reason `insufficient rights`, even when another account has unused rights; the signer needs a transfer first. When a cited resource predecessor has not arrived, the field reports `pending` rather than a partial balance. Replicas that merge the same acts in different orders derive the same rights table.
 
-The default certification profile requires a durable host issuance gate. `(certification quorum-budget)` selects the Rust validator runtime with authenticated quorums, multi-parent DAG adoption, durable journals, and cancellation-backed refunds. Signing, authentication, persistence, and external-effect deduplication remain host responsibilities. Quorum balance queries report known-final local views, with completeness unknown. See [quorum runtime API](docs/reference/quorum-runtime.md).
+The default certification profile requires a durable host issuance gate. `(certification quorum-budget)` selects the Rust validator runtime with authenticated quorums, multi-parent DAG adoption, durable journals, and cancellation-backed refunds. Signing, authentication, persistence, and external-effect deduplication remain host responsibilities. Quorum balance queries report known-final local views, with completeness unknown. See [quorum runtime API](../reference/quorum-runtime.md).
 

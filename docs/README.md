@@ -13,6 +13,12 @@ The guide URL includes the release number, for example `v0.3.1/quick-start/index
 Keep the complete `cbcl-docs/` directory between deployments. To add a release, check out the revision that contains its guide and run `make user-docs TARGET_DIR=/absolute/path/to/output`. Use the same output directory for each release. Run one build at a time. Each build replaces the guide for its own version and keeps the other versions. Deploy the complete directory after the build succeeds.
 
 
+## Check the examples
+
+Run `cargo test --locked -p cbcl-doc-tests` from the workspace root. Rustdoc compiles the Rust snippets. The integration test installs the documented dialects, checks fragments in their enclosing dialects, runs witness inspection against the pinned packages and checks shell syntax and JSON. The [witness reference](reference/witnesses.md#verifier-function-parameters) lists the context parameters that the verifier receives.
+
+After building the [JavaScript SDK](../js/README.md#development), run `npm run test:docs` in `js/` for the Node and TypeScript examples. Run `npm run test:package` with Chromium installed for the browser example.
+
 ## Tutorials and reference
 
 [Open a lunch poll and count a vote](tutorials/lunch-vote.md) walks through editing a dialect, verifying it, admitting a vote and inspecting the tally.

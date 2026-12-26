@@ -14,6 +14,7 @@ members = [
     "crates/cbcl-ffi",
     "crates/cbcl-erl",
     "tools/quorum-e2e",
+    "tools/doc-tests",
 ]
 
 [workspace.package]

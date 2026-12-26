@@ -6,6 +6,7 @@ Save this definition as `lunch-vote.cbcl`. The JavaScript and Rust receivers use
 
 ```cbcl
 (define lunch-vote (cbcl) @anuna
+  (:resource-requirements ((max-depth 12) (max-expansion-size 2048)))
   (:state-bounds (max-string 280) (max-list 24))
 
   (extend propose (to question options)

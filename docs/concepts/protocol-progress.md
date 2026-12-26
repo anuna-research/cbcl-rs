@@ -78,8 +78,7 @@ missing ancestry. These are finite correspondence tests, not a universal proof
 of the Rust implementation. Axiom audits reject admitted proofs.
 
 ```sh
-cd lean-cbcl && lake build && lake exe runLinter LeanCbcl
-# From the repository root:
+(cd lean-cbcl && lake build && lake exe runLinter LeanCbcl)
 cargo test -p cbcl-parser --test state_progress -- --include-ignored
 scripts/check-axioms.sh
 ```

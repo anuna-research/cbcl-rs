@@ -232,6 +232,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "cbcl-doc-tests"
+version = "0.3.1"
+dependencies = [
+ "cbcl-core",
+ "cbcl-parser",
+ "cbcl-spindle",
+ "cbcl-vc",
+ "cbcl-witness-wasm",
+ "serde_json",
+]
+
+[[package]]
 name = "cbcl-erl"
 version = "0.3.1"
 dependencies = [

@@ -5,7 +5,7 @@ surface, and conformance vectors are in `specs/SPEC-009-erl-nif.md`.
 
 ## Building
 
-```
+```sh
 cargo build -p cbcl-erl --release
 ```
 
@@ -20,7 +20,7 @@ Output (Windows is not supported in v0.1.0):
 `.dylib` on Darwin. The build script patches the binary's `install_name`
 to `@rpath/libcbcl_erl.so`, so a copy or symlink is sufficient:
 
-```
+```sh
 crates/cbcl-erl/scripts/install-mac-nif.sh release
 ```
 
@@ -49,7 +49,7 @@ calls every NIF: the state NIFs once with a valid frame built from
 `dialects/lunch-vote.cbcl` and once with a malformed one, asserting the
 `{ok, Bin}` and `{error, Bin}` shapes. It exits 0 when every check passes.
 
-```
+```sh
 crates/cbcl-erl/scripts/smoke.escript            # release profile
 crates/cbcl-erl/scripts/smoke.escript debug
 SKIP_BUILD=1 crates/cbcl-erl/scripts/smoke.escript

@@ -69,4 +69,9 @@ test('packed SDK runs in clean Node, TypeScript and Chromium consumers', async t
     const bus = await page.evaluate(checkBusExecutor, text);
     assert.deepEqual(bus, { url: 'https://example.org/echo', revoked: true });
   }
+  const guide = await readFile(join(root, '../docs/guide/javascript.md'), 'utf8');
+  const html = guide.split('```html\n')[1].split('\n```')[0];
+  await writeFile(join(app, 'greeting.html'), html);
+  await page.goto('http://127.0.0.1:' + server.address().port + '/greeting.html');
+  await page.waitForFunction(() => document.querySelector('#result')?.textContent === 'greeting');
 });

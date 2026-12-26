@@ -24,11 +24,10 @@ use cbcl_core::{keyid::KeyId, multikey::Multikey};
 
 let public = Multikey::parse(
     "z6MkmM42vxfqZQsv4ehtTjFFxQ4sQKS2w6WR7emozFAn5cxu"
-)?;
-let identity = KeyId::from_multikey(&public)?;
+).expect("valid fixture key");
+let identity = KeyId::from_multikey(&public).expect("Ed25519 identity");
 // @ed25519:z6MkmM42vxfqZQsv4ehtTjFFxQ4sQKS2w6WR7emozFAn5cxu
 // The host must bind public.public_key_bytes() to its cryptographic verifier.
-# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 Conversion to a signing identity currently supports Ed25519 only. X25519 is a

@@ -54,8 +54,7 @@ boundary; it is not a universal Rust/Lean refinement proof.
 
 ```sh
 cargo test -p cbcl-core -p cbcl-parser --lib --tests
-cd lean-cbcl && lake build && lake exe runLinter LeanCbcl
-# From the repository root, after the Lean build:
+(cd lean-cbcl && lake build && lake exe runLinter LeanCbcl)
 cargo test -p cbcl-parser --test repeat_execution -- --include-ignored
 scripts/check-axioms.sh
 ```

@@ -21,15 +21,19 @@ the tally. Pass a path to an edited copy of
 ## `@anuna/cbcl`
 
 ```js
-import { ready, read, parseMessage, messageHash, wireAddress, dialectHash, verifyDialect,
-         verifyShape, verifyStateShape, verifyProtocol, compileContract } from '@anuna/cbcl';
+import { ready, read, wireAddress, verifyDialect, verifyShape, compileContract } from '@anuna/cbcl';
 
 await ready();
-read('(tell @bo "hi" :n 3)');            // ['tell', '@bo', {str: 'hi'}, ':n', '3']
-wireAddress('(tell @bo "hi")');          // 'f1220…', as :caused-by and :replaces spell it
-verifyDialect(defineText);               // throws with cbcl-rs's blame when refused (R1–R7)
-verifyShape(defineText, 'vote', '(vote @r :choice "x")');   // {ok: true} | {ok: false, reason}
-compileContract(json);                   // {name: 'f1220…', label, dialect}   (SPEC-087)
+const json = JSON.stringify({
+  version: 3, kind: 'contract', name: 'choices',
+  verbs: { vote: { after: ['begin'], fields: { choice: 'string' } } },
+  state: { votes: ['count', 'vote'] },
+});
+const { dialect } = compileContract(json);
+verifyDialect(dialect);
+const shape = verifyShape(dialect, 'vote', '(vote @r :choice "x")');
+const message = read('(tell @bo "hi" :n 3)');
+const address = wireAddress('(tell @bo "hi")');
 ```
 
 Use `parseDialect(source)` from either `@anuna/cbcl` or `@anuna/cbcl/object` to read a
@@ -60,14 +64,18 @@ records these compatibility differences explicitly.
 
 A JSON contract (verbs, fields, state rules) compiles to one CBCL dialect carrying the state clause, named by its self-address; every host installs it through R1–R7 and folds it with cbcl-rs.
 
+Save the following as `poll.mjs`. It uses a local test signer and an in-memory
+outbox. A production host must persist the signer's clock and authenticate
+messages before adding them to the store.
+
 ```js
 import { defineContract, c, makeHlc, enumOf, actRecord, ThreadStore } from '@anuna/cbcl/object';
 
-const poll = await defineContract({
-  dialect: 'team-choice',
+export const poll = await defineContract({
+  name: 'team-choice',
   verbs: {
-    propose: { causedBy: 'begin', fields: { question: 'string', options: ['string'] } },
-    vote: { causedBy: ['propose'], fields: { choice: enumOf('options'), clock: 'hlc' } },
+    propose: { after: ['begin'], fields: { question: 'string', options: 'list' } },
+    vote: { after: ['propose'], fields: { choice: enumOf('options'), clock: 'hlc' } },
   },
   state: {
     question: c.initial('propose', 'question'), options: c.initial('propose', 'options'),
@@ -81,12 +89,15 @@ const opener = poll.open({ room: '@general', thread: 'lunch-1', from: '@me', fie
 
 const store = new ThreadStore();
 store.append(actRecord(opener, '@me'));   // authenticated records, keyed by wire address
-const agent = poll.agent({ store, me: () => '@me', send: text => transport.send(text) });
-// Load and save the signer's clock in host-owned durable storage.
-const clock = makeHlc({ previous: await loadClock() });
-await saveClock(clock);
-await agent.act('lunch-1', 'vote', { choice: 'Sushi', clock });   // cbcl-rs binds, the host signs
-agent.read('lunch-1');                                       // the fold
+const outbox = [];
+const agent = poll.agent({
+  store, me: () => '@me',
+  send: async text => { outbox.push(text); return true; },
+});
+const clock = makeHlc({ nowMs: 1 });
+const result = await agent.act('lunch-1', 'vote', { choice: 'Sushi', clock });
+if (!result.ok) throw new Error(result.reason);
+const state = agent.read('lunch-1');
 ```
 
 ### Write and read a dialect file
@@ -166,6 +177,7 @@ HLC when it binds the submitted intent.
 
 ```js
 import { defineView, exportBundle, importBundle } from '@anuna/cbcl/view';
+import { poll } from './poll.mjs';
 
 const presentation = await defineView({
   contract: poll,
@@ -207,6 +219,7 @@ or the source of its `.cbcl` dialect:
 ```js
 import { writeFile } from 'node:fs/promises';
 import { generateViewTypes } from '@anuna/cbcl/view';
+import { poll } from './poll.mjs';
 
 await writeFile('poll.generated.d.ts', await generateViewTypes(poll));
 ```
@@ -216,6 +229,7 @@ dialect, TypeScript checks the verb and its required `choice` field.
 
 ```ts
 import { defineView, html } from '@anuna/cbcl/view';
+import { poll } from './poll.mjs';
 import type { Render } from './poll.generated.js';
 
 const render: Render = (_state, host) =>
@@ -243,19 +257,18 @@ committing its work.
 import { createHostClock, makeBroker } from '@anuna/cbcl/object';
 import { mountView } from '@anuna/cbcl/view';
 
-const clock = createHostClock({
-  load: () => storage.getItem(clockKey),
-  save: stamp => storage.setItem(clockKey, stamp),
-});
-const broker = makeBroker({ store, me, getRuntime, clock, send });
-const dispose = await mountView(presentation, {
-  object, thread, store, broker, executor, onError: reportError,
-  grants: { requests: ['weather'] }, // host-approved ID declared by this view
-});
-// When the host removes the view
-dispose();
+export async function mount(presentation, host) {
+  const { storage, clockKey, store, me, getRuntime, send, object, thread, executor, onError } = host;
+  const clock = createHostClock({
+    load: () => storage.getItem(clockKey),
+    save: stamp => storage.setItem(clockKey, stamp),
+  });
+  const broker = makeBroker({ store, me, getRuntime, clock, send });
+  return mountView(presentation, { object, thread, store, broker, executor, onError });
+}
 ```
 
+Call the returned disposal function when the host removes the view.
 Implement `ViewExecutor.mount({ body, resources, ports, signal })` in the
 trusted adapter for your QuickJS/WASM runtime. It returns an execution with
 `project(state)` and `dispose()`. Marshal guest calls and results across the
@@ -427,14 +440,14 @@ conversion accepts Ed25519.
 ```js
 import { openCheckpoint } from '@anuna/cbcl';
 
-const client = openCheckpoint({
-  dialect, targetRoot, companionRoot, policy: { roster, faults }, publicKeys,
-}, certificateBytes);
-try {
-  client.apply(step);
-  const state = client.read();
-} finally {
-  client.close();
+export function resume(context, certificateBytes, step) {
+  const client = openCheckpoint(context, certificateBytes);
+  try {
+    client.apply(step);
+    return client.read();
+  } finally {
+    client.close();
+  }
 }
 ```
 
